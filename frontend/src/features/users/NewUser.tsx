@@ -10,7 +10,7 @@ export function NewUser() {
   return (
     <>
       <PageHeading title="Add user" subtitle="They can sign in as soon as you save." />
-      <Card className="max-w-[560px] p-6">
+      <Card className="max-w-[960px] p-5 sm:p-6">
         <UserForm
           submitLabel="Create user"
           pending={create.isPending}

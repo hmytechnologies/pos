@@ -19,23 +19,26 @@ export function PermissionPicker({ grants, revokes, onChange }: Props) {
     })
 
   return (
-    <fieldset className="grid gap-2">
-      <legend className="mb-1 text-xs font-bold">Permission overrides</legend>
-      <p className="mb-1 text-[11px] text-muted">Leave on "Role default" unless this person needs an exception.</p>
-      {PERMISSIONS.map(({ code, label }) => (
-        <label key={code} className="flex items-center justify-between gap-3 border-b border-[#edf1f5] py-1.5 text-xs last:border-0">
-          {label}
-          <select
-            className="h-8 rounded-md border border-[#dce3ec] bg-surface px-2 text-xs"
-            value={choiceOf(code)}
-            onChange={(e) => set(code, e.target.value as Choice)}
-          >
-            <option value="role">Role default</option>
-            <option value="grant">Always allow</option>
-            <option value="revoke">Never allow</option>
-          </select>
-        </label>
-      ))}
+    <fieldset className="min-w-0">
+      <legend className="mb-1 text-[13px] font-extrabold">Permission overrides</legend>
+      <p className="mb-3 text-xs leading-relaxed text-muted">Leave on "Role default" unless this person needs an exception.</p>
+      <div className="grid gap-x-6 @min-[640px]/user-form:grid-cols-2">
+        {PERMISSIONS.map(({ code, label }) => (
+          <label key={code} className="flex min-h-11 min-w-0 items-center justify-between gap-3 border-b border-[#edf1f5] py-1.5 text-xs">
+            {label}
+            <select
+              className="h-8 w-[126px] shrink-0 rounded-md border border-control-line bg-surface px-2 text-[11px] data-[overridden=true]:border-primary data-[overridden=true]:bg-accent data-[overridden=true]:text-accent-ink"
+              data-overridden={choiceOf(code) !== 'role'}
+              value={choiceOf(code)}
+              onChange={(e) => set(code, e.target.value as Choice)}
+            >
+              <option value="role">Role default</option>
+              <option value="grant">Always allow</option>
+              <option value="revoke">Never allow</option>
+            </select>
+          </label>
+        ))}
+      </div>
     </fieldset>
   )
 }

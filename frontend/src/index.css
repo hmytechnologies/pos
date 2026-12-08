@@ -1,6 +1,6 @@
 @import 'tailwindcss';
 
-/* Tokens from pos-design-reference/DESIGN.md and styles.css (Duka). */
+/* Tokens from pos-design-reference/DESIGN.md and styles.css. */
 @font-face {
   font-family: Manrope;
   src: url('/fonts/manrope.ttf') format('truetype');
@@ -15,6 +15,7 @@
   --color-surface: #ffffff;
   --color-secondary: #edf2f7;
   --color-line: #e5eaf0;
+  --color-control-line: #8191a1;
   --color-ink: #1c2b3a;
   --color-muted: #647281;
   --color-primary: #0875db;
@@ -36,7 +37,24 @@ body {
   @apply bg-canvas font-sans text-[13px] leading-normal text-ink;
 }
 
+button:not(:disabled),
+select {
+  cursor: pointer;
+}
+
+input,
+select {
+  min-width: 0;
+  accent-color: var(--color-primary);
+  caret-color: var(--color-primary);
+}
+
+::selection {
+  color: var(--color-surface);
+  background: var(--color-primary);
+}
+
 :focus-visible {
   outline: 3px solid var(--color-primary);
-  outline-offset: 4px;
+  outline-offset: 3px;
 }

@@ -6,14 +6,14 @@ export const buttonClass =
   'inline-flex min-h-10 items-center justify-center gap-2 rounded-control border border-line bg-surface px-3.5 py-2.5 text-xs font-bold whitespace-nowrap hover:border-[#bdcbd9] hover:bg-[#f8fafc] disabled:cursor-not-allowed disabled:opacity-60'
 
 export const primaryButtonClass =
-  'inline-flex min-h-10 items-center justify-center gap-2 rounded-[9px] bg-primary px-4 py-2.5 text-[13px] font-extrabold text-white hover:bg-[#0668c4] disabled:cursor-not-allowed disabled:opacity-60'
+  'inline-flex min-h-10 items-center justify-center gap-2 rounded-control bg-primary px-4 py-2.5 text-[13px] font-extrabold text-white hover:bg-[#0668c4] disabled:cursor-not-allowed disabled:opacity-60'
 
 export const inputClass =
-  'h-11 w-full rounded-[10px] border border-[#dce3ec] bg-surface px-3.5 text-[13px] text-ink placeholder:text-[#687788] focus:border-primary focus:outline-3 focus:outline-offset-0 focus:outline-[#e3effc] aria-invalid:border-danger'
+  'h-11 w-full rounded-control border border-control-line bg-surface px-3 text-[13px] text-ink placeholder:text-muted focus:border-primary focus:outline-2 focus:outline-offset-2 focus:outline-primary aria-invalid:border-danger'
 
 export function Field({ label, error, children }: { label: string; error?: string; children: ReactNode }) {
   return (
-    <label className="grid gap-1.5">
+    <label className="grid min-w-0 content-start gap-1.5">
       <span className="text-xs font-bold">{label}</span>
       {children}
       {error && <span className="text-xs text-danger">{error}</span>}
@@ -36,10 +36,10 @@ export function Card(props: ComponentProps<'section'>) {
 
 export function PageHeading({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
   return (
-    <div className="mb-6 flex items-center justify-between gap-3">
-      <div>
-        <h1 className="text-[25px] leading-[1.3] font-extrabold tracking-[-0.9px]">{title}</h1>
-        {subtitle && <p className="mt-1 text-xs text-muted">{subtitle}</p>}
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+      <div className="min-w-0">
+        <h1 className="text-[25px] leading-[1.3] font-extrabold tracking-[-0.7px] [overflow-wrap:anywhere]">{title}</h1>
+        {subtitle && <p className="mt-1.5 text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">{subtitle}</p>}
       </div>
       {actions}
     </div>

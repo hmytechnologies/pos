@@ -40,4 +40,8 @@ test('owner creates a cashier, who signs in without the Users menu', async ({ pa
 
   await page.goto('/users') // typed URL: sent home, not shown the screen
   await expect(page).toHaveURL(/\/$/)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const navigation = page.getByRole('complementary', { name: 'Main navigation' })
+  expect(await navigation.evaluate(element => element.getBoundingClientRect().height)).toBeLessThan(100)
+  await expect(page.getByRole('heading', { name: `Welcome, ${cashier}` })).toBeVisible()
 })
