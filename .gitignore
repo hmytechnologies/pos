@@ -1,1 +1,8 @@
 .env
+.venv/
+__pycache__/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+staticfiles/
+node_modules/
