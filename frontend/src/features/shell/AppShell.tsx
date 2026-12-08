@@ -33,7 +33,7 @@ export function AppShell() {
       </a>
       <aside className="flex items-center justify-between gap-5 bg-nav px-4 py-3 text-white sm:flex-col sm:justify-start sm:gap-0 sm:px-2.5 sm:pt-[25px] sm:pb-[18px]" aria-label="Main navigation">
         <Link to="/" className="flex shrink-0 items-center gap-2 sm:mb-[35px] sm:grid sm:justify-items-center sm:gap-2" aria-label="Retail POS home">
-          <Icon name="grid" className="size-7 sm:size-[30px]" />
+          <Icon name="store" className="size-7 sm:size-[30px]" />
           <span className="text-sm font-extrabold tracking-[-0.3px] sm:text-[11px] sm:tracking-normal">Retail POS</span>
         </Link>
         <nav className="flex gap-2 sm:grid sm:w-full sm:gap-2.5" aria-label="Store">
@@ -53,7 +53,7 @@ export function AppShell() {
 
       <div className="min-w-0">
         <header className="flex min-h-20 items-center justify-between gap-4 border-b border-line bg-surface px-5 sm:px-7">
-          <span className="hidden text-sm font-extrabold sm:block">Retail POS</span>
+          <span />
           <div className="flex min-w-0 flex-1 items-center justify-between gap-4 sm:flex-none sm:justify-end sm:gap-5">
             <HealthBadge online={health.isPending ? undefined : health.isSuccess} />
             <div className="flex min-w-0 items-center gap-2.5 sm:border-l sm:border-line sm:pl-5">

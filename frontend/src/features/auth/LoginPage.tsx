@@ -31,7 +31,7 @@ export function LoginPage() {
     <main className="grid min-h-dvh place-items-center bg-canvas px-5 py-10">
       <div className="w-full max-w-[416px]">
         <div className="mb-7 flex items-center justify-center gap-3 text-nav">
-          <Icon name="grid" className="size-[30px]" />
+          <Icon name="store" className="size-[30px]" />
           <span className="text-lg font-extrabold tracking-[-0.4px]">Retail POS</span>
         </div>
         <form onSubmit={submit} className="grid gap-5 rounded-card border border-line bg-surface p-6 sm:p-8" noValidate>
