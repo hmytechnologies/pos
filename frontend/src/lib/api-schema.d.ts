@@ -4,6 +4,44 @@
  */
 
 export interface paths {
+    "/api/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description A manager approves one discount or price override with their PIN (D4).
+         *
+         *     Five wrong PINs within 5 minutes lock that manager's PIN for 15 minutes.
+         */
+        post: operations["approvals_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/approvers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Who can approve at the till: active users with a PIN, for the PIN prompt. */
+        get: operations["approvers_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/csrf": {
         parameters: {
             query?: never;
@@ -64,6 +102,23 @@ export interface paths {
         get: operations["auth_me_retrieve"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Set your own approval PIN (4–6 digits). Needs your password. */
+        post: operations["auth_pin_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -624,10 +679,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/users/{id}/reset-pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Owner only: clear a user's PIN and lift a lockout; they then set a new one. */
+        post: operations["users_reset_pin_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Approval: {
+            /** @description Send it with the discount or price override it approves. Single use; expires after 15 minutes. */
+            token: string;
+            action: components["schemas"]["ApprovalActionEnum"];
+            approver: number;
+            approver_username: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        /**
+         * @description * `discount_above_limit` - Discount above limit
+         *     * `price_override` - Price override
+         * @enum {string}
+         */
+        ApprovalActionEnum: "discount_above_limit" | "price_override";
+        /** @description 403 from the quote or checkout when a manager's approval is missing or refused. */
+        ApprovalProblem: {
+            /** @description e.g. "Manager approval needed: discount above limit". */
+            detail: string;
+            /**
+             * @description approval_required: ask a manager. approval_invalid: the token was refused.
+             *
+             *     * `approval_required` - approval_required
+             *     * `approval_invalid` - approval_invalid
+             */
+            code: components["schemas"]["ApprovalProblemCodeEnum"];
+            /** @description What needs approving. */
+            approvals: components["schemas"]["NeededApproval"][];
+        };
+        /**
+         * @description * `approval_required` - approval_required
+         *     * `approval_invalid` - approval_invalid
+         * @enum {string}
+         */
+        ApprovalProblemCodeEnum: "approval_required" | "approval_invalid";
+        /**
+         * @description What the manager approves must match, value for value, what the till then sends
+         *     with the cart: the same product, discount or price, and reason.
+         */
+        ApprovalRequest: {
+            pin: string;
+            /** @description User id from GET /api/approvers. */
+            approver: number;
+            action: components["schemas"]["ApprovalActionEnum"];
+            /** @description The cart line's product. Leave out for a discount on the whole sale. */
+            product?: number | null;
+            /**
+             * Format: decimal
+             * @description The cart line's qty, with `product`.
+             */
+            qty?: string | null;
+            /**
+             * Format: decimal
+             * @description For a sale discount: the total before it, as the 403 from the quote lists it.
+             */
+            sale_total?: string | null;
+            discount?: components["schemas"]["DiscountSpec"] | null;
+            price_override?: components["schemas"]["PriceOverrideSpec"] | null;
+        };
+        Approver: {
+            id: number;
+            username: string;
+            /** @description What this user can approve. */
+            actions: components["schemas"]["ApprovalActionEnum"][];
+        };
         /**
          * @description * `ZRA` - Zanzibar Revenue Authority
          *     * `TRA` - Tanzania Revenue Authority
@@ -638,6 +775,10 @@ export interface components {
             product: number;
             /** Format: decimal */
             qty: string;
+            /** @description Charge this unit price instead of the retail price. Needs the price_override permission or an approval. */
+            price_override?: components["schemas"]["PriceOverrideIn"] | null;
+            /** @description This line's own discount. Above the seller's limit it needs the discount_above_limit permission or an approval. */
+            discount?: components["schemas"]["DiscountIn"] | null;
         };
         Category: {
             readonly id: number;
@@ -651,11 +792,47 @@ export interface components {
             idempotency_key: string;
             lines: components["schemas"]["CartLineIn"][];
             payments: components["schemas"]["PaymentIn"][];
+            /** @description As in the cart quote. */
+            sale_discount?: components["schemas"]["DiscountIn"] | null;
             /**
              * Format: decimal
              * @description `total` from the last cart quote. If prices changed since, checkout returns 409 and saves nothing.
              */
             expected_total: string;
+        };
+        DiscountIn: {
+            kind: components["schemas"]["DiscountKindEnum"];
+            /**
+             * Format: decimal
+             * @description Percent: up to 100, 2 decimals. Amount: whole TZS.
+             */
+            value: string;
+            /**
+             * @description Needed only above the seller's discount limit; then it must match the approval's reason.
+             * @default
+             */
+            reason: string;
+            /**
+             * @description Token from POST /api/approvals, when this needs a manager's approval. The approval must name the same values.
+             * @default
+             */
+            approval: string;
+        };
+        /**
+         * @description * `percent` - Percent
+         *     * `amount` - Amount (TZS)
+         * @enum {string}
+         */
+        DiscountKindEnum: "percent" | "amount";
+        DiscountSpec: {
+            kind: components["schemas"]["DiscountKindEnum"];
+            /**
+             * Format: decimal
+             * @description Percent: up to 100, 2 decimals. Amount: whole TZS.
+             */
+            value: string;
+            /** @description Free text; the till may offer presets such as "Damaged". */
+            reason: string;
         };
         /**
          * @description * `retail_price` - Retail price
@@ -722,6 +899,23 @@ export interface components {
          * @enum {string}
          */
         MovementTypeEnum: "opening" | "receipt" | "sale" | "void" | "adjustment";
+        NeededApproval: {
+            action: components["schemas"]["ApprovalActionEnum"];
+            /** @description Index of the cart line; null for the sale discount. */
+            line: number | null;
+            /** @description Send to POST /api/approvals. */
+            product: number | null;
+            /**
+             * Format: decimal
+             * @description Send to POST /api/approvals.
+             */
+            qty: string | null;
+            /**
+             * Format: decimal
+             * @description The total before the sale discount. Send to POST /api/approvals.
+             */
+            sale_total: string | null;
+        };
         OpeningStock: {
             product: number;
             /** Format: decimal */
@@ -870,6 +1064,11 @@ export interface components {
          * @enum {string}
          */
         PermissionCodeEnum: "price_override" | "discount_above_limit" | "void_sale" | "stock_adjust" | "register_reopen" | "view_cost_profit" | "manage_users" | "manage_settings" | "manage_products" | "receive_stock" | "view_reports" | "approve" | "resume_held";
+        PinSet: {
+            pin: string;
+            /** @description Your current password. */
+            password: string;
+        };
         PriceHistory: {
             readonly id: number;
             readonly field: components["schemas"]["FieldEnum"];
@@ -880,6 +1079,21 @@ export interface components {
             readonly username: string;
             /** Format: date-time */
             readonly created_at: string;
+        };
+        PriceOverrideIn: {
+            /** Format: decimal */
+            unit_price: string;
+            reason: string;
+            /**
+             * @description Token from POST /api/approvals, when this needs a manager's approval. The approval must name the same values.
+             * @default
+             */
+            approval: string;
+        };
+        PriceOverrideSpec: {
+            /** Format: decimal */
+            unit_price: string;
+            reason: string;
         };
         /** @description Management view. Includes cost, so it is only served to `manage_products`. */
         Product: {
@@ -942,9 +1156,20 @@ export interface components {
         ProviderEnum: "not_configured";
         Quote: {
             lines: components["schemas"]["QuoteLine"][];
-            /** Format: decimal */
+            /**
+             * Format: decimal
+             * @description Before discounts.
+             */
             subtotal: string;
-            /** Format: decimal */
+            /**
+             * Format: decimal
+             * @description The sale-level discount.
+             */
+            sale_discount: string;
+            /**
+             * Format: decimal
+             * @description Line discounts + sale discount.
+             */
             discount_total: string;
             vat: components["schemas"]["VatGroup"][];
             /** Format: decimal */
@@ -963,16 +1188,44 @@ export interface components {
             allows_fraction: boolean;
             /** Format: decimal */
             qty: string;
-            /** Format: decimal */
+            /**
+             * Format: decimal
+             * @description The product's retail price.
+             */
+            list_price: string;
+            /**
+             * Format: decimal
+             * @description The price charged: the list price unless overridden.
+             */
             unit_price: string;
             tax_category: components["schemas"]["TaxCategoryEnum"];
             /** Format: decimal */
             tax_rate: string;
-            /** Format: decimal */
+            /**
+             * Format: decimal
+             * @description qty × unit price, before discounts.
+             */
             line_total: string;
+            /**
+             * Format: decimal
+             * @description This line's own discount.
+             */
+            line_discount: string;
+            /**
+             * Format: decimal
+             * @description This line's share of the sale discount.
+             */
+            sale_discount_share: string;
+            /**
+             * Format: decimal
+             * @description After both discounts.
+             */
+            net_total: string;
         };
         QuoteRequest: {
             lines: components["schemas"]["CartLineIn"][];
+            /** @description A discount on the whole sale, after line discounts, spread over the lines pro rata. */
+            sale_discount?: components["schemas"]["DiscountIn"] | null;
         };
         Receipt: {
             readonly id: number;
@@ -1074,13 +1327,26 @@ export interface components {
             readonly qty: string;
             /** Format: decimal */
             readonly unit_price: string;
-            /** Format: decimal */
+            /**
+             * Format: decimal
+             * @description qty × unit price, before discounts.
+             */
+            readonly line_total: string;
+            /**
+             * Format: decimal
+             * @description This line's own discount.
+             */
             readonly line_discount: string;
+            /**
+             * Format: decimal
+             * @description This line's share of the sale discount.
+             */
+            readonly sale_discount_share: string;
+            /** Format: decimal */
+            readonly net_total: string;
             readonly tax_category: components["schemas"]["TaxCategoryEnum"];
             /** Format: decimal */
             readonly tax_rate: string;
-            /** Format: decimal */
-            readonly line_total: string;
         };
         /** @description Internal receipt for 80mm paper. Has no fiscal fields (BR-010). */
         SaleReceipt: {
@@ -1103,6 +1369,11 @@ export interface components {
             lines: components["schemas"]["SaleReceiptLine"][];
             /** Format: decimal */
             subtotal: string;
+            /**
+             * Format: decimal
+             * @description Discount on the whole sale.
+             */
+            sale_discount: string;
             /** Format: decimal */
             discount_total: string;
             vat: components["schemas"]["VatGroup"][];
@@ -1123,7 +1394,10 @@ export interface components {
             unit_price: string;
             /** Format: decimal */
             line_discount: string;
-            /** Format: decimal */
+            /**
+             * Format: decimal
+             * @description Before the line discount.
+             */
             line_total: string;
         };
         SaleReceiptPayment: {
@@ -1161,6 +1435,8 @@ export interface components {
             username: string;
             role?: components["schemas"]["RoleEnum"];
             readonly permissions: string[];
+            /** @description Whether an approval PIN is set. */
+            readonly has_pin: boolean;
         };
         Setting: {
             receipt_header?: string;
@@ -1248,6 +1524,10 @@ export interface components {
             /** Format: decimal */
             readonly discount_limit_pct: string;
             readonly effective_permissions: string[];
+            /** @description Whether an approval PIN is set. */
+            readonly has_pin: boolean;
+            /** Format: date-time */
+            readonly pin_locked_until: string | null;
             /** Format: date-time */
             readonly last_login: string | null;
         };
@@ -1282,6 +1562,64 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    approvals_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ApprovalRequest"];
+                "multipart/form-data": components["schemas"]["ApprovalRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Approval"];
+                };
+            };
+            /** @description Wrong PIN, no PIN set, or the user cannot approve this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The approver's PIN is locked; see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    approvers_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Approver"][];
+                };
+            };
+        };
+    };
     auth_csrf_retrieve: {
         parameters: {
             query?: never;
@@ -1369,6 +1707,30 @@ export interface operations {
             };
         };
     };
+    auth_pin_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PinSet"];
+                "application/x-www-form-urlencoded": components["schemas"]["PinSet"];
+                "multipart/form-data": components["schemas"]["PinSet"];
+            };
+        };
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     cart_quote_create: {
         parameters: {
             query?: never;
@@ -1390,6 +1752,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Quote"];
+                };
+            };
+            /** @description A discount or price override needs a manager's approval (ask for one with POST /api/approvals and resend with its token), or the token sent was refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalProblem"];
                 };
             };
             /** @description No tax rate is set for a product's tax category */
@@ -2001,6 +2372,15 @@ export interface operations {
                     "application/json": components["schemas"]["Sale"];
                 };
             };
+            /** @description A discount or price override needs a manager's approval (ask for one with POST /api/approvals and resend with its token), or the token sent was refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalProblem"];
+                };
+            };
             /** @description No open register session, the idempotency key was used for a different sale, prices changed since the quote (re-quote and retry), or a tax rate is missing */
             409: {
                 headers: {
@@ -2437,6 +2817,26 @@ export interface operations {
                 "multipart/form-data": components["schemas"]["PasswordReset"];
             };
         };
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    users_reset_pin_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description No response body */
             204: {

@@ -31,6 +31,8 @@ it('shows real account details and the existing sign-in fallback', () => {
     discount_limit_pct: '0.00',
     is_active: true,
     last_login: null,
+    has_pin: false,
+    pin_locked_until: null,
     permission_grants: [],
     permission_revokes: [],
     effective_permissions: ['resume_held'],
