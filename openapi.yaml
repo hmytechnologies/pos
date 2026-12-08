@@ -157,6 +157,181 @@ paths:
               schema:
                 $ref: '#/components/schemas/Health'
           description: Database unreachable
+  /api/inventory/movements:
+    get:
+      operationId: inventory_movements_retrieve
+      parameters:
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: product
+        schema:
+          type: integer
+      - in: query
+        name: type
+        schema:
+          enum:
+          - opening
+          - receipt
+          - sale
+          - void
+          - adjustment
+          type: string
+          minLength: 1
+        description: |-
+          * `opening` - Opening
+          * `receipt` - Receipt
+          * `sale` - Sale
+          * `void` - Void
+          * `adjustment` - Adjustment
+      tags:
+      - inventory
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedMovementList'
+          description: ''
+  /api/inventory/opening-stock:
+    post:
+      operationId: inventory_opening_stock_create
+      tags:
+      - inventory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpeningStock'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OpeningStock'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OpeningStock'
+        required: true
+      security:
+      - sessionAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Movement'
+          description: ''
+  /api/inventory/receipts:
+    get:
+      operationId: receipts_list
+      tags:
+      - inventory
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedReceiptList'
+          description: ''
+    post:
+      operationId: inventory_receipts_create
+      tags:
+      - inventory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReceiptCreate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReceiptCreate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReceiptCreate'
+        required: true
+      security:
+      - sessionAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+          description: ''
+  /api/inventory/receipts/{id}:
+    get:
+      operationId: inventory_receipts_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - inventory
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+          description: ''
+  /api/inventory/receipts/{id}/confirm:
+    post:
+      operationId: inventory_receipts_confirm_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - inventory
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+          description: ''
+  /api/inventory/stock:
+    get:
+      operationId: inventory_stock_retrieve
+      parameters:
+      - in: query
+        name: include_inactive
+        schema:
+          type: boolean
+          default: false
+      - in: query
+        name: q
+        schema:
+          type: string
+      tags:
+      - inventory
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedStockList'
+          description: ''
   /api/products:
     get:
       operationId: products_list
@@ -786,6 +961,112 @@ components:
       required:
       - identifier
       - password
+    Movement:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        product:
+          type: integer
+          readOnly: true
+        sku:
+          type: string
+          readOnly: true
+        product_name:
+          type: string
+          readOnly: true
+        type:
+          allOf:
+          - $ref: '#/components/schemas/MovementTypeEnum'
+          readOnly: true
+        qty_delta:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        qty_before:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        qty_after:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        reference_type:
+          type: string
+          readOnly: true
+        reference_id:
+          type: string
+          readOnly: true
+        username:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - product
+      - product_name
+      - qty_after
+      - qty_before
+      - qty_delta
+      - reference_id
+      - reference_type
+      - sku
+      - type
+      - username
+    MovementTypeEnum:
+      enum:
+      - opening
+      - receipt
+      - sale
+      - void
+      - adjustment
+      type: string
+      description: |-
+        * `opening` - Opening
+        * `receipt` - Receipt
+        * `sale` - Sale
+        * `void` - Void
+        * `adjustment` - Adjustment
+    OpeningStock:
+      type: object
+      properties:
+        product:
+          type: integer
+        qty:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+      required:
+      - product
+      - qty
+    PaginatedMovementList:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Movement'
+        count:
+          type: integer
+        next:
+          type: string
+          nullable: true
+        previous:
+          type: string
+          nullable: true
+      required:
+      - count
+      - next
+      - previous
+      - results
     PaginatedProductList:
       type: object
       properties:
@@ -801,6 +1082,46 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Product'
+      required:
+      - count
+      - next
+      - previous
+      - results
+    PaginatedReceiptList:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Receipt'
+        count:
+          type: integer
+        next:
+          type: string
+          nullable: true
+        previous:
+          type: string
+          nullable: true
+      required:
+      - count
+      - next
+      - previous
+      - results
+    PaginatedStockList:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/StockRow'
+        count:
+          type: integer
+        next:
+          type: string
+          nullable: true
+        previous:
+          type: string
+          nullable: true
       required:
       - count
       - next
@@ -830,7 +1151,7 @@ components:
           readOnly: true
         type:
           allOf:
-          - $ref: '#/components/schemas/TypeEnum'
+          - $ref: '#/components/schemas/PaymentMethodTypeEnum'
           readOnly: true
         name:
           type: string
@@ -959,7 +1280,7 @@ components:
           readOnly: true
         type:
           allOf:
-          - $ref: '#/components/schemas/TypeEnum'
+          - $ref: '#/components/schemas/PaymentMethodTypeEnum'
           readOnly: true
         name:
           type: string
@@ -970,6 +1291,18 @@ components:
       - id
       - name
       - type
+    PaymentMethodTypeEnum:
+      enum:
+      - cash
+      - mobile_money
+      - card
+      - bank_transfer
+      type: string
+      description: |-
+        * `cash` - Cash
+        * `mobile_money` - Mobile money
+        * `card` - Card
+        * `bank_transfer` - Bank transfer
     PermissionCodeEnum:
       enum:
       - price_override
@@ -1196,6 +1529,105 @@ components:
       - not_configured
       type: string
       description: '* `not_configured` - Not configured'
+    Receipt:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        supplier_name:
+          type: string
+          readOnly: true
+        reference:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/StatusEnum'
+          readOnly: true
+        username:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        confirmed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReceiptLine'
+          readOnly: true
+      required:
+      - confirmed_at
+      - created_at
+      - id
+      - lines
+      - reference
+      - status
+      - supplier_name
+      - username
+    ReceiptCreate:
+      type: object
+      properties:
+        supplier_name:
+          type: string
+          maxLength: 200
+        reference:
+          type: string
+          default: ''
+          maxLength: 100
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReceiptLineIn'
+      required:
+      - lines
+      - supplier_name
+    ReceiptLine:
+      type: object
+      properties:
+        product:
+          type: integer
+        sku:
+          type: string
+        name:
+          type: string
+        qty:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        unit_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+      required:
+      - name
+      - product
+      - qty
+      - sku
+      - unit_cost
+    ReceiptLineIn:
+      type: object
+      properties:
+        product:
+          type: integer
+        qty:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        unit_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+      required:
+      - product
+      - qty
+      - unit_cost
     RoleEnum:
       enum:
       - owner
@@ -1251,6 +1683,55 @@ components:
           pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
         allow_negative_stock:
           type: boolean
+    StatusEnum:
+      enum:
+      - draft
+      - confirmed
+      type: string
+      description: |-
+        * `draft` - Draft
+        * `confirmed` - Confirmed
+    StockRow:
+      type: object
+      description: Stock on hand. `last_cost` and `stock_value` appear only with `view_cost_profit`.
+      properties:
+        product:
+          type: integer
+        sku:
+          type: string
+        name:
+          type: string
+        unit_code:
+          type: string
+        allows_fraction:
+          type: boolean
+        is_active:
+          type: boolean
+        min_stock:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        qty:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        last_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        stock_value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+      required:
+      - allows_fraction
+      - is_active
+      - min_stock
+      - name
+      - product
+      - qty
+      - sku
+      - unit_code
     StoreProfile:
       type: object
       properties:
@@ -1331,18 +1812,6 @@ components:
       - id
       - jurisdiction
       - rate
-    TypeEnum:
-      enum:
-      - cash
-      - mobile_money
-      - card
-      - bank_transfer
-      type: string
-      description: |-
-        * `cash` - Cash
-        * `mobile_money` - Mobile money
-        * `card` - Card
-        * `bank_transfer` - Bank transfer
     Unit:
       type: object
       properties:

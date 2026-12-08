@@ -212,3 +212,21 @@ def search_products(query: str, limit: int) -> QuerySet[Product]:
         .prefetch_related("barcodes")
         .order_by("rank", "name", "id")[: min(limit, SEARCH_LIMIT_MAX)]
     )
+
+
+def set_last_cost(actor: User, product_id: int, new_cost: Decimal) -> Product:
+    """Change a product's cost and record it in the price history. The only path other
+    apps (goods receiving) may use to change `last_cost`. Call inside a transaction."""
+    locked = Product.objects.select_for_update().get(pk=product_id)
+    old = locked.last_cost
+    if new_cost != old:
+        locked.last_cost = new_cost
+        locked.save(update_fields=["last_cost"])
+        PriceHistory.objects.create(
+            product=locked,
+            field=PriceField.LAST_COST,
+            old_value=old,
+            new_value=new_cost,
+            user=actor,
+        )
+    return locked

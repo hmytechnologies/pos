@@ -79,3 +79,9 @@ Each entry: decision, why, alternatives rejected, date.
 - **Why:** User choice, 2026-12-08.
 - **Rejected:** All four Should items; whole-unit-only quantities.
 - **Date:** 2026-12-08
+
+## D14. Product and receipt cost is visible to stock keepers
+- **Decision:** Anyone with `manage_products` or `receive_stock` (owner, manager, stock keeper) sees `last_cost` and receipt `unit_cost`. Cashiers never do, and the POS search never returns cost. Cost and stock value on the stock-on-hand screen, and later reports, still need `view_cost_profit`.
+- **Why:** Stock keepers type the cost in and need to see it to correct mistakes.
+- **Rejected:** Hiding cost from everyone without `view_cost_profit` (keepers could not check or fix what they entered).
+- **Date:** 2026-12-08
