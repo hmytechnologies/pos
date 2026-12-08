@@ -13,6 +13,7 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppProductsRouteImport } from './routes/_app/products'
+import { Route as AppSellRouteImport } from './routes/_app/sell'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppStockRouteImport } from './routes/_app/stock'
 import { Route as AppUsersRouteImport } from './routes/_app/users'
@@ -50,6 +51,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
 const AppProductsRoute = AppProductsRouteImport.update({
   id: '/products',
   path: '/products',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSellRoute = AppSellRouteImport.update({
+  id: '/sell',
+  path: '/sell',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
@@ -153,6 +159,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/login': typeof LoginRoute
   '/products': typeof AppProductsRouteWithChildren
+  '/sell': typeof AppSellRoute
   '/settings': typeof AppSettingsRouteWithChildren
   '/stock': typeof AppStockRouteWithChildren
   '/users': typeof AppUsersRouteWithChildren
@@ -175,6 +182,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
+  '/sell': typeof AppSellRoute
   '/': typeof AppIndexRoute
   '/products/$productId': typeof AppProductsProductIdRoute
   '/products/new': typeof AppProductsNewRoute
@@ -197,6 +205,7 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
   '/_app/products': typeof AppProductsRouteWithChildren
+  '/_app/sell': typeof AppSellRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/stock': typeof AppStockRouteWithChildren
   '/_app/users': typeof AppUsersRouteWithChildren
@@ -224,6 +233,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/products'
+    | '/sell'
     | '/settings'
     | '/stock'
     | '/users'
@@ -246,6 +256,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
+    | '/sell'
     | '/'
     | '/products/$productId'
     | '/products/new'
@@ -267,6 +278,7 @@ export interface FileRouteTypes {
     | '/_app'
     | '/login'
     | '/_app/products'
+    | '/_app/sell'
     | '/_app/settings'
     | '/_app/stock'
     | '/_app/users'
@@ -322,6 +334,13 @@ declare module '@tanstack/react-router' {
       path: '/products'
       fullPath: '/products'
       preLoaderRoute: typeof AppProductsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/sell': {
+      id: '/_app/sell'
+      path: '/sell'
+      fullPath: '/sell'
+      preLoaderRoute: typeof AppSellRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/settings': {
@@ -543,6 +562,7 @@ const AppUsersRouteWithChildren = AppUsersRoute._addFileChildren(
 
 interface AppRouteChildren {
   AppProductsRoute: typeof AppProductsRouteWithChildren
+  AppSellRoute: typeof AppSellRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppStockRoute: typeof AppStockRouteWithChildren
   AppUsersRoute: typeof AppUsersRouteWithChildren
@@ -551,6 +571,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppProductsRoute: AppProductsRouteWithChildren,
+  AppSellRoute: AppSellRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
   AppStockRoute: AppStockRouteWithChildren,
   AppUsersRoute: AppUsersRouteWithChildren,
