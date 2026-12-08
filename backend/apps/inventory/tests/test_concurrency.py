@@ -28,7 +28,7 @@ def seeded(transactional_db: None) -> None:
 
 
 def race(user: User, call: Callable[[APIClient], int], n: int = 2) -> list[int]:
-    barrier = threading.Barrier(n)
+    barrier = threading.Barrier(n, timeout=10)  # a thread failing early must not hang CI
     out: list[int] = []
 
     def work() -> None:
@@ -50,6 +50,9 @@ def race(user: User, call: Callable[[APIClient], int], n: int = 2) -> list[int]:
 @concurrent
 def test_two_simultaneous_opening_stocks_write_exactly_one(seeded: None, owner: User, make_product):
     p: Product = make_product()
+    # With the balance row already there, get_or_create no longer blocks on the unique
+    # index, so only the explicit balance lock keeps the second opening out.
+    StockBalance.objects.create(product=p, branch=Branch.objects.get(code="MAIN"))
     codes = race(
         owner,
         lambda c: (

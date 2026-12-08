@@ -3,14 +3,25 @@
 from decimal import Decimal
 from typing import Any
 
+from django.apps import apps
 from django.db import IntegrityError, transaction
-from django.db.models import Case, IntegerField, Q, QuerySet, Value, When
+from django.db.models import (
+    Case,
+    DecimalField,
+    F,
+    Func,
+    IntegerField,
+    Q,
+    QuerySet,
+    Value,
+    When,
+)
 from rest_framework.exceptions import ValidationError
 
 from apps.accounts.models import User
 from apps.store import audit
 
-from .models import Barcode, Category, PriceField, PriceHistory, Product
+from .models import Barcode, Category, PriceField, PriceHistory, Product, Unit
 
 SEARCH_LIMIT_MAX = 100
 _PRICE_FIELDS = (PriceField.RETAIL_PRICE, PriceField.LAST_COST)
@@ -111,10 +122,15 @@ def update_product(
     *,
     confirm_zero_price: bool = False,
 ) -> Product:
-    locked = Product.objects.select_for_update().get(pk=product.pk)
+    # NO KEY UPDATE does not conflict with the KEY SHARE locks Postgres takes when a row
+    # referencing the product (movement, sale line) is inserted, so a till that has
+    # already written sale lines cannot deadlock with this edit.
+    locked = Product.objects.select_for_update(no_key=True).get(pk=product.pk)
     codes = normalize_barcodes(barcodes) if barcodes is not None else None
     _check_zero_price(data, confirm_zero_price)
     _check_unique(data.get("sku"), codes, locked)
+    if "unit" in data and data["unit"] != locked.unit:
+        _check_unit_change(locked, data["unit"])
     before = snapshot(locked)
     old_prices = {f: getattr(locked, f) for f in _PRICE_FIELDS}
     for name, value in data.items():
@@ -148,6 +164,29 @@ def update_product(
             after=after,
         )
     return locked
+
+
+def _check_unit_change(product: Product, unit: Unit) -> None:
+    """A whole-number unit cannot take over stock or draft receipt lines with fractions:
+    the fraction could never be sold or received again."""
+    if unit.allows_fraction:
+        return
+    balance = apps.get_model("inventory", "StockBalance")
+    line = apps.get_model("inventory", "GoodsReceiptLine")
+    whole = Func(F("qty"), function="TRUNC", output_field=DecimalField())
+    stranded = (
+        balance.objects.filter(product=product).exclude(qty=whole).exists()
+        or line.objects.filter(product=product, receipt__status="draft").exclude(qty=whole).exists()
+    )
+    if stranded:
+        raise ValidationError(
+            {
+                "unit": [
+                    f"{product.name} has fractional stock or draft receipt lines; "
+                    f"{unit.code} only allows whole quantities."
+                ]
+            }
+        )
 
 
 @transaction.atomic
@@ -217,7 +256,7 @@ def search_products(query: str, limit: int) -> QuerySet[Product]:
 def set_last_cost(actor: User, product_id: int, new_cost: Decimal) -> Product:
     """Change a product's cost and record it in the price history. The only path other
     apps (goods receiving) may use to change `last_cost`. Call inside a transaction."""
-    locked = Product.objects.select_for_update().get(pk=product_id)
+    locked = Product.objects.select_for_update(no_key=True).get(pk=product_id)  # see update_product
     old = locked.last_cost
     if new_cost != old:
         locked.last_cost = new_cost

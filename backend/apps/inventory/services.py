@@ -70,11 +70,14 @@ def apply_movement(
 ) -> StockMovement:
     """Lock the balance row, apply `delta` and write the movement. Must run in a transaction.
 
-    Callers touching several products lock them in `product_id` order (D5).
+    Callers touching several products lock them in `product_id` order (D5), and lock
+    every balance before inserting rows that reference the products (sale lines), so
+    no lock is waited on while holding one a later caller needs.
     """
     assert connection.in_atomic_block, "apply_movement must run inside transaction.atomic()"
     if delta == 0:
         raise ValueError("A stock movement needs a non-zero quantity.")
+    check_qty(product, abs(delta))  # D12, enforced here so no caller can skip it
     StockBalance.objects.get_or_create(product=product, branch=branch)
     balance = StockBalance.objects.select_for_update().get(product=product, branch=branch)
     before = balance.qty

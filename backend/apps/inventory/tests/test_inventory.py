@@ -279,3 +279,74 @@ def test_receipt_list_and_detail(keeper_client: APIClient, make_product):
     assert detail["supplier_name"] == "Zanzibar Wholesale"
     assert detail["lines"][0]["qty"] == "2.000" and detail["lines"][0]["sku"] == p.sku
     assert keeper_client.get("/api/inventory/receipts").json()["count"] == 1
+
+
+@pytest.mark.django_db
+def test_failed_confirm_rolls_everything_back(keeper_client: APIClient, make_product, monkeypatch):
+    from apps.catalog import services as catalog_services
+
+    a, b = make_product(), make_product()
+    rid = keeper_client.post(
+        "/api/inventory/receipts", receipt_body((a, "5", "650"), (b, "7", "500")), format="json"
+    ).json()["id"]
+    real = catalog_services.set_last_cost
+    calls: list[int] = []
+
+    def fail_on_second(actor, product_id, cost):
+        calls.append(product_id)
+        if len(calls) == 2:
+            raise RuntimeError("boom")
+        return real(actor, product_id, cost)
+
+    monkeypatch.setattr(catalog_services, "set_last_cost", fail_on_second)
+    with pytest.raises(RuntimeError):
+        keeper_client.post(f"/api/inventory/receipts/{rid}/confirm")
+    assert len(calls) == 2
+    assert not StockMovement.objects.exists()
+    assert not StockBalance.objects.exclude(qty=0).exists()
+    assert not PriceHistory.objects.exists()
+    a.refresh_from_db()
+    assert a.last_cost == 700
+    assert GoodsReceipt.objects.get().status == "draft"
+
+
+@pytest.mark.django_db
+def test_apply_movement_enforces_quantity_rules(owner, make_product):
+    from rest_framework.exceptions import ValidationError
+
+    from apps.inventory.models import MovementType
+    from apps.inventory.services import apply_movement, default_branch
+
+    piece, kg = make_product("piece"), make_product("kg")
+    branch = default_branch()
+    for product, delta in ((piece, Decimal("1.5")), (kg, Decimal("0.0005"))):
+        with pytest.raises(ValidationError), transaction.atomic():
+            apply_movement(
+                product=product, branch=branch, type=MovementType.OPENING, delta=delta, user=owner
+            )
+    assert not StockMovement.objects.exists()
+
+
+@pytest.mark.django_db
+def test_unit_change_cannot_strand_fractional_stock(owner_client: APIClient, make_product):
+    from apps.catalog.models import Unit
+
+    piece_unit = Unit.objects.get(code="piece").pk
+    litre_unit = Unit.objects.get(code="litre").pk
+
+    kg = make_product("kg")
+    owner_client.post("/api/inventory/opening-stock", {"product": kg.pk, "qty": "1.255"})
+    bad = owner_client.patch(f"/api/products/{kg.pk}", {"unit": piece_unit}, format="json")
+    assert bad.status_code == 400 and "unit" in bad.json()
+    ok = owner_client.patch(f"/api/products/{kg.pk}", {"unit": litre_unit}, format="json")
+    assert ok.status_code == 200  # fraction to fraction is fine
+
+    whole = make_product("kg")
+    owner_client.post("/api/inventory/opening-stock", {"product": whole.pk, "qty": "3"})
+    r = owner_client.patch(f"/api/products/{whole.pk}", {"unit": piece_unit}, format="json")
+    assert r.status_code == 200
+
+    drafted = make_product("kg")
+    owner_client.post("/api/inventory/receipts", receipt_body((drafted, "2.5", "1")), format="json")
+    r = owner_client.patch(f"/api/products/{drafted.pk}", {"unit": piece_unit}, format="json")
+    assert r.status_code == 400
