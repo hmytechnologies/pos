@@ -85,6 +85,215 @@ paths:
               schema:
                 $ref: '#/components/schemas/Health'
           description: Database unreachable
+  /api/store/payment-methods:
+    get:
+      operationId: store_payment_methods_list
+      tags:
+      - store
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PaymentMethod'
+          description: ''
+  /api/store/payment-methods/{id}:
+    patch:
+      operationId: store_payment_methods_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - store
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedPaymentMethod'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedPaymentMethod'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedPaymentMethod'
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentMethod'
+          description: ''
+  /api/store/profile:
+    get:
+      operationId: store_profile_retrieve
+      tags:
+      - store
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreProfile'
+          description: ''
+    patch:
+      operationId: store_profile_partial_update
+      tags:
+      - store
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedStoreProfile'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedStoreProfile'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedStoreProfile'
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreProfile'
+          description: ''
+  /api/store/settings:
+    get:
+      operationId: store_settings_retrieve
+      tags:
+      - store
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Setting'
+          description: ''
+    patch:
+      operationId: store_settings_partial_update
+      tags:
+      - store
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedSetting'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedSetting'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedSetting'
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Setting'
+          description: ''
+  /api/tax/fiscal-codes:
+    get:
+      operationId: tax_fiscal_codes_list
+      tags:
+      - tax
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FiscalTaxCode'
+          description: ''
+  /api/tax/rates:
+    get:
+      operationId: tax_rates_list
+      parameters:
+      - in: query
+        name: category
+        schema:
+          enum:
+          - standard
+          - special
+          - zero_rated
+          - exempt
+          - non_vat
+          type: string
+          minLength: 1
+        description: |-
+          * `standard` - Standard
+          * `special` - Special
+          * `zero_rated` - Zero-rated
+          * `exempt` - Exempt
+          * `non_vat` - Non-VAT
+      - in: query
+        name: jurisdiction
+        schema:
+          enum:
+          - ZNZ
+          - TZ_MAINLAND
+          type: string
+          minLength: 1
+        description: |-
+          * `ZNZ` - Zanzibar
+          * `TZ_MAINLAND` - Mainland
+      tags:
+      - tax
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TaxRate'
+          description: ''
+    post:
+      operationId: tax_rates_create
+      tags:
+      - tax
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaxRate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TaxRate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TaxRate'
+        required: true
+      security:
+      - sessionAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaxRate'
+          description: ''
   /api/users:
     get:
       operationId: users_list
@@ -246,6 +455,52 @@ paths:
           description: No response body
 components:
   schemas:
+    AuthorityEnum:
+      enum:
+      - ZRA
+      - TRA
+      type: string
+      description: |-
+        * `ZRA` - Zanzibar Revenue Authority
+        * `TRA` - Tanzania Revenue Authority
+    CategoryEnum:
+      enum:
+      - standard
+      - special
+      - zero_rated
+      - exempt
+      - non_vat
+      type: string
+      description: |-
+        * `standard` - Standard
+        * `special` - Special
+        * `zero_rated` - Zero-rated
+        * `exempt` - Exempt
+        * `non_vat` - Non-VAT
+    FiscalProvider:
+      type: object
+      properties:
+        provider:
+          $ref: '#/components/schemas/ProviderEnum'
+        label:
+          type: string
+          readOnly: true
+      required:
+      - label
+    FiscalTaxCode:
+      type: object
+      properties:
+        authority:
+          $ref: '#/components/schemas/AuthorityEnum'
+        category:
+          $ref: '#/components/schemas/CategoryEnum'
+        code:
+          type: string
+          maxLength: 20
+      required:
+      - authority
+      - category
+      - code
     Health:
       type: object
       properties:
@@ -256,6 +511,14 @@ components:
       required:
       - database
       - status
+    JurisdictionEnum:
+      enum:
+      - ZNZ
+      - TZ_MAINLAND
+      type: string
+      description: |-
+        * `ZNZ` - Zanzibar
+        * `TZ_MAINLAND` - Mainland
     Login:
       type: object
       properties:
@@ -274,6 +537,76 @@ components:
           type: string
       required:
       - password
+    PatchedPaymentMethod:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        type:
+          allOf:
+          - $ref: '#/components/schemas/TypeEnum'
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        is_active:
+          type: boolean
+    PatchedSetting:
+      type: object
+      properties:
+        receipt_header:
+          type: string
+        receipt_footer:
+          type: string
+        lipa_namba:
+          type: string
+          maxLength: 30
+        variance_threshold:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        cashier_discount_limit_pct:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+        allow_negative_stock:
+          type: boolean
+    PatchedStoreProfile:
+      type: object
+      properties:
+        legal_name:
+          type: string
+          maxLength: 200
+        trading_name:
+          type: string
+          maxLength: 200
+        address:
+          type: string
+        phone:
+          type: string
+          maxLength: 30
+        tin:
+          oneOf:
+          - type: string
+            pattern: ^\d{9}$
+            maxLength: 9
+          - type: string
+            maxLength: 0
+        vat_registered:
+          type: boolean
+        vrn:
+          type: string
+          maxLength: 30
+        zra_registration_number:
+          type: string
+          maxLength: 50
+        jurisdiction:
+          $ref: '#/components/schemas/JurisdictionEnum'
+        fiscal_provider:
+          allOf:
+          - $ref: '#/components/schemas/FiscalProvider'
+          readOnly: true
     PatchedUserUpdate:
       type: object
       properties:
@@ -295,6 +628,25 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+    PaymentMethod:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        type:
+          allOf:
+          - $ref: '#/components/schemas/TypeEnum'
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        is_active:
+          type: boolean
+      required:
+      - id
+      - name
+      - type
     PermissionCodeEnum:
       enum:
       - price_override
@@ -325,6 +677,11 @@ components:
         * `view_reports` - view_reports
         * `approve` - approve
         * `resume_held` - resume_held
+    ProviderEnum:
+      enum:
+      - not_configured
+      type: string
+      description: '* `not_configured` - Not configured'
     RoleEnum:
       enum:
       - owner
@@ -360,6 +717,104 @@ components:
       - id
       - permissions
       - username
+    Setting:
+      type: object
+      properties:
+        receipt_header:
+          type: string
+        receipt_footer:
+          type: string
+        lipa_namba:
+          type: string
+          maxLength: 30
+        variance_threshold:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        cashier_discount_limit_pct:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+        allow_negative_stock:
+          type: boolean
+    StoreProfile:
+      type: object
+      properties:
+        legal_name:
+          type: string
+          maxLength: 200
+        trading_name:
+          type: string
+          maxLength: 200
+        address:
+          type: string
+        phone:
+          type: string
+          maxLength: 30
+        tin:
+          oneOf:
+          - type: string
+            pattern: ^\d{9}$
+            maxLength: 9
+          - type: string
+            maxLength: 0
+        vat_registered:
+          type: boolean
+        vrn:
+          type: string
+          maxLength: 30
+        zra_registration_number:
+          type: string
+          maxLength: 50
+        jurisdiction:
+          $ref: '#/components/schemas/JurisdictionEnum'
+        fiscal_provider:
+          allOf:
+          - $ref: '#/components/schemas/FiscalProvider'
+          readOnly: true
+      required:
+      - fiscal_provider
+    TaxRate:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        jurisdiction:
+          $ref: '#/components/schemas/JurisdictionEnum'
+        category:
+          $ref: '#/components/schemas/CategoryEnum'
+        rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,4})?$
+        effective_from:
+          type: string
+          format: date
+        effective_to:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+      required:
+      - category
+      - effective_from
+      - effective_to
+      - id
+      - jurisdiction
+      - rate
+    TypeEnum:
+      enum:
+      - cash
+      - mobile_money
+      - card
+      - bank_transfer
+      type: string
+      description: |-
+        * `cash` - Cash
+        * `mobile_money` - Mobile money
+        * `card` - Card
+        * `bank_transfer` - Bank transfer
     User:
       type: object
       properties:

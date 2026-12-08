@@ -26,6 +26,12 @@ EXPECTED: dict[str, str] = {
     "user-deactivate": "manage_users",
     "user-activate": "manage_users",
     "user-reset-password": "manage_users",
+    "store-profile": "manage_settings",
+    "store-settings": "manage_settings",
+    "payment-method-list": "manage_settings",
+    "payment-method-detail": "manage_settings",
+    "tax-rate-list": "manage_settings",
+    "tax-fiscal-code-list": "manage_settings",
 }
 
 

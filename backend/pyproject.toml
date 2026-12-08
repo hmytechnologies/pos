@@ -45,7 +45,7 @@ exclude = ["migrations"]
 django_settings_module = "config.settings"
 
 [[tool.mypy.overrides]]
-module = ["apps.accounts.tests.*", "tests.*"]
+module = ["apps.*.tests.*", "tests.*"]
 disallow_untyped_defs = false
 disallow_incomplete_defs = false
 disallow_untyped_calls = false
