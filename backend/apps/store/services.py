@@ -9,7 +9,15 @@ from rest_framework.exceptions import ValidationError
 from apps.accounts.models import User
 
 from . import audit
-from .models import PaymentMethod, Store
+from .models import Branch, PaymentMethod, Store
+
+
+def default_branch() -> Branch:
+    """The store's branch. R1 runs one branch; every transaction still records it."""
+    branch = Branch.objects.order_by("id").first()
+    if branch is None:
+        raise RuntimeError("No branch is configured.")
+    return branch
 
 
 def snapshot(obj: models.Model, fields: list[str]) -> dict[str, Any]:

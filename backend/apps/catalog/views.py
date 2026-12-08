@@ -1,6 +1,12 @@
 from django.db.models import QuerySet
-from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
+from drf_spectacular.utils import (
+    OpenApiParameter,
+    OpenApiResponse,
+    extend_schema,
+    inline_serializer,
+)
 from rest_framework import serializers, status
+from rest_framework.exceptions import NotFound
 from rest_framework.generics import get_object_or_404
 from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.request import Request
@@ -13,6 +19,7 @@ from apps.accounts.models import User
 from . import services
 from .models import Category, PriceHistory, Product, Unit
 from .serializers import (
+    BarcodeQuerySerializer,
     CategorySerializer,
     PriceHistorySerializer,
     ProductListQuerySerializer,
@@ -172,3 +179,24 @@ class ProductSearchView(APIView):
         query.is_valid(raise_exception=True)
         results = services.search_products(query.validated_data["q"], query.validated_data["limit"])
         return Response(ProductSearchResultSerializer(results, many=True).data)
+
+
+class ProductBarcodeView(APIView):
+    """Scan lookup. Open to every signed-in user; active products only; never returns cost."""
+
+    permission_classes = [SignedIn]
+
+    @extend_schema(
+        parameters=[BarcodeQuerySerializer],
+        responses={
+            200: ProductSearchResultSerializer,
+            404: OpenApiResponse(description="No active product has this barcode"),
+        },
+    )
+    def get(self, request: Request) -> Response:
+        query = BarcodeQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        product = services.find_by_barcode(query.validated_data["code"])
+        if product is None:
+            raise NotFound("Not found.")
+        return Response(ProductSearchResultSerializer(product).data)

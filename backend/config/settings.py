@@ -50,6 +50,8 @@ INSTALLED_APPS = [
     "apps.tax",
     "apps.catalog",
     "apps.inventory",
+    "apps.registers",
+    "apps.sales",
 ]
 
 MIDDLEWARE = [
@@ -133,5 +135,8 @@ SPECTACULAR_SETTINGS = {
         "PermissionCodeEnum": "apps.accounts.permissions.PERMISSION_CODES",
         "RoleEnum": "apps.accounts.permissions.Role.choices",
         "TaxCategoryEnum": "apps.tax.models.TaxCategory.choices",
+        # Kept as StatusEnum (its M4 name) so the generated client does not change.
+        "StatusEnum": "apps.inventory.models.ReceiptStatus.choices",
+        "SessionStatusEnum": "apps.registers.models.SessionStatus.choices",
     },
 }

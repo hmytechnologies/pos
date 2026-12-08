@@ -13,6 +13,7 @@ from apps.catalog import services as catalog_services
 from apps.catalog.models import Product
 from apps.store import audit
 from apps.store.models import Branch, Setting
+from apps.store.services import default_branch
 
 from .models import (
     GoodsReceipt,
@@ -41,21 +42,20 @@ class ReceiptLineInput:
     unit_cost: Decimal
 
 
-def default_branch() -> Branch:
-    branch = Branch.objects.order_by("id").first()
-    if branch is None:
-        raise RuntimeError("No branch is configured.")
-    return branch
+def qty_problem(product: Product, qty: Decimal) -> str | None:
+    """Why `qty` is not a valid quantity of `product`, or None. Quantities have at most
+    3 decimals, and are whole numbers unless the unit allows fractions (D12)."""
+    if qty != qty.quantize(QTY_STEP):
+        return "At most 3 decimal places."
+    if not product.unit.allows_fraction and qty != qty.to_integral_value():
+        return f"{product.name} is counted in whole {product.unit.code}; no fractions."
+    return None
 
 
 def check_qty(product: Product, qty: Decimal) -> None:
-    """Quantities have at most 3 decimals, and whole numbers unless the unit allows fractions."""
-    if qty != qty.quantize(QTY_STEP):
-        raise ValidationError({"qty": ["At most 3 decimal places."]})
-    if not product.unit.allows_fraction and qty != qty.to_integral_value():
-        raise ValidationError(
-            {"qty": [f"{product.name} is counted in whole {product.unit.code}; no fractions."]}
-        )
+    problem = qty_problem(product, qty)
+    if problem:
+        raise ValidationError({"qty": [problem]})
 
 
 def apply_movement(

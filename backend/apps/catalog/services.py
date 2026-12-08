@@ -11,15 +11,19 @@ from django.db.models import (
     F,
     Func,
     IntegerField,
+    OuterRef,
     Q,
     QuerySet,
+    Subquery,
     Value,
     When,
 )
+from django.db.models.functions import Coalesce
 from rest_framework.exceptions import ValidationError
 
 from apps.accounts.models import User
 from apps.store import audit
+from apps.store.services import default_branch
 
 from .models import Barcode, Category, PriceField, PriceHistory, Product, Unit
 
@@ -232,9 +236,22 @@ def search_filter(query: str) -> Q:
     )
 
 
+def _with_stock(qs: QuerySet[Product]) -> QuerySet[Product]:
+    """Annotate `stock_qty`: stock on hand at the branch, 0 when never stocked."""
+    balance = apps.get_model("inventory", "StockBalance")  # inventory imports catalog
+    on_hand = balance.objects.filter(product=OuterRef("pk"), branch=default_branch())
+    return qs.annotate(
+        stock_qty=Coalesce(
+            Subquery(on_hand.values("qty")[:1]),
+            Value(Decimal(0)),
+            output_field=DecimalField(max_digits=12, decimal_places=3),
+        )
+    )
+
+
 def search_products(query: str, limit: int) -> QuerySet[Product]:
-    """Active products matching name, SKU or barcode. Exact barcode, then exact SKU,
-    then prefix matches, then the rest by name."""
+    """Active products matching name, SKU or barcode, with stock on hand. Exact barcode,
+    then exact SKU, then prefix matches, then the rest by name."""
     q = query.strip()
     rank = Case(
         When(pk__in=Barcode.objects.filter(code=q).values("product_id"), then=Value(0)),
@@ -244,12 +261,22 @@ def search_products(query: str, limit: int) -> QuerySet[Product]:
         output_field=IntegerField(),
     )
     return (
-        Product.objects.filter(is_active=True)
+        _with_stock(Product.objects.filter(is_active=True))
         .filter(search_filter(q))
         .annotate(rank=rank)
         .select_related("unit", "category")
         .prefetch_related("barcodes")
         .order_by("rank", "name", "id")[: min(limit, SEARCH_LIMIT_MAX)]
+    )
+
+
+def find_by_barcode(code: str) -> Product | None:
+    """The active product carrying exactly this barcode, with stock on hand."""
+    return (
+        _with_stock(Product.objects.filter(is_active=True, barcodes__code=code.strip()))
+        .select_related("unit")
+        .prefetch_related("barcodes")
+        .first()
     )
 
 

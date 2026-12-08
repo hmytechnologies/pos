@@ -178,7 +178,7 @@ def test_movement_rows_cannot_be_updated_or_deleted(owner_client: APIClient, mak
 def test_movement_arithmetic_check_constraint(owner, make_product):
     from django.db import IntegrityError
 
-    from apps.inventory.services import default_branch
+    from apps.store.services import default_branch
 
     p = make_product()
     with pytest.raises(IntegrityError), transaction.atomic():
@@ -201,7 +201,8 @@ def test_reconcile_detects_a_drifted_balance(owner_client: APIClient, make_produ
 @pytest.mark.django_db
 def test_negative_stock_blocked_unless_allowed(owner, make_product):
     from apps.inventory.models import MovementType
-    from apps.inventory.services import InsufficientStockError, apply_movement, default_branch
+    from apps.inventory.services import InsufficientStockError, apply_movement
+    from apps.store.services import default_branch
 
     p = make_product()
     branch = default_branch()
@@ -315,7 +316,8 @@ def test_apply_movement_enforces_quantity_rules(owner, make_product):
     from rest_framework.exceptions import ValidationError
 
     from apps.inventory.models import MovementType
-    from apps.inventory.services import apply_movement, default_branch
+    from apps.inventory.services import apply_movement
+    from apps.store.services import default_branch
 
     piece, kg = make_product("piece"), make_product("kg")
     branch = default_branch()

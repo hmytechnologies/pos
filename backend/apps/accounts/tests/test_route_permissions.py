@@ -41,6 +41,7 @@ EXPECTED: dict[str, str] = {
     "category-detail": "manage_products",
     "product-list": "manage_products",
     "product-search": SIGNED_IN,
+    "product-by-barcode": SIGNED_IN,
     "product-detail": "manage_products",
     "product-price-history": "manage_products",
     "stock-on-hand": "receive_stock",
@@ -49,6 +50,10 @@ EXPECTED: dict[str, str] = {
     "receipt-list": "receive_stock",
     "receipt-detail": "receive_stock",
     "receipt-confirm": "receive_stock",
+    "register-list": SIGNED_IN,
+    "register-session-open": SIGNED_IN,
+    "register-session-current": SIGNED_IN,
+    "cart-quote": SIGNED_IN,
 }
 
 

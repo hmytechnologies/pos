@@ -111,6 +111,9 @@ class ProductSearchResultSerializer(serializers.ModelSerializer[Product]):
     barcodes = serializers.SerializerMethodField()
     unit_code = serializers.CharField(source="unit.code", read_only=True)
     allows_fraction = serializers.BooleanField(source="unit.allows_fraction", read_only=True)
+    stock_qty = serializers.DecimalField(
+        max_digits=12, decimal_places=3, read_only=True, help_text="Stock on hand."
+    )
 
     class Meta:
         model = Product
@@ -123,11 +126,16 @@ class ProductSearchResultSerializer(serializers.ModelSerializer[Product]):
             "retail_price",
             "tax_category",
             "barcodes",
+            "stock_qty",
         ]
         read_only_fields = fields
 
     def get_barcodes(self, obj: Product) -> list[str]:
         return [b.code for b in obj.barcodes.all()]
+
+
+class BarcodeQuerySerializer(serializers.Serializer[dict[str, str]]):
+    code = serializers.CharField(max_length=64)
 
 
 class PriceHistorySerializer(serializers.ModelSerializer[PriceHistory]):

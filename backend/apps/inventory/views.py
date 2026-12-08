@@ -4,7 +4,6 @@ from django.db.models import DecimalField, OuterRef, QuerySet, Subquery, Value
 from django.db.models.functions import Coalesce
 from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import serializers, status
-from rest_framework.exceptions import APIException
 from rest_framework.generics import get_object_or_404
 from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.request import Request
@@ -17,6 +16,8 @@ from apps.accounts.permissions import has_permission
 from apps.catalog import services as catalog_services
 from apps.catalog.models import Product
 from apps.core.dates import eat_day_bounds
+from apps.core.exceptions import Conflict
+from apps.store.services import default_branch
 
 from . import services
 from .models import GoodsReceipt, StockBalance, StockMovement
@@ -29,12 +30,6 @@ from .serializers import (
     StockQuerySerializer,
     StockRowSerializer,
 )
-
-
-class Conflict(APIException):
-    status_code = status.HTTP_409_CONFLICT
-    default_detail = "Conflict."
-    default_code = "conflict"
 
 
 class Pagination(LimitOffsetPagination):
@@ -137,7 +132,7 @@ class StockOnHandView(APIView):
         query = StockQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
         params = query.validated_data
-        branch = services.default_branch()
+        branch = default_branch()
         qty = Coalesce(
             Subquery(
                 StockBalance.objects.filter(product=OuterRef("pk"), branch=branch).values("qty")[:1]
