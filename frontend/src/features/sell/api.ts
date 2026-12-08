@@ -38,3 +38,15 @@ export const quoteQuery = (lines: { product: number; qty: string }[]) => queryOp
   placeholderData: keepPreviousData,
   retry: false,
 })
+
+export function useCheckout() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: Schemas['CheckoutRequest']) => (await api.post<Schemas['Sale']>('/sales/checkout', body)).data,
+    retry: false,
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['stock'] })
+      void client.invalidateQueries({ queryKey: ['inventory', 'stock'] })
+    },
+  })
+}

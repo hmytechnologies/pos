@@ -93,7 +93,7 @@ test('cashier opens a register, scans products and sees the server VAT-inclusive
   await page.getByLabel(`Quantity for ${products[2].name}`).fill('1')
   await search.press('F2')
   await expect(search).toBeFocused()
-  await expect(page.getByRole('button', { name: 'Pay (F9)' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Pay (F9)' })).toBeEnabled()
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
   await expect(page.locator('.sale-total')).toBeVisible()
