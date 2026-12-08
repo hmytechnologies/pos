@@ -104,9 +104,21 @@ Postgres; money `numeric(14,2)`, qty `numeric(12,3)`, rate `numeric(6,4)`; times
 - **fiscal:**
   - **FiscalSubmission:** an outbox row with sale or void, adapter, status and payload.
 
+## Working split
+- **BE** (backend + infra): Django apps, database, triggers, API, OpenAPI schema, CI, deploy, backups.
+- **FE** (frontend): React SPA, screens, print views, frontend tooling. FE owns the frontend architecture: routing, state, components, styling.
+- **The contract is `openapi.yaml`.** For each milestone, BE merges the endpoints and schema first. FE builds against the generated client and can mock it until the endpoints land.
+- **Shared decisions:** D1 (one address), D2 (session cookie auth), D8 (totals only on the server) and D10 (typed client) are agreed by both sides. Changes are recorded in `docs/DECISIONS.md` (D13).
+- **Testing:** BE proves logic with pytest API tests and tries endpoints in Swagger UI (`/api/docs`). FE proves screens with vitest. Playwright e2e tests in each **Check** are joint work.
+- **Done:** a milestone is done only when its [BE] part, its [FE] part and its e2e check all pass.
+- **Criteria ownership:** each milestone lists what [BE] and [FE] deliver. An acceptance criterion about an API, data, calculation or DB rule is [BE]; one about what a screen shows or how it behaves is [FE].
+
 ## Milestones
 
 ### M0 – Project setup
+**[BE]** `backend/`, dev Postgres in Docker Compose, `.env.example`, pytest/ruff/mypy, `/api/health`, drf-spectacular and the schema-staleness check, GitHub Actions for both sides, and the backend commands in `README.md`.
+**[FE]** `frontend/`, Vite/React/TS/Tailwind, vitest/eslint/tsc, the generated API client script, the Playwright smoke test, and the frontend commands in `README.md`.
+
 - Monorepo layout:
   - `backend/` (uv, Django project `config/`, `apps/`)
   - `frontend/` (pnpm, Vite, React, TS, Tailwind)
@@ -122,6 +134,9 @@ Postgres; money `numeric(14,2)`, qty `numeric(12,3)`, rate `numeric(6,4)`; times
 - Done when: test, typecheck, lint and run-app each have one command and all pass locally and in CI.
 
 ### M1 – Sign-in, users and permissions
+**[BE]** Login and logout API, user CRUD, the permission resolver, idle timeout, audit log, and the route-permission test.
+**[FE]** Login screen, user management screens, menus hidden by permission, the 28-minute warning, and redirect to login on 401.
+
 **Acceptance criteria**
 - Sign-in:
   - Given a seeded owner, when they sign in with username or phone and the right password, then they land on the dashboard shell.
@@ -148,6 +163,9 @@ Postgres; money `numeric(14,2)`, qty `numeric(12,3)`, rate `numeric(6,4)`; times
 **Check:** `backend/apps/accounts/tests/`, a parametrized test over every DRF route asserting its permission, and a Playwright test that signs in, creates a cashier and signs in as that cashier.
 
 ### M2 – Store settings, tax tables and jurisdiction
+**[BE]** Store, settings and payment-method APIs; tax tables and seeds; `rate_for`; fiscal provider config.
+**[FE]** Store profile, receipt, payment methods, tax and jurisdiction settings screens.
+
 **Acceptance criteria**
 - Store profile:
   - Given the owner, when they save the store profile with legal and trading name, address, phone, TIN, VRN, ZRA number and jurisdiction, then it persists and shows on reload.
@@ -172,6 +190,9 @@ Postgres; money `numeric(14,2)`, qty `numeric(12,3)`, rate `numeric(6,4)`; times
 **Check:** a tax lookup test table that includes boundary dates; Playwright test that saves the profile and switches jurisdiction.
 
 ### M3 – Products and price history
+**[BE]** Product, category and barcode APIs, price history, the search endpoint and its performance test, and cost hidden from cashiers.
+**[FE]** Product list, product form and price history view, plus the shared TZS and DD/MM/YYYY EAT format helpers.
+
 **Acceptance criteria**
 - Creating products:
   - Given the owner or stock keeper, when they create a product with name, SKU, optional barcodes, category, unit, cost, retail price, tax category and minimum stock, then it is listed and searchable.
@@ -194,6 +215,9 @@ Postgres; money `numeric(14,2)`, qty `numeric(12,3)`, rate `numeric(6,4)`; times
 **Check:** API tests for CRUD and uniqueness; a search performance test; Playwright test that adds a product, edits its price and sees the price history.
 
 ### M4 – Stock ledger, opening stock and goods receiving
+**[BE]** Inventory service, movement trigger, reconciliation helper, opening stock and receiving APIs, and the stock on hand and movement APIs.
+**[FE]** Opening stock, goods receiving, stock on hand and stock movement screens.
+
 **Acceptance criteria**
 - Opening stock: given a product, when the owner records opening stock of 50, then the balance is 50 and there is one `opening` movement with before 0 and after 50.
 - Goods receiving:
@@ -215,6 +239,9 @@ Postgres; money `numeric(14,2)`, qty `numeric(12,3)`, rate `numeric(6,4)`; times
 **Check:** inventory service tests, the trigger test and the reconciliation helper; Playwright test that receives goods and sees the balance rise.
 
 ### M5 – Register open, POS screen and cart quote
+**[BE]** Register session open API, barcode lookup, `/api/cart/quote`, and the VAT unit and property tests.
+**[FE]** Open-register screen, POS screen, scan input that keeps focus, cart editing, keyboard shortcuts, and the totals display.
+
 **Acceptance criteria**
 - Opening a register:
   - Given a cashier with no open session, when they open the register with a float of TZS 50,000, then a RegisterSession opens.
@@ -241,6 +268,9 @@ Postgres; money `numeric(14,2)`, qty `numeric(12,3)`, rate `numeric(6,4)`; times
 **Check:** tests for the quote calculation (unit and property); Playwright test that opens the register, scans 3 items and sees the totals.
 
 ### M6 – Complete a cash sale
+**[BE]** Checkout service, gap-free numbering, idempotency, sale and payment triggers, the fiscal outbox, and the concurrency and rollback tests.
+**[FE]** Pay flow with the idempotency key kept in sessionStorage, double-click protection, change display, and the connection-loss banner with retry.
+
 **Acceptance criteria**
 - Completing the sale:
   - Given a cart and an open session, when the cashier pays cash with tendered ≥ total, then one transaction saves the sale, its lines, the payment and one `sale` stock movement per line.
@@ -272,6 +302,9 @@ Postgres; money `numeric(14,2)`, qty `numeric(12,3)`, rate `numeric(6,4)`; times
 **Check:** `backend/apps/sales/tests/test_checkout*.py`, including real-Postgres concurrency tests; Playwright test of a barcode sale.
 
 ### M7 – Receipts
+**[BE]** `ReceiptDocument` builder and API, reprint flag, and reprint audit.
+**[FE]** 80mm print view, auto print after a sale, the "COPY" reprint, and the visual snapshot test.
+
 **Acceptance criteria**
 - Receipt content:
   - Given a completed sale, when the receipt prints, then it is laid out for 80mm paper.
@@ -292,6 +325,9 @@ Postgres; money `numeric(14,2)`, qty `numeric(12,3)`, rate `numeric(6,4)`; times
 **Check:** ReceiptDocument unit tests; a Playwright screenshot of the print view at 80mm width; a manual print on the store printer, recorded in the PR.
 
 ### M8 – Non-cash and split payments
+**[BE]** Payment validation for references, overpayment and change-only-from-cash, plus the "manually recorded" flag.
+**[FE]** Payment panel with method selection, reference entry, split payments and the remaining balance.
+
 **Acceptance criteria**
 - Non-cash payment: given a cart, when the cashier records mobile money (Lipa Namba), card or bank transfer, then a reference is required and the payment is stored with method, reference, amount, user and `manually_recorded = true`.
 - Split payment: a cash and mobile-money split saves when the parts cover the total.
@@ -310,6 +346,9 @@ Postgres; money `numeric(14,2)`, qty `numeric(12,3)`, rate `numeric(6,4)`; times
 **Check:** payment service tests; Playwright test of a split payment.
 
 ### M9 – Discounts, price override and manager PIN approval
+**[BE]** Approvals API, PIN hashing and lockout, discount and override rules in the quote and checkout, and the audit entries.
+**[FE]** Discount and price-override controls, the manager PIN prompt, refusal messages that name the approval needed, and PIN setup.
+
 **Acceptance criteria**
 - Approval flow:
   - A cashier with a 0% limit applies a 10% item discount. The action is blocked with "Manager approval needed: discount above limit" and a PIN prompt.
@@ -334,6 +373,9 @@ Postgres; money `numeric(14,2)`, qty `numeric(12,3)`, rate `numeric(6,4)`; times
 **Check:** approval and discount tests; Playwright test of the discount approval flow.
 
 ### M10 – Buyer details, sales history and void
+**[BE]** Buyer fields, the sales history API with filters, the void service, and reversal payments.
+**[FE]** Buyer details form, sales history screen, the void dialog with reason and PIN, and status labels shown as text.
+
 **Acceptance criteria**
 - Buyer details: before payment, a sale can record the buyer's name, TIN or VRN and ID type. They appear on the receipt and the sale record. All fields are optional (NFR-009).
 - Sales history:
@@ -358,6 +400,9 @@ Postgres; money `numeric(14,2)`, qty `numeric(12,3)`, rate `numeric(6,4)`; times
 **Check:** void service tests, including the reconciliation check; Playwright test of the void flow.
 
 ### M11 – Register close, X-report and closing summary
+**[BE]** X-report and close calculations, the closed-session trigger, ClosingSummary, and the session history API.
+**[FE]** X-report screen, close screen with count entry and variance, the note and PIN prompt, closing summary print, and session history.
+
 **Acceptance criteria**
 - X-report: during a session it shows the opening float, cash received, change given, cash voided, expected cash, totals by payment method and sale count. The session stays open.
 - Expected cash: on close, expected cash = float + cash received − change given − cash voided.
@@ -380,6 +425,9 @@ Postgres; money `numeric(14,2)`, qty `numeric(12,3)`, rate `numeric(6,4)`; times
 **Check:** register calculation tests (table of cases); the trigger test; Playwright test that opens, sells, closes and prints.
 
 ### M12 – Stock adjustments and low stock
+**[BE]** Adjustment service with approval, the low-stock API, and the audited negative-stock override.
+**[FE]** Adjustment screen with PIN, the low-stock list, and the override setting.
+
 **Acceptance criteria**
 - Adjustments:
   - A stock keeper records an adjustment: product, new counted qty or delta, and a reason (damage, expiry, theft, count correction).
@@ -400,6 +448,9 @@ Postgres; money `numeric(14,2)`, qty `numeric(12,3)`, rate `numeric(6,4)`; times
 **Check:** adjustment tests with the reconciliation check; Playwright test of an adjustment with approval.
 
 ### M13 – Product CSV import
+**[BE]** CSV template, the preview and confirm endpoints, row validation, and the performance test.
+**[FE]** Template download, upload, preview with per-row errors, and confirm.
+
 **Acceptance criteria**
 - The template: a documented CSV template (columns, required fields, examples) can be downloaded from the import screen.
 - Upload and preview: given a CSV upload, when it is previewed, then valid rows and per-row errors are shown, giving the row number, column and message. Nothing is saved until the user confirms.
@@ -418,6 +469,9 @@ Postgres; money `numeric(14,2)`, qty `numeric(12,3)`, rate `numeric(6,4)`; times
 **Check:** importer tests with fixture CSVs; Playwright test of upload, preview and confirm.
 
 ### M14 – Dashboard, reports and setup checklist
+**[BE]** Report and dashboard queries, the consistency tests, and the setup checklist API.
+**[FE]** Dashboard, report screens with filters, and the setup checklist.
+
 **Acceptance criteria**
 - Dashboard: today's (EAT) gross and net sales, transaction count, payment mix, top 10 products by qty and by value, and the low-stock count.
 - Reports, filtered by date range and, where relevant, by cashier: daily sales summary, sales detail, payment summary, stock on hand, stock movement and register sessions.
@@ -439,6 +493,9 @@ Postgres; money `numeric(14,2)`, qty `numeric(12,3)`, rate `numeric(6,4)`; times
 **Check:** reports tests with a fixed seeded day; Playwright test of the dashboard.
 
 ### M15 – Held sales
+**[BE]** Held cart API, single-resume locking, and re-quote on resume.
+**[FE]** Hold shortcut, the held list, and resume with notices for dropped lines.
+
 **Acceptance criteria**
 - Holding: the cashier holds the current cart, and the cart clears.
 - Resuming:
@@ -457,6 +514,9 @@ Postgres; money `numeric(14,2)`, qty `numeric(12,3)`, rate `numeric(6,4)`; times
 **Check:** held cart tests; Playwright test of hold and resume.
 
 ### M16 – Carton → piece unit conversion
+**[BE]** Conversion fields, receiving in purchase units, and per-piece cost.
+**[FE]** Product form conversion fields and unit choice on the receiving screen.
+
 **Acceptance criteria**
 - A product can have a purchase unit and a conversion factor, for example 1 carton = 24 pieces.
 - Receiving 3 cartons raises the piece balance by 72. The movement records the qty in sale units and keeps the purchase-unit qty for reference.
@@ -471,6 +531,9 @@ Postgres; money `numeric(14,2)`, qty `numeric(12,3)`, rate `numeric(6,4)`; times
 **Check:** conversion tests; Playwright test of receiving cartons.
 
 ### M17 – Retail / wholesale price tiers
+**[BE]** Wholesale price, tier-aware quote and checkout, and a recheck of the discount limit on tier change.
+**[FE]** Tier switch on the POS screen, with a notice when the price falls back to retail.
+
 **Acceptance criteria**
 - A product can have a wholesale price.
 - The cashier switches the sale's tier between retail and wholesale; the lines re-quote at that tier's price.
@@ -486,6 +549,9 @@ Postgres; money `numeric(14,2)`, qty `numeric(12,3)`, rate `numeric(6,4)`; times
 **Check:** tier tests; Playwright test of a wholesale sale.
 
 ### M18 – Deploy, backup and hardening
+**[BE]** Production Compose, Caddy, backups and restore test, security settings, and the performance test.
+**[FE]** Production build served by Caddy, full e2e on Chromium, and the manual Edge run.
+
 **Acceptance criteria**
 - Production stack: `deploy/docker-compose.yml` runs Caddy with auto HTTPS, gunicorn/Django and Postgres. One command deploys to a fresh Ubuntu VPS, documented in `deploy/README.md`.
 - Backups:

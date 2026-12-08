@@ -68,6 +68,12 @@ Each entry: decision, why, alternatives rejected, date.
 - **Rejected:** Server PC in the store (power/backup risk); managed PaaS (cost).
 - **Date:** 2026-12-08
 
+## D13. Backend/frontend ownership split
+- **Decision:** One developer owns backend and infra; a teammate owns the frontend and its architecture. `openapi.yaml` is the contract, and BE merges each milestone's endpoints first. D1, D2, D8 and D10 change only by agreement of both sides.
+- **Why:** Lets both work in parallel without breaking each other; keeps money logic in one place.
+- **Rejected:** One person building full vertical slices; hand-written HTML test pages (Swagger UI and pytest cover API testing).
+- **Date:** 2026-12-08
+
 ## D12. Release 1 scope choices
 - **Decision:** R1 includes held sales (FR-039), carton→piece conversion (FR-015) and retail/wholesale tiers (FR-016). Swahili labels (FR-064) are deferred to R2. Quantities allow 3 decimals only for units flagged `allows_fraction` (kg, litre).
 - **Why:** User choice, 2026-12-08.
