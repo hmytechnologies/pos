@@ -1,0 +1,42 @@
+@import 'tailwindcss';
+
+/* Tokens from pos-design-reference/DESIGN.md and styles.css (Duka). */
+@font-face {
+  font-family: Manrope;
+  src: url('/fonts/manrope.ttf') format('truetype');
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+@theme {
+  --font-sans: Manrope, 'Segoe UI', sans-serif;
+
+  --color-canvas: #f5f7fa;
+  --color-surface: #ffffff;
+  --color-secondary: #edf2f7;
+  --color-line: #e5eaf0;
+  --color-ink: #1c2b3a;
+  --color-muted: #647281;
+  --color-primary: #0875db;
+  --color-accent: #eaf4ff;
+  --color-accent-ink: #0760b4;
+  --color-nav: #103d5d;
+  --color-nav-muted: #c5d5e1;
+  --color-success: #217653;
+  --color-success-soft: #edf7f1;
+  --color-warning: #955216;
+  --color-warning-soft: #fff3df;
+  --color-danger: #b14444;
+
+  --radius-control: 8px;
+  --radius-card: 12px;
+}
+
+body {
+  @apply bg-canvas font-sans text-[13px] leading-normal text-ink;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 4px;
+}

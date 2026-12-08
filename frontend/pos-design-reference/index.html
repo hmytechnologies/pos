@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="A cashier-first store checkout design. Static HTML and CSS with sample inventory.">
+  <title>Duka — Point of Sale</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#products">Skip to products</a>
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute;overflow:hidden">
+    <defs>
+      <symbol id="i-store" viewBox="0 0 24 24"><path d="M3 10v10h18V10M2 10l2-7h16l2 7M2 10a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0M9 20v-7h6v7M7 3l-1 7M17 3l1 7"/></symbol>
+      <symbol id="i-checkout" viewBox="0 0 24 24"><path d="M4 20h16M5 20v-7h14v7M7 13l-2-3h14l-2 3M8 10V4h8v6M10 7h4M8 17h.01M12 17h4"/></symbol>
+      <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M5 3l2 1 2-1 3 1 3-1 2 1 2-1v18l-2-1-2 1-3-1-3 1-2-1-2 1V3M9 8h6M9 12h6M9 16h3"/></symbol>
+      <symbol id="i-box" viewBox="0 0 24 24"><path d="M3 7l9-5 9 5v10l-9 5-9-5V7ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M17 5a3 3 0 0 1 0 6M21 20v-2a6 6 0 0 0-3-5.2"/></symbol>
+      <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 3v17h17M8 15v-4M13 15V7M18 15V4"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><path d="m9 3-1 3-3 1-2 3 2 2-1 3 2 3 3-1 2 3h3l1-3 3-1 2-3-2-2 1-3-2-3-3 1-2-3H9Z"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4.3 1.7c-1 .8-1.8 1-1.8 2.8M12 17h.01"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+      <symbol id="i-barcode" viewBox="0 0 24 24"><path d="M3 7V3h4M17 3h4v4M21 17v4h-4M7 21H3v-4M7 7v10M10 7v10M14 7v10M17 7v10"/></symbol>
+      <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+      <symbol id="i-bag" viewBox="0 0 24 24"><path d="M5 7h14l1 14H4L5 7ZM8 7V5a4 4 0 0 1 8 0v2"/></symbol>
+      <symbol id="i-bottle" viewBox="0 0 24 24"><path d="M9 2h6v3l-1 1v3l3 4v8H7v-8l3-4V6L9 5V2ZM7 14h10M7 18h10"/></symbol>
+      <symbol id="i-milk" viewBox="0 0 24 24"><path d="M7 3h9v4l3 4v10H5V7l2-4ZM5 7h11M16 7v14M5 11h11M9 15h3"/></symbol>
+      <symbol id="i-bread" viewBox="0 0 24 24"><path d="M5 10a5 5 0 0 1 0-8h14a5 5 0 0 1 0 8v11H5V10ZM9 6h1M14 6h1"/></symbol>
+      <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3Z"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0v4M12 14v3"/></symbol>
+      <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+      <symbol id="i-cash" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M5 9h.01M19 15h.01"/></symbol>
+      <symbol id="i-split" viewBox="0 0 24 24"><path d="M12 21v-8M12 13 5 6M12 13l7-7M5 11V5h6M13 5h6v6"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="m12 2 8 3v6c0 5-8 11-8 11S4 16 4 11V5l8-3Z"/><path d="m8 11 3 3 5-5"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="app">
+    <aside class="sidebar" aria-label="Main navigation">
+      <a class="brand" href="#products" aria-label="Duka checkout">
+        <svg class="icon brand-mark" aria-hidden="true"><use href="#i-store"/></svg>
+        <span class="brand-name">duka<span style="color:#77c3ed">.</span></span>
+      </a>
+      <nav class="nav-items" aria-label="Store">
+        <a class="nav-item" href="#products" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-checkout"/></svg>Sell</a>
+        <a class="nav-item" href="sales.html"><svg class="icon" aria-hidden="true"><use href="#i-receipt"/></svg>Sales</a>
+        <a class="nav-item" href="stock.html" title="Open the owner stock-management design"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg>Stock</a>
+        <button class="nav-item" type="button" title="Customers — design preview"><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg>Customers</button>
+        <button class="nav-item" type="button" title="Shift close — design preview"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>My shift</button>
+      </nav>
+      <div class="nav-bottom">
+        <button class="nav-item" type="button" disabled aria-label="Reports, owner access only" title="Owner access only"><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg>Reports<svg class="icon nav-lock" aria-hidden="true"><use href="#i-lock"/></svg></button>
+        <button class="nav-item" type="button" disabled aria-label="Settings, owner access only" title="Owner access only"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>Settings<svg class="icon nav-lock" aria-hidden="true"><use href="#i-lock"/></svg></button>
+        <div class="nav-divider"></div>
+        <a class="nav-item" href="#preview-note"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg>Help</a>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <button class="store-select" type="button" title="One store per account">
+          <span class="store-symbol"><svg class="icon" aria-hidden="true"><use href="#i-store"/></svg></span>
+          <span><span class="store-name">Mtoni Mini Market</span><span class="store-location">Stone Town, Zanzibar</span></span>
+          <svg class="icon small" aria-hidden="true"><use href="#i-chevron"/></svg>
+        </button>
+        <div class="topbar-right">
+          <span class="connection" title="Illustrative online state"><span class="status-dot"></span>Online</span>
+          <div class="date"><strong>Monday, 07 Dec 2026</strong>10:45 AM · EAT</div>
+          <div class="account">
+            <span class="avatar" aria-hidden="true">AM</span>
+            <span class="account-info"><strong>Amina M.</strong><small>Cashier · Till 01</small></span>
+            <svg class="icon small" aria-hidden="true"><use href="#i-chevron"/></svg>
+          </div>
+        </div>
+      </header>
+
+      <main class="workbench">
+        <section class="catalog" id="products" aria-labelledby="catalog-title">
+          <div class="catalog-heading">
+            <div><h1 id="catalog-title">Point of sale</h1><p>Search, scan or select a product to start.</p></div>
+            <button class="button" type="button" title="Held sales — design preview"><svg class="icon" aria-hidden="true"><use href="#i-pause"/></svg>Held sales <span class="held-count">2</span></button>
+          </div>
+          <label class="search">
+            <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+            <input type="search" aria-label="Search products by name, SKU or barcode (design preview)" placeholder="Search products, SKU or scan a barcode..." autocomplete="off">
+            <span class="search-key">SKU</span>
+            <span class="scan-symbol"><svg class="icon" aria-hidden="true"><use href="#i-barcode"/></svg></span>
+          </label>
+
+          <div class="categories" role="group" aria-label="Filter products by category">
+            <div class="category"><input type="radio" name="category" id="all" checked><label for="all"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>All items <span>12</span></label></div>
+            <div class="category"><input type="radio" name="category" id="groceries"><label for="groceries"><svg class="icon" aria-hidden="true"><use href="#i-bag"/></svg>Groceries</label></div>
+            <div class="category"><input type="radio" name="category" id="drinks"><label for="drinks"><svg class="icon" aria-hidden="true"><use href="#i-bottle"/></svg>Drinks</label></div>
+            <div class="category"><input type="radio" name="category" id="dairy"><label for="dairy"><svg class="icon" aria-hidden="true"><use href="#i-milk"/></svg>Dairy &amp; eggs</label></div>
+            <div class="category"><input type="radio" name="category" id="bakery"><label for="bakery"><svg class="icon" aria-hidden="true"><use href="#i-bread"/></svg>Bakery</label></div>
+            <div class="category"><input type="radio" name="category" id="household"><label for="household"><svg class="icon" aria-hidden="true"><use href="#i-sparkle"/></svg>Household</label></div>
+          </div>
+          <div class="product-toolbar">
+            <span class="all-count"><strong>All products</strong> <span>· 12 items</span></span>
+            <span class="filtered-count"><strong>Filtered products</strong></span>
+            <span class="sort-label">Prices in TZS<svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></span>
+          </div>
+
+          <div class="product-grid">
+            <button type="button" class="product in-cart" data-category="groceries" aria-label="Rice, 2 kg bag, TZS 6,500, 24 in stock, 1 in sample cart">
+              <span class="photo"><span class="product-art rice" aria-hidden="true"></span><span class="cart-badge" aria-hidden="true">1</span></span>
+              <span class="product-info"><span class="product-name">Premium rice</span><span class="product-unit">2 kg bag</span><span class="product-bottom"><span class="product-price number"><span class="currency">TZS</span>6,500</span><span class="stock">24 in stock</span></span></span>
+            </button>
+            <button type="button" class="product in-cart" data-category="drinks" aria-label="Cola, 350 ml bottle, TZS 1,500, 48 in stock, 2 in sample cart">
+              <span class="photo"><span class="product-art cola" aria-hidden="true"></span><span class="cart-badge" aria-hidden="true">2</span></span>
+              <span class="product-info"><span class="product-name">Cola</span><span class="product-unit">350 ml bottle</span><span class="product-bottom"><span class="product-price number"><span class="currency">TZS</span>1,500</span><span class="stock">48 in stock</span></span></span>
+            </button>
+            <button type="button" class="product in-cart" data-category="dairy" aria-label="Fresh milk, 1 litre carton, TZS 3,000, low stock, 8 left, 1 in sample cart">
+              <span class="photo"><span class="product-art milk" aria-hidden="true"></span><span class="cart-badge" aria-hidden="true">1</span></span>
+              <span class="product-info"><span class="product-name">Fresh milk</span><span class="product-unit">1 litre carton</span><span class="product-bottom"><span class="product-price number"><span class="currency">TZS</span>3,000</span><span class="stock low">8 left</span></span></span>
+            </button>
+            <button type="button" class="product" data-category="drinks" aria-label="Drinking water, 500 ml bottle, TZS 500, 96 in stock">
+              <span class="photo"><span class="product-art water" aria-hidden="true"></span></span>
+              <span class="product-info"><span class="product-name">Drinking water</span><span class="product-unit">500 ml bottle</span><span class="product-bottom"><span class="product-price number"><span class="currency">TZS</span>500</span><span class="stock">96 in stock</span></span></span>
+            </button>
+            <button type="button" class="product" data-category="groceries" aria-label="White sugar, 1 kg packet, TZS 3,200, 32 in stock">
+              <span class="photo"><span class="product-art sugar" aria-hidden="true"></span></span>
+              <span class="product-info"><span class="product-name">White sugar</span><span class="product-unit">1 kg packet</span><span class="product-bottom"><span class="product-price number"><span class="currency">TZS</span>3,200</span><span class="stock">32 in stock</span></span></span>
+            </button>
+            <button type="button" class="product" data-category="groceries" aria-label="Wheat flour, 1 kg bag, TZS 2,500, 21 in stock">
+              <span class="photo"><span class="product-art flour" aria-hidden="true"></span></span>
+              <span class="product-info"><span class="product-name">Wheat flour</span><span class="product-unit">1 kg bag</span><span class="product-bottom"><span class="product-price number"><span class="currency">TZS</span>2,500</span><span class="stock">21 in stock</span></span></span>
+            </button>
+            <button type="button" class="product" data-category="bakery" aria-label="White bread, 400 gram loaf, TZS 1,800, low stock, 5 left">
+              <span class="photo"><span class="product-art bread" aria-hidden="true"></span></span>
+              <span class="product-info"><span class="product-name">White bread</span><span class="product-unit">400 g loaf</span><span class="product-bottom"><span class="product-price number"><span class="currency">TZS</span>1,800</span><span class="stock low">5 left</span></span></span>
+            </button>
+            <button type="button" class="product" data-category="groceries" aria-label="Cooking oil, 2 litre bottle, TZS 9,500, 16 in stock">
+              <span class="photo"><span class="product-art oil" aria-hidden="true"></span></span>
+              <span class="product-info"><span class="product-name">Cooking oil</span><span class="product-unit">2 litre bottle</span><span class="product-bottom"><span class="product-price number"><span class="currency">TZS</span>9,500</span><span class="stock">16 in stock</span></span></span>
+            </button>
+            <button type="button" class="product" data-category="groceries" aria-label="Black tea, 100 gram box, TZS 2,200, 18 in stock">
+              <span class="photo"><span class="product-art tea" aria-hidden="true"></span></span>
+              <span class="product-info"><span class="product-name">Black tea</span><span class="product-unit">100 g box</span><span class="product-bottom"><span class="product-price number"><span class="currency">TZS</span>2,200</span><span class="stock">18 in stock</span></span></span>
+            </button>
+            <button type="button" class="product" data-category="household" aria-label="Laundry soap, 800 gram bar, TZS 2,000, 36 in stock">
+              <span class="photo"><span class="product-art soap" aria-hidden="true"></span></span>
+              <span class="product-info"><span class="product-name">Laundry soap</span><span class="product-unit">800 g bar</span><span class="product-bottom"><span class="product-price number"><span class="currency">TZS</span>2,000</span><span class="stock">36 in stock</span></span></span>
+            </button>
+            <button type="button" class="product out-of-stock" data-category="dairy" disabled aria-label="Farm eggs, pack of 6, TZS 2,400, out of stock">
+              <span class="photo"><span class="product-art eggs" aria-hidden="true"></span><span class="unavailable">Out of stock</span></span>
+              <span class="product-info"><span class="product-name">Farm eggs</span><span class="product-unit">Pack of 6</span><span class="product-bottom"><span class="product-price number"><span class="currency">TZS</span>2,400</span><span class="stock">0 in stock</span></span></span>
+            </button>
+            <button type="button" class="product" data-category="drinks" aria-label="Orange juice, 1 litre carton, TZS 4,000, 12 in stock">
+              <span class="photo"><span class="product-art juice" aria-hidden="true"></span></span>
+              <span class="product-info"><span class="product-name">Orange juice</span><span class="product-unit">1 litre carton</span><span class="product-bottom"><span class="product-price number"><span class="currency">TZS</span>4,000</span><span class="stock">12 in stock</span></span></span>
+            </button>
+          </div>
+          <div class="catalog-footer">
+            <span class="scanner-status"><svg class="icon" aria-hidden="true"><use href="#i-barcode"/></svg>Search or scan to find an item</span>
+            <span>Stock is shown in selling units.</span>
+          </div>
+        </section>
+
+        <aside class="receipt" aria-labelledby="receipt-title">
+          <div class="receipt-heading">
+            <h2 id="receipt-title">Current sale <span class="item-count" aria-label="4 units">4</span></h2>
+            <button class="icon-button" type="button" aria-label="More sale options — design preview"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+          </div>
+          <div class="sale-meta"><span>#SAL-00128 <span aria-hidden="true">·</span> Till 01</span><span class="shift-state"><span class="status-dot"></span>Shift open</span></div>
+          <button class="customer" type="button" title="Add a customer — design preview">
+            <svg class="icon" aria-hidden="true"><use href="#i-person"/></svg>
+            <span><strong>Walk-in customer</strong><small>Add a customer to this sale</small></span>
+            <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>
+          </button>
+          <div class="line-labels"><span>Item / quantity</span><span>Amount (TZS)</span></div>
+          <div class="sale-items" aria-label="Sample cart, 3 products and 4 units">
+            <div class="sale-line">
+              <span class="line-photo"><span class="product-art rice" aria-hidden="true"></span></span>
+              <div><div class="line-name">Premium rice</div><div class="line-unit">2 kg · TZS 6,500 each</div><div class="stepper"><button type="button" aria-label="Decrease rice quantity — design preview"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button><span class="number">1</span><button type="button" aria-label="Increase rice quantity — design preview"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button></div></div>
+              <div class="line-amount"><strong class="number">6,500</strong><button class="remove" type="button" aria-label="Remove rice — design preview"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+            </div>
+            <div class="sale-line">
+              <span class="line-photo"><span class="product-art cola" aria-hidden="true"></span></span>
+              <div><div class="line-name">Cola</div><div class="line-unit">350 ml · TZS 1,500 each</div><div class="stepper"><button type="button" aria-label="Decrease cola quantity — design preview"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button><span class="number">2</span><button type="button" aria-label="Increase cola quantity — design preview"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button></div></div>
+              <div class="line-amount"><strong class="number">3,000</strong><button class="remove" type="button" aria-label="Remove cola — design preview"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+            </div>
+            <div class="sale-line">
+              <span class="line-photo"><span class="product-art milk" aria-hidden="true"></span></span>
+              <div><div class="line-name">Fresh milk</div><div class="line-unit">1 litre · TZS 3,000 each</div><div class="stepper"><button type="button" aria-label="Decrease milk quantity — design preview"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button><span class="number">1</span><button type="button" aria-label="Increase milk quantity — design preview"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button></div></div>
+              <div class="line-amount"><strong class="number">3,000</strong><button class="remove" type="button" aria-label="Remove milk — design preview"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+            </div>
+          </div>
+          <div class="cashier-note"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>Selling prices are set by your store owner.</div>
+          <div class="receipt-bottom">
+            <div class="totals">
+              <div class="subtotal"><span>Subtotal <span class="muted">(4 units)</span></span><strong class="number">12,500</strong></div>
+              <div class="total"><span>Total to pay</span><strong class="number"><small>TZS</small>12,500</strong></div>
+            </div>
+            <div class="payment-header"><h3>Payment method</h3><span class="secure"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>Choose one</span></div>
+            <div class="payment-methods" role="group" aria-label="Payment method">
+              <div class="payment-choice"><input type="radio" name="payment" id="cash" checked><label for="cash"><svg class="icon" aria-hidden="true"><use href="#i-cash"/></svg>Cash</label></div>
+              <div class="payment-choice"><input type="radio" name="payment" id="mpesa"><label for="mpesa"><span class="payment-logo mpesa" aria-hidden="true">M</span>M-Pesa</label></div>
+              <div class="payment-choice"><input type="radio" name="payment" id="tigo"><label for="tigo"><span class="payment-logo tigo" aria-hidden="true">tigo</span>Tigo</label></div>
+              <div class="payment-choice"><input type="radio" name="payment" id="airtel"><label for="airtel"><span class="payment-logo airtel" aria-hidden="true">a</span>Airtel</label></div>
+              <div class="payment-choice"><input type="radio" name="payment" id="split"><label for="split"><svg class="icon" aria-hidden="true"><use href="#i-split"/></svg>Split</label></div>
+            </div>
+            <div class="payment-detail">
+              <label class="cash-label" for="cash-received">Cash received <span>Sample amount</span></label>
+              <div class="cash-input"><span>TZS</span><input class="number" id="cash-received" value="15,000" readonly aria-describedby="change-note"></div>
+              <div class="change" id="change-note"><span>Change to return</span><strong class="number">TZS 2,500</strong></div>
+            </div>
+            <div class="other-payment"><strong>Confirm the mobile money payment</strong>Check the amount received before completing the sale. This preview does not connect to a payment provider.</div>
+            <div class="split-payment"><strong>Two methods. One sale.</strong>Example: TZS 5,000 cash + TZS 7,500 mobile money. Split-payment entry belongs to the working checkout.</div>
+            <button class="pay-button" type="button" title="Static design only — no payment will be taken"><span>Pay TZS 12,500 <small>4 units</small></span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+            <div class="receipt-actions">
+              <button class="button" type="button" title="Hold sale — design preview"><svg class="icon" aria-hidden="true"><use href="#i-pause"/></svg>Hold sale</button>
+              <button class="button void-button" type="button" disabled title="Owner approval and a reason are required"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>Void · owner only</button>
+            </div>
+            <label class="print-setting"><input type="checkbox" checked>Print receipt after payment</label>
+          </div>
+        </aside>
+      </main>
+
+      <footer class="footer" id="preview-note">
+        <span>Design preview · Sample store, products and prices. No sales are processed.</span>
+        <a href="#receipt-title">View current sale <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+      </footer>
+    </div>
+  </div>
+</body>
+</html>

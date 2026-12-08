@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="Duka owner stock-management design: inventory, stock movements, receiving and weighted average cost.">
+  <title>Duka — Stock Management</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="stock.css">
+</head>
+<body class="stock-screen">
+  <a class="skip-link" href="#stock-inventory">Skip to inventory</a>
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute;overflow:hidden">
+    <defs>
+      <symbol id="i-store" viewBox="0 0 24 24"><path d="M3 10v10h18V10M2 10l2-7h16l2 7M2 10a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0M9 20v-7h6v7M7 3l-1 7M17 3l1 7"/></symbol>
+      <symbol id="i-checkout" viewBox="0 0 24 24"><path d="M4 20h16M5 20v-7h14v7M7 13l-2-3h14l-2 3M8 10V4h8v6M10 7h4M8 17h.01M12 17h4"/></symbol>
+      <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M5 3l2 1 2-1 3 1 3-1 2 1 2-1v18l-2-1-2 1-3-1-3 1-2-1-2 1V3M9 8h6M9 12h6M9 16h3"/></symbol>
+      <symbol id="i-box" viewBox="0 0 24 24"><path d="M3 7l9-5 9 5v10l-9 5-9-5V7ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M17 5a3 3 0 0 1 0 6M21 20v-2a6 6 0 0 0-3-5.2"/></symbol>
+      <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 3v17h17M8 15v-4M13 15V7M18 15V4"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><path d="m9 3-1 3-3 1-2 3 2 2-1 3 2 3 3-1 2 3h3l1-3 3-1 2-3-2-2 1-3-2-3-3 1-2-3H9Z"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4.3 1.7c-1 .8-1.8 1-1.8 2.8M12 17h.01"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6"/></symbol>
+      <symbol id="i-warning" viewBox="0 0 24 24"><path d="m12 3 10 18H2L12 3ZM12 9v5M12 17h.01"/></symbol>
+      <symbol id="i-empty" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></symbol>
+      <symbol id="i-adjust" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+      <symbol id="i-truck" viewBox="0 0 24 24"><path d="M2 5h12v12H2V5ZM14 9h4l4 4v4h-8M18 9v4h4"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+      <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2"/></symbol>
+      <symbol id="i-return" viewBox="0 0 24 24"><path d="M9 5 3 11l6 6M3 11h12a6 6 0 0 1 6 6v3"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></symbol>
+      <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 3h8l10 10-8 8L3 11V3Z"/><circle cx="7.5" cy="7.5" r="1"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="app">
+    <aside class="sidebar" aria-label="Main navigation">
+      <a class="brand" href="index.html" aria-label="Duka checkout">
+        <svg class="icon brand-mark" aria-hidden="true"><use href="#i-store"/></svg>
+        <span class="brand-name">duka<span style="color:#77c3ed">.</span></span>
+      </a>
+      <nav class="nav-items" aria-label="Store">
+        <a class="nav-item" href="index.html" title="Open the cashier checkout design"><svg class="icon" aria-hidden="true"><use href="#i-checkout"/></svg>Sell</a>
+        <a class="nav-item" href="sales.html" title="Open the cashier sales-history design"><svg class="icon" aria-hidden="true"><use href="#i-receipt"/></svg>Sales</a>
+        <a class="nav-item" href="#stock-inventory" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg>Stock</a>
+        <button class="nav-item" type="button" title="Customers — design preview"><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg>Customers</button>
+        <button class="nav-item" type="button" title="Shift overview — design preview"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>My shift</button>
+        <a class="nav-item stock-mobile-reports" href="reports.html"><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg>Reports</a>
+      </nav>
+      <div class="nav-bottom">
+        <a class="nav-item" href="reports.html" title="Open the owner reports design"><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg>Reports</a>
+        <button class="nav-item" type="button" title="Owner settings — design preview"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>Settings</button>
+        <div class="nav-divider"></div>
+        <a class="nav-item" href="#stock-preview-note"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg>Help</a>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <button class="store-select" type="button" title="One store per account">
+          <span class="store-symbol"><svg class="icon" aria-hidden="true"><use href="#i-store"/></svg></span>
+          <span><span class="store-name">Mtoni Mini Market</span><span class="store-location">Stone Town, Zanzibar</span></span>
+          <svg class="icon small" aria-hidden="true"><use href="#i-chevron"/></svg>
+        </button>
+        <div class="topbar-right">
+          <span class="connection" title="Illustrative online state"><span class="status-dot"></span>Online</span>
+          <div class="date"><strong>Monday, 07 Dec 2026</strong>10:45 AM · EAT</div>
+          <div class="account">
+            <span class="avatar" aria-hidden="true">SA</span>
+            <span class="account-info"><strong>Salim A.</strong><small>Store owner</small></span>
+            <svg class="icon small" aria-hidden="true"><use href="#i-chevron"/></svg>
+          </div>
+        </div>
+      </header>
+
+      <main class="stock-page">
+        <div class="stock-heading">
+          <div>
+            <h1>Stock management</h1>
+            <p>Know what you have. Keep track of every change.</p>
+          </div>
+          <div class="stock-actions">
+            <button class="button" type="button" popovertarget="adjust-stock"><svg class="icon" aria-hidden="true"><use href="#i-adjust"/></svg>Adjust stock</button>
+            <button class="button stock-primary" type="button" popovertarget="receive-stock"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Receive stock</button>
+          </div>
+        </div>
+
+        <section class="stock-summary" aria-label="Inventory summary">
+          <div class="stock-stat">
+            <div class="stat-label"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg>Total products</div>
+            <div class="stat-value number" id="product-count">12</div>
+            <span class="stat-help">Across 5 categories</span>
+          </div>
+          <div class="stock-stat stat-warning">
+            <div class="stat-label"><svg class="icon" aria-hidden="true"><use href="#i-warning"/></svg>Low stock</div>
+            <div class="stat-value number" id="low-count">2</div>
+            <span class="stat-help">Below reorder level</span>
+          </div>
+          <div class="stock-stat stat-danger">
+            <div class="stat-label"><svg class="icon" aria-hidden="true"><use href="#i-empty"/></svg>Out of stock</div>
+            <div class="stat-value number" id="out-count">1</div>
+            <span class="stat-help">Time to restock</span>
+          </div>
+          <div class="stock-stat">
+            <div class="stat-label"><svg class="icon" aria-hidden="true"><use href="#i-tag"/></svg>Stock value</div>
+            <div class="stat-value number"><small>TZS</small><span id="stock-value">575,600</span></div>
+            <span class="stat-help">At weighted average cost</span>
+          </div>
+        </section>
+
+        <div class="stock-layout">
+          <section id="stock-inventory" aria-label="Stock inventory">
+            <div class="inventory-panel">
+              <div class="inventory-controls">
+                <div class="inventory-tabs" id="stock-filters" role="group" aria-label="Filter inventory by stock level">
+                  <div class="category"><input type="radio" name="stock-filter" id="stock-all" checked><label for="stock-all">All products <span>12</span></label></div>
+                  <div class="category"><input type="radio" name="stock-filter" id="stock-low"><label for="stock-low">Low stock <span>2</span></label></div>
+                  <div class="category"><input type="radio" name="stock-filter" id="stock-out"><label for="stock-out">Out of stock <span>1</span></label></div>
+                </div>
+                <div class="inventory-tools">
+                  <label class="search inventory-search">
+                    <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+                    <input type="search" aria-label="Search inventory — design preview" placeholder="Search product, SKU or barcode..." autocomplete="off">
+                  </label>
+                  <span class="cost-caption"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>All costs in TZS</span>
+                  <a class="ledger-link mobile-ledger-link" href="#movement-ledger">Ledger<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+                </div>
+              </div>
+
+              <table class="inventory-table">
+                <caption class="sr-only">Sample owner inventory. Quantity, reorder level, weighted average unit cost and stock value.</caption>
+                <thead><tr><th scope="col">Product / SKU</th><th scope="col">On hand</th><th scope="col">Reorder at</th><th scope="col">Avg. cost</th><th scope="col">Stock value</th><th scope="col">Status</th></tr></thead>
+                <tbody>
+                  <tr data-level="healthy">
+                    <td class="product-cell"><div class="inventory-product"><span class="inventory-thumb"><span class="product-art rice" aria-hidden="true"></span></span><span><strong class="inventory-name">Premium rice</strong><span class="inventory-sku">GRC-001 · 2 kg</span></span></div></td>
+                    <td data-label="On hand"><strong class="quantity number">24</strong><span class="quantity-unit">bags</span></td>
+                    <td class="reorder-cell number" data-label="Reorder at">10</td><td class="cost-cell number" data-label="Avg. cost (TZS)">5,200</td><td class="value-cell number" data-label="Stock value (TZS)">124,800</td><td class="state-cell"><span class="stock-badge healthy">In stock</span></td>
+                  </tr>
+                  <tr data-level="healthy" class="selected-item">
+                    <td class="product-cell"><div class="inventory-product"><span class="inventory-thumb"><span class="product-art cola" aria-hidden="true"></span></span><span><a class="inventory-name" href="#movement-ledger" aria-label="View Cola movement ledger">Cola<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a><span class="inventory-sku">DRK-001 · 350 ml</span></span></div></td>
+                    <td data-label="On hand"><strong class="quantity number">48</strong><span class="quantity-unit">bottles</span></td>
+                    <td class="reorder-cell number" data-label="Reorder at">24</td><td class="cost-cell number" data-label="Avg. cost (TZS)">1,000</td><td class="value-cell number" data-label="Stock value (TZS)">48,000</td><td class="state-cell"><span class="stock-badge healthy">In stock</span></td>
+                  </tr>
+                  <tr data-level="low">
+                    <td class="product-cell"><div class="inventory-product"><span class="inventory-thumb"><span class="product-art milk" aria-hidden="true"></span></span><span><strong class="inventory-name">Fresh milk</strong><span class="inventory-sku">DRY-001 · 1 litre</span></span></div></td>
+                    <td data-label="On hand"><strong class="quantity number">8</strong><span class="quantity-unit">cartons</span></td>
+                    <td class="reorder-cell number" data-label="Reorder at">12</td><td class="cost-cell number" data-label="Avg. cost (TZS)">2,200</td><td class="value-cell number" data-label="Stock value (TZS)">17,600</td><td class="state-cell"><span class="stock-badge low">Low stock</span></td>
+                  </tr>
+                  <tr data-level="healthy">
+                    <td class="product-cell"><div class="inventory-product"><span class="inventory-thumb"><span class="product-art water" aria-hidden="true"></span></span><span><strong class="inventory-name">Drinking water</strong><span class="inventory-sku">DRK-002 · 500 ml</span></span></div></td>
+                    <td data-label="On hand"><strong class="quantity number">96</strong><span class="quantity-unit">bottles</span></td>
+                    <td class="reorder-cell number" data-label="Reorder at">24</td><td class="cost-cell number" data-label="Avg. cost (TZS)">300</td><td class="value-cell number" data-label="Stock value (TZS)">28,800</td><td class="state-cell"><span class="stock-badge healthy">In stock</span></td>
+                  </tr>
+                  <tr data-level="healthy">
+                    <td class="product-cell"><div class="inventory-product"><span class="inventory-thumb"><span class="product-art sugar" aria-hidden="true"></span></span><span><strong class="inventory-name">White sugar</strong><span class="inventory-sku">GRC-002 · 1 kg</span></span></div></td>
+                    <td data-label="On hand"><strong class="quantity number">32</strong><span class="quantity-unit">packets</span></td>
+                    <td class="reorder-cell number" data-label="Reorder at">10</td><td class="cost-cell number" data-label="Avg. cost (TZS)">2,500</td><td class="value-cell number" data-label="Stock value (TZS)">80,000</td><td class="state-cell"><span class="stock-badge healthy">In stock</span></td>
+                  </tr>
+                  <tr data-level="healthy">
+                    <td class="product-cell"><div class="inventory-product"><span class="inventory-thumb"><span class="product-art flour" aria-hidden="true"></span></span><span><strong class="inventory-name">Wheat flour</strong><span class="inventory-sku">GRC-003 · 1 kg</span></span></div></td>
+                    <td data-label="On hand"><strong class="quantity number">21</strong><span class="quantity-unit">bags</span></td>
+                    <td class="reorder-cell number" data-label="Reorder at">10</td><td class="cost-cell number" data-label="Avg. cost (TZS)">1,800</td><td class="value-cell number" data-label="Stock value (TZS)">37,800</td><td class="state-cell"><span class="stock-badge healthy">In stock</span></td>
+                  </tr>
+                  <tr data-level="low">
+                    <td class="product-cell"><div class="inventory-product"><span class="inventory-thumb"><span class="product-art bread" aria-hidden="true"></span></span><span><strong class="inventory-name">White bread</strong><span class="inventory-sku">BKY-001 · 400 g</span></span></div></td>
+                    <td data-label="On hand"><strong class="quantity number">5</strong><span class="quantity-unit">loaves</span></td>
+                    <td class="reorder-cell number" data-label="Reorder at">8</td><td class="cost-cell number" data-label="Avg. cost (TZS)">1,200</td><td class="value-cell number" data-label="Stock value (TZS)">6,000</td><td class="state-cell"><span class="stock-badge low">Low stock</span></td>
+                  </tr>
+                  <tr data-level="healthy">
+                    <td class="product-cell"><div class="inventory-product"><span class="inventory-thumb"><span class="product-art oil" aria-hidden="true"></span></span><span><strong class="inventory-name">Cooking oil</strong><span class="inventory-sku">GRC-004 · 2 litres</span></span></div></td>
+                    <td data-label="On hand"><strong class="quantity number">16</strong><span class="quantity-unit">bottles</span></td>
+                    <td class="reorder-cell number" data-label="Reorder at">5</td><td class="cost-cell number" data-label="Avg. cost (TZS)">7,600</td><td class="value-cell number" data-label="Stock value (TZS)">121,600</td><td class="state-cell"><span class="stock-badge healthy">In stock</span></td>
+                  </tr>
+                  <tr data-level="healthy">
+                    <td class="product-cell"><div class="inventory-product"><span class="inventory-thumb"><span class="product-art tea" aria-hidden="true"></span></span><span><strong class="inventory-name">Black tea</strong><span class="inventory-sku">GRC-005 · 100 g</span></span></div></td>
+                    <td data-label="On hand"><strong class="quantity number">18</strong><span class="quantity-unit">boxes</span></td>
+                    <td class="reorder-cell number" data-label="Reorder at">5</td><td class="cost-cell number" data-label="Avg. cost (TZS)">1,500</td><td class="value-cell number" data-label="Stock value (TZS)">27,000</td><td class="state-cell"><span class="stock-badge healthy">In stock</span></td>
+                  </tr>
+                  <tr data-level="healthy">
+                    <td class="product-cell"><div class="inventory-product"><span class="inventory-thumb"><span class="product-art soap" aria-hidden="true"></span></span><span><strong class="inventory-name">Laundry soap</strong><span class="inventory-sku">HSE-001 · 800 g</span></span></div></td>
+                    <td data-label="On hand"><strong class="quantity number">36</strong><span class="quantity-unit">bars</span></td>
+                    <td class="reorder-cell number" data-label="Reorder at">10</td><td class="cost-cell number" data-label="Avg. cost (TZS)">1,400</td><td class="value-cell number" data-label="Stock value (TZS)">50,400</td><td class="state-cell"><span class="stock-badge healthy">In stock</span></td>
+                  </tr>
+                  <tr data-level="out">
+                    <td class="product-cell"><div class="inventory-product"><span class="inventory-thumb"><span class="product-art eggs" aria-hidden="true"></span></span><span><strong class="inventory-name">Farm eggs</strong><span class="inventory-sku">DRY-002 · 6-pack</span></span></div></td>
+                    <td data-label="On hand"><strong class="quantity number">0</strong><span class="quantity-unit">packs</span></td>
+                    <td class="reorder-cell number" data-label="Reorder at">6</td><td class="cost-cell number" data-label="Avg. cost (TZS)">1,800</td><td class="value-cell number" data-label="Stock value (TZS)">0</td><td class="state-cell"><span class="stock-badge out">Out of stock</span></td>
+                  </tr>
+                  <tr data-level="healthy">
+                    <td class="product-cell"><div class="inventory-product"><span class="inventory-thumb"><span class="product-art juice" aria-hidden="true"></span></span><span><strong class="inventory-name">Orange juice</strong><span class="inventory-sku">DRK-003 · 1 litre</span></span></div></td>
+                    <td data-label="On hand"><strong class="quantity number">12</strong><span class="quantity-unit">cartons</span></td>
+                    <td class="reorder-cell number" data-label="Reorder at">6</td><td class="cost-cell number" data-label="Avg. cost (TZS)">2,800</td><td class="value-cell number" data-label="Stock value (TZS)">33,600</td><td class="state-cell"><span class="stock-badge healthy">In stock</span></td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="inventory-footer">
+                <span><span class="inventory-count-all">12 products</span><span class="inventory-count-low">2 low-stock products</span><span class="inventory-count-out">1 out-of-stock product</span> · Base selling units</span>
+                <a href="#movement-ledger">View ledger <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+              </div>
+            </div>
+            <p class="valuation-note"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>Stock value = quantity on hand × weighted average unit cost.</p>
+          </section>
+
+          <aside class="stock-ledger" id="movement-ledger" aria-labelledby="ledger-title">
+            <div class="ledger-main">
+              <div class="ledger-heading"><h2 id="ledger-title">Movement ledger</h2><svg class="icon" aria-hidden="true"><use href="#i-history"/></svg></div>
+              <p class="ledger-intro">The story behind your stock.</p>
+              <div class="ledger-product">
+                <span class="inventory-thumb"><span class="product-art cola" aria-hidden="true"></span></span>
+                <span><strong>Cola</strong><small>DRK-001 · 350 ml bottle</small></span>
+                <span class="ledger-onhand"><strong class="number" id="ledger-onhand">48</strong><small>on hand</small></span>
+              </div>
+              <p class="ledger-date">Recent activity · 6 movements</p>
+              <ol class="movements" aria-label="Cola movements, newest first">
+                <li class="movement">
+                  <span class="movement-icon"><svg class="icon" aria-hidden="true"><use href="#i-receipt"/></svg></span>
+                  <span class="movement-description"><strong>Sale</strong><small>SAL-00127 · Amina<br>Today, 10:42 AM</small></span>
+                  <span><span class="movement-change negative">-1</span><span class="movement-balance">Balance 48</span></span>
+                </li>
+                <li class="movement">
+                  <span class="movement-icon returned"><svg class="icon" aria-hidden="true"><use href="#i-return"/></svg></span>
+                  <span class="movement-description"><strong>Customer return</strong><small>REF-00008 · Amina<br>Today, 10:20 AM</small></span>
+                  <span><span class="movement-change positive">+1</span><span class="movement-balance">Balance 49</span></span>
+                </li>
+                <li class="movement">
+                  <span class="movement-icon damaged"><svg class="icon" aria-hidden="true"><use href="#i-warning"/></svg></span>
+                  <span class="movement-description"><strong>Damaged</strong><small>ADJ-00016 · Salim<br>Today, 9:52 AM</small></span>
+                  <span><span class="movement-change negative">-2</span><span class="movement-balance">Balance 48</span></span>
+                </li>
+                <li class="movement">
+                  <span class="movement-icon"><svg class="icon" aria-hidden="true"><use href="#i-receipt"/></svg></span>
+                  <span class="movement-description"><strong>Sale</strong><small>SAL-00116 · Amina<br>Today, 9:40 AM</small></span>
+                  <span><span class="movement-change negative">-10</span><span class="movement-balance">Balance 50</span></span>
+                </li>
+                <li class="movement">
+                  <span class="movement-icon received"><svg class="icon" aria-hidden="true"><use href="#i-truck"/></svg></span>
+                  <span class="movement-description"><strong>Stock-in</strong><small>PUR-00032 · Salim<br>06 Dec, 3:30 PM</small></span>
+                  <span><span class="movement-change positive">+24</span><span class="movement-balance">Balance 60</span></span>
+                </li>
+                <li class="movement">
+                  <span class="movement-icon received"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg></span>
+                  <span class="movement-description"><strong>Opening stock</strong><small>OPN-00001 · Salim<br>05 Dec, 9:00 AM</small></span>
+                  <span><span class="movement-change positive">+36</span><span class="movement-balance">Balance 36</span></span>
+                </li>
+              </ol>
+              <div class="ledger-total"><div><span>Movement total</span><strong class="number">48 bottles</strong></div><p>Every stock change leaves a record.</p></div>
+            </div>
+            <div class="ledger-reorders">
+              <div class="reorder-heading"><h3>Needs attention</h3><span>3 items</span></div>
+              <ul class="reorder-items">
+                <li class="reorder-item"><span><strong>Fresh milk</strong><small>Reorder level: 12 cartons</small></span><span>8 left</span></li>
+                <li class="reorder-item"><span><strong>White bread</strong><small>Reorder level: 8 loaves</small></span><span>5 left</span></li>
+                <li class="reorder-item"><span><strong>Farm eggs</strong><small>Reorder level: 6 packs</small></span><span class="empty-stock">Out of stock</span></li>
+              </ul>
+              <a class="ledger-link" href="#stock-filters">Review stock levels<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+            </div>
+          </aside>
+        </div>
+      </main>
+      <footer class="footer" id="stock-preview-note">
+        <span>Owner view · Design preview. Sample inventory; no stock is changed.</span>
+        <a href="index.html">Back to checkout<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+      </footer>
+    </div>
+  </div>
+
+  <section class="stock-modal" id="receive-stock" popover aria-labelledby="receive-title" role="dialog">
+    <div class="modal-heading"><h2 id="receive-title">Receive stock</h2><button class="icon-button" type="button" popovertarget="receive-stock" popovertargetaction="hide" aria-label="Close receive-stock preview"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <p class="modal-intro">An example stock-in, from carton to bottle. Read-only design preview; no goods will be recorded.</p>
+    <div class="stock-form">
+      <label class="form-field" for="receive-product">Product<input id="receive-product" value="Cola · DRK-001 · 350 ml bottle" readonly></label>
+      <div class="form-pair">
+        <label class="form-field" for="receive-supplier">Supplier<input id="receive-supplier" value="Zanzibar Drinks Supply" readonly></label>
+        <label class="form-field" for="receive-date">Date received<input id="receive-date" type="date" value="2026-12-07" readonly></label>
+      </div>
+      <div class="form-pair">
+        <label class="form-field" for="receive-quantity">Quantity (cartons)<input class="number" id="receive-quantity" value="5" readonly></label>
+        <label class="form-field" for="receive-pack-size">Bottles per carton<input class="number" id="receive-pack-size" value="24" readonly></label>
+      </div>
+      <div class="pack-conversion"><span>5 cartons × 24 bottles</span><strong><output id="receive-pieces">120</output> bottles</strong></div>
+      <div class="form-pair">
+        <label class="form-field" for="receive-pack-cost">Cost per carton (TZS)<input class="number" id="receive-pack-cost" value="26,400" readonly></label>
+        <label class="form-field" for="receive-unit-cost">Cost per bottle (TZS)<input class="number" id="receive-unit-cost" value="1,100" readonly></label>
+      </div>
+    </div>
+    <dl class="receipt-calculation">
+      <div class="calculation-line"><dt>Stock after receiving</dt><dd><output id="receive-next-quantity">168</output> bottles</dd></div>
+      <div class="calculation-line"><dt>New weighted average cost</dt><dd>TZS <output id="receive-next-cost">1,071.43</output> / bottle</dd></div>
+      <div class="calculation-line total-line"><dt>Total purchase cost</dt><dd>TZS <output id="receive-total">132,000</output></dd></div>
+    </dl>
+    <p class="calculation-note">Existing: 48 bottles at TZS 1,000. Incoming: 120 at TZS 1,100. Receiving adds a stock-in movement; it does not overwrite quantity.</p>
+    <div class="modal-actions"><button class="button" type="button" popovertarget="receive-stock" popovertargetaction="hide">Close preview</button><button class="button stock-primary" type="button" disabled title="Recording stock is not implemented in this design">Record stock-in</button></div>
+  </section>
+
+  <section class="stock-modal" id="adjust-stock" popover aria-labelledby="adjust-title" role="dialog">
+    <div class="modal-heading"><h2 id="adjust-title">Adjust stock</h2><button class="icon-button" type="button" popovertarget="adjust-stock" popovertargetaction="hide" aria-label="Close stock-adjustment preview"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <p class="modal-intro">An example damaged-stock adjustment. Read-only preview; a real adjustment must always include a reason.</p>
+    <div class="stock-form">
+      <label class="form-field" for="adjust-product">Product<input id="adjust-product" value="Cola · DRK-001 · 350 ml bottle" readonly></label>
+      <div class="form-pair">
+        <label class="form-field" for="adjust-type">Movement type<input id="adjust-type" value="Damaged" readonly></label>
+        <label class="form-field" for="adjust-quantity">Bottles to remove<input class="number" id="adjust-quantity" value="2" readonly></label>
+      </div>
+      <label class="form-field" for="adjust-reason">Reason (required)<textarea id="adjust-reason" rows="3" readonly required>Two bottles broken during handling. Removed from the shelf.</textarea></label>
+      <div class="pack-conversion"><span>48 on hand − 2 damaged</span><strong><output id="adjust-next-quantity">46</output> bottles</strong></div>
+    </div>
+    <p class="calculation-note">A real adjustment records the owner, time, reason and signed quantity in the ledger. No inventory is changed in this preview.</p>
+    <div class="modal-actions"><button class="button" type="button" popovertarget="adjust-stock" popovertargetaction="hide">Close preview</button><button class="button stock-primary" type="button" disabled title="Saving adjustments is not implemented in this design">Save adjustment</button></div>
+  </section>
+</body>
+</html>

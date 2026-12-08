@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="Duka owner reports design: period comparisons, sales, gross profit, payment methods and product performance.">
+  <title>Duka — Reports</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="reports.css">
+</head>
+<body class="reports-screen">
+  <a class="skip-link" href="#report-overview">Skip to reports</a>
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute;overflow:hidden">
+    <defs>
+      <symbol id="i-store" viewBox="0 0 24 24"><path d="M3 10v10h18V10M2 10l2-7h16l2 7M2 10a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0M9 20v-7h6v7M7 3l-1 7M17 3l1 7"/></symbol>
+      <symbol id="i-checkout" viewBox="0 0 24 24"><path d="M4 20h16M5 20v-7h14v7M7 13l-2-3h14l-2 3M8 10V4h8v6M10 7h4M8 17h.01M12 17h4"/></symbol>
+      <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M5 3l2 1 2-1 3 1 3-1 2 1 2-1v18l-2-1-2 1-3-1-3 1-2-1-2 1V3M9 8h6M9 12h6M9 16h3"/></symbol>
+      <symbol id="i-box" viewBox="0 0 24 24"><path d="M3 7l9-5 9 5v10l-9 5-9-5V7ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M17 5a3 3 0 0 1 0 6M21 20v-2a6 6 0 0 0-3-5.2"/></symbol>
+      <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 3v17h17M8 15v-4M13 15V7M18 15V4"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><path d="m9 3-1 3-3 1-2 3 2 2-1 3 2 3 3-1 2 3h3l1-3 3-1 2-3-2-2 1-3-2-3-3 1-2-3H9Z"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4.3 1.7c-1 .8-1.8 1-1.8 2.8M12 17h.01"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6"/></symbol>
+      <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 20V4M6 10l6-6 6 6"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 16v5h16v-5"/></symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v5M17 3v5M3 11h18M8 15h.01M12 15h.01M16 15h.01M8 18h.01M12 18h.01"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></symbol>
+      <symbol id="i-cash" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M5 9h.01M19 15h.01"/></symbol>
+      <symbol id="i-split" viewBox="0 0 24 24"><path d="M12 21v-8M12 13 5 6M12 13l7-7M5 11V5h6M13 5h6v6"/></symbol>
+      <symbol id="i-bag" viewBox="0 0 24 24"><path d="M5 7h14l1 14H4L5 7ZM8 7V5a4 4 0 0 1 8 0v2"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="app">
+    <aside class="sidebar" aria-label="Main navigation">
+      <a class="brand" href="index.html" aria-label="Duka checkout"><svg class="icon brand-mark" aria-hidden="true"><use href="#i-store"/></svg><span class="brand-name">duka<span style="color:#77c3ed">.</span></span></a>
+      <nav class="nav-items" aria-label="Store">
+        <a class="nav-item" href="index.html" title="Open the cashier checkout design"><svg class="icon" aria-hidden="true"><use href="#i-checkout"/></svg>Sell</a>
+        <a class="nav-item" href="sales.html" title="Open the cashier sales-history design"><svg class="icon" aria-hidden="true"><use href="#i-receipt"/></svg>Sales</a>
+        <a class="nav-item" href="stock.html"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg>Stock</a>
+        <button class="nav-item" type="button" title="Customers — design preview"><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg>Customers</button>
+        <button class="nav-item" type="button" title="Shift overview — design preview"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>My shift</button>
+        <a class="nav-item report-mobile-link" href="#report-overview" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg>Reports</a>
+      </nav>
+      <div class="nav-bottom">
+        <a class="nav-item" href="#report-overview" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg>Reports</a>
+        <button class="nav-item" type="button" title="Owner settings — design preview"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>Settings</button>
+        <div class="nav-divider"></div>
+        <a class="nav-item" href="#reports-preview-note"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg>Help</a>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <button class="store-select" type="button" title="One store per account">
+          <span class="store-symbol"><svg class="icon" aria-hidden="true"><use href="#i-store"/></svg></span>
+          <span><span class="store-name">Mtoni Mini Market</span><span class="store-location">Stone Town, Zanzibar</span></span>
+          <svg class="icon small" aria-hidden="true"><use href="#i-chevron"/></svg>
+        </button>
+        <div class="topbar-right">
+          <span class="connection" title="Illustrative online state"><span class="status-dot"></span>Online</span>
+          <div class="date"><strong>Tuesday, 08 Dec 2026</strong>10:45 AM · EAT</div>
+          <div class="account"><span class="avatar" aria-hidden="true">SA</span><span class="account-info"><strong>Salim A.</strong><small>Store owner</small></span><svg class="icon small" aria-hidden="true"><use href="#i-chevron"/></svg></div>
+        </div>
+      </header>
+
+      <main class="reports-page" id="report-overview">
+        <div class="reports-heading">
+          <div><h1>Reports</h1><p>A clearer picture of how your store is doing.</p></div>
+          <div class="reports-actions">
+            <button class="button" type="button" popovertarget="report-period"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>Last 7 days<svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+            <a class="button report-primary" href="assets/report-daily-sample.csv" download="duka-daily-report-2026-12-02_to_2026-12-08.csv" title="Download the seven-day sample report"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Export CSV</a>
+          </div>
+        </div>
+        <div class="period-context"><div><strong>02–08 Dec 2026</strong><span>compared with 25 Nov–01 Dec 2026</span></div><span><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>All amounts in TZS</span></div>
+
+        <section class="report-summary" aria-label="Selected period overview">
+          <div class="report-metric">
+            <div class="metric-label">Net sales<svg class="icon" aria-hidden="true"><use href="#i-cash"/></svg></div>
+            <div class="metric-value number"><small>TZS</small><span id="report-net-sales">1,260,000</span></div>
+            <div class="metric-comparison"><span class="metric-change"><svg class="icon" aria-hidden="true"><use href="#i-up"/></svg><span id="sales-change">20%</span></span><span>vs 1,050,000</span></div>
+          </div>
+          <div class="report-metric">
+            <div class="metric-label">Gross profit<svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg></div>
+            <div class="metric-value number"><small>TZS</small><span id="report-gross-profit">336,000</span></div>
+            <div class="metric-comparison"><span class="metric-change"><svg class="icon" aria-hidden="true"><use href="#i-up"/></svg><span id="profit-change">25%</span></span><span>vs 268,800</span></div>
+          </div>
+          <div class="report-metric">
+            <div class="metric-label">Completed sales<svg class="icon" aria-hidden="true"><use href="#i-receipt"/></svg></div>
+            <div class="metric-value number" id="report-sale-count">180</div>
+            <div class="metric-comparison"><span class="metric-change"><svg class="icon" aria-hidden="true"><use href="#i-up"/></svg><span id="count-change">7.1%</span></span><span>vs 168 sales</span></div>
+          </div>
+          <div class="report-metric">
+            <div class="metric-label">Average sale<svg class="icon" aria-hidden="true"><use href="#i-bag"/></svg></div>
+            <div class="metric-value number"><small>TZS</small><span id="report-average">7,000</span></div>
+            <div class="metric-comparison"><span class="metric-change"><svg class="icon" aria-hidden="true"><use href="#i-up"/></svg><span id="average-change">12%</span></span><span>vs 6,250</span></div>
+          </div>
+        </section>
+
+        <div class="reports-grid">
+          <section class="report-card sales-card" aria-labelledby="sales-card-title">
+            <div class="card-heading">
+              <div><h2 id="sales-card-title"><span class="net-heading">Sales performance</span><span class="profit-heading">Gross profit performance</span></h2><p>Daily totals, side by side with the previous period.</p></div>
+              <div class="chart-switch" role="group" aria-label="Chart measure">
+                <div class="report-choice"><input type="radio" id="chart-sales" name="chart-measure" checked><label for="chart-sales">Net sales</label></div>
+                <div class="report-choice"><input type="radio" id="chart-profit" name="chart-measure"><label for="chart-profit">Gross profit</label></div>
+              </div>
+            </div>
+            <div class="chart-legend"><span><i class="legend-line" aria-hidden="true"></i>02–08 Dec</span><span><i class="legend-line previous" aria-hidden="true"></i>25 Nov–01 Dec</span></div>
+
+            <div class="chart-plot net-plot">
+              <div class="chart-grid">
+                <div class="chart-y" aria-hidden="true"><span style="top:0%">250k</span><span style="top:20%">200k</span><span style="top:40%">150k</span><span style="top:60%">100k</span><span style="top:80%">50k</span><span style="top:100%">0</span></div>
+                <div class="chart-drawing">
+                  <svg viewBox="0 0 700 200" preserveAspectRatio="none" role="img" aria-labelledby="net-chart-title net-chart-description" data-metric="net_sales_tzs" data-previous="previous_net_sales_tzs" data-maximum="250000">
+                    <title id="net-chart-title">Net sales, 02–08 December 2026</title><desc id="net-chart-description">Net sales total TZS 1,260,000, versus TZS 1,050,000 in the previous seven days. Monday peaks at TZS 235,000. Exact daily figures are available below.</desc>
+                    <path class="chart-guides" d="M0 0H700M0 40H700M0 80H700M0 120H700M0 160H700M0 200H700"/>
+                    <path class="chart-area" d="M50 200L50 88L150 64L250 80L350 36L450 52L550 12L650 60L650 200Z"/>
+                    <polyline class="chart-previous" points="50,104 150,84 250,96 350,64 450,76 550,48 650,88"/>
+                    <polyline class="chart-current" points="50,88 150,64 250,80 350,36 450,52 550,12 650,60"/>
+                  </svg>
+                  <span class="chart-peak" aria-hidden="true"><span>235,000</span></span>
+                </div>
+              </div>
+            </div>
+            <div class="chart-plot profit-plot">
+              <div class="chart-grid">
+                <div class="chart-y" aria-hidden="true"><span style="top:0%">75k</span><span style="top:20%">60k</span><span style="top:40%">45k</span><span style="top:60%">30k</span><span style="top:80%">15k</span><span style="top:100%">0</span></div>
+                <div class="chart-drawing">
+                  <svg viewBox="0 0 700 200" preserveAspectRatio="none" role="img" aria-labelledby="profit-chart-title profit-chart-description" data-metric="gross_profit_tzs" data-previous="previous_gross_profit_tzs" data-maximum="75000">
+                    <title id="profit-chart-title">Gross profit, 02–08 December 2026</title><desc id="profit-chart-description">Gross profit totals TZS 336,000, versus TZS 268,800 in the previous period. Operating expenses are not deducted.</desc>
+                    <path class="chart-guides" d="M0 0H700M0 40H700M0 80H700M0 120H700M0 160H700M0 200H700"/>
+                    <path class="chart-area" d="M50 200L50 98.667L150 80L250 93.333L350 53.333L450 69.333L550 32L650 77.333L650 200Z"/>
+                    <polyline class="chart-previous" points="50,120 150,104 250,113.333 350,82.667 450,93.333 550,69.333 650,100.533"/>
+                    <polyline class="chart-current" points="50,98.667 150,80 250,93.333 350,53.333 450,69.333 550,32 650,77.333"/>
+                  </svg>
+                  <span class="chart-peak" aria-hidden="true"><span>63,000</span></span>
+                </div>
+              </div>
+            </div>
+            <div class="chart-x" aria-hidden="true"><span><strong>Wed</strong>02</span><span><strong>Thu</strong>03</span><span><strong>Fri</strong>04</span><span><strong>Sat</strong>05</span><span><strong>Sun</strong>06</span><span><strong>Mon</strong>07</span><span><strong>Tue</strong>08</span></div>
+            <p class="chart-note"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>Net of refunds. Voided sales are excluded. Includes today.</p>
+            <details class="daily-detail">
+              <summary>View daily breakdown</summary>
+              <div class="daily-scroll" role="region" aria-label="Daily sales and profit table" tabindex="0">
+                <table class="daily-table">
+                  <caption class="sr-only">Daily sample figures in TZS</caption>
+                  <thead><tr><th scope="col">Date</th><th scope="col">Net sales</th><th scope="col">Gross profit</th><th scope="col">Previous sales</th><th scope="col">Sales count</th></tr></thead>
+                  <tbody>
+                    <tr><td>02 Dec</td><td>140,000</td><td>38,000</td><td>120,000</td><td>22</td></tr>
+                    <tr><td>03 Dec</td><td>170,000</td><td>45,000</td><td>145,000</td><td>25</td></tr>
+                    <tr><td>04 Dec</td><td>150,000</td><td>40,000</td><td>130,000</td><td>21</td></tr>
+                    <tr><td>05 Dec</td><td>205,000</td><td>55,000</td><td>170,000</td><td>29</td></tr>
+                    <tr><td>06 Dec</td><td>185,000</td><td>49,000</td><td>155,000</td><td>27</td></tr>
+                    <tr><td>07 Dec</td><td>235,000</td><td>63,000</td><td>190,000</td><td>32</td></tr>
+                    <tr><td>08 Dec</td><td>175,000</td><td>46,000</td><td>140,000</td><td>24</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          </section>
+
+          <section class="report-card payment-card" aria-labelledby="payments-title">
+            <div class="card-heading"><div><h2 id="payments-title">Payment methods</h2><p>Net receipts for the selected period.</p></div><svg class="icon" aria-hidden="true"><use href="#i-cash"/></svg></div>
+            <div class="payment-donut" role="img" aria-label="Cash 50 percent, M-Pesa 30 percent, Tigo 12 percent, Airtel 8 percent. Exact amounts are in the payment table."><div class="donut-center"><strong class="number">1.26M</strong><span>TZS received</span></div></div>
+            <table class="payment-breakdown">
+              <caption class="sr-only">Net payment receipts in TZS. Split payments are allocated to their component methods.</caption>
+              <tbody>
+                <tr data-method="cash"><td><span class="payment-name"><i class="payment-dot" style="--method-color:var(--payment-cash)" aria-hidden="true"></i>Cash</span></td><td class="number">630,000</td><td>50%</td></tr>
+                <tr data-method="mpesa"><td><span class="payment-name"><i class="payment-dot" style="--method-color:var(--payment-mpesa)" aria-hidden="true"></i>M-Pesa</span></td><td class="number">378,000</td><td>30%</td></tr>
+                <tr data-method="tigo"><td><span class="payment-name"><i class="payment-dot" style="--method-color:var(--payment-tigo)" aria-hidden="true"></i>Tigo</span></td><td class="number">151,200</td><td>12%</td></tr>
+                <tr data-method="airtel"><td><span class="payment-name"><i class="payment-dot" style="--method-color:var(--payment-airtel)" aria-hidden="true"></i>Airtel</span></td><td class="number">100,800</td><td>8%</td></tr>
+              </tbody>
+            </table>
+            <p class="payment-footnote"><svg class="icon" aria-hidden="true"><use href="#i-split"/></svg>12 split sales are allocated across their payment methods, not counted twice.</p>
+          </section>
+
+          <section class="report-card product-report" id="product-performance" aria-labelledby="products-title">
+            <div class="card-heading"><div><h2 id="products-title">Product performance</h2><p>What sold, what earned, and what stayed on the shelf.</p></div><a href="assets/report-products-sample.csv" download="duka-products-2026-12-02_to_2026-12-08.csv" title="Download the complete sample product report"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Item CSV</a></div>
+            <div class="product-tabs" role="group" aria-label="Product report">
+              <div class="report-choice"><input type="radio" name="item-view" id="items-top" checked><label for="items-top">Top sellers</label></div>
+              <div class="report-choice"><input type="radio" name="item-view" id="items-profit"><label for="items-profit">Profit by item</label></div>
+              <div class="report-choice"><input type="radio" name="item-view" id="items-slow"><label for="items-slow">Slow / dead stock</label></div>
+            </div>
+            <div class="top-view">
+              <p class="view-caption">Top 5 products by net sales · TZS</p>
+              <table class="report-table">
+                <caption class="sr-only">Five highest-selling products, ranked by net sales</caption>
+                <thead><tr><th scope="col">Product</th><th scope="col">Units sold</th><th scope="col">Net sales</th><th scope="col">Gross profit</th></tr></thead>
+                <tbody>
+                  <tr data-sku="GRC-001"><td class="report-product-cell"><span class="product-label"><span class="report-thumb"><span class="product-art rice" aria-hidden="true"></span></span><span><strong>Premium rice</strong><small>2 kg bag</small></span></span></td><td data-label="Units sold">36</td><td data-label="Net sales">234,000</td><td class="table-profit" data-label="Gross profit">46,800</td></tr>
+                  <tr data-sku="GRC-004"><td class="report-product-cell"><span class="product-label"><span class="report-thumb"><span class="product-art oil" aria-hidden="true"></span></span><span><strong>Cooking oil</strong><small>2 litre bottle</small></span></span></td><td data-label="Units sold">20</td><td data-label="Net sales">190,000</td><td class="table-profit" data-label="Gross profit">38,000</td></tr>
+                  <tr data-sku="DRK-001"><td class="report-product-cell"><span class="product-label"><span class="report-thumb"><span class="product-art cola" aria-hidden="true"></span></span><span><strong>Cola</strong><small>350 ml bottle</small></span></span></td><td data-label="Units sold">96</td><td data-label="Net sales">144,000</td><td class="table-profit" data-label="Gross profit">48,000</td></tr>
+                  <tr data-sku="DRY-001"><td class="report-product-cell"><span class="product-label"><span class="report-thumb"><span class="product-art milk" aria-hidden="true"></span></span><span><strong>Fresh milk</strong><small>1 litre carton</small></span></span></td><td data-label="Units sold">48</td><td data-label="Net sales">144,000</td><td class="table-profit" data-label="Gross profit">38,400</td></tr>
+                  <tr data-sku="GRC-002"><td class="report-product-cell"><span class="product-label"><span class="report-thumb"><span class="product-art sugar" aria-hidden="true"></span></span><span><strong>White sugar</strong><small>1 kg packet</small></span></span></td><td data-label="Units sold">40</td><td data-label="Net sales">128,000</td><td class="table-profit" data-label="Gross profit">28,000</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="profit-view">
+              <p class="view-caption">All 12 products by gross profit · TZS · Before operating expenses</p>
+              <table class="report-table">
+                <caption class="sr-only">Profitability for every product in the sample inventory</caption>
+                <thead><tr><th scope="col">Product</th><th scope="col">Net sales</th><th scope="col">Cost of goods</th><th scope="col">Gross profit</th><th scope="col">Margin</th></tr></thead>
+                <tbody>
+                  <tr data-sku="DRK-001"><td class="report-product-cell"><strong>Cola</strong></td><td data-label="Net sales">144,000</td><td data-label="Cost of goods">96,000</td><td class="table-profit" data-label="Gross profit">48,000</td><td data-label="Margin">33.3%</td></tr>
+                  <tr data-sku="GRC-001"><td class="report-product-cell"><strong>Premium rice</strong></td><td data-label="Net sales">234,000</td><td data-label="Cost of goods">187,200</td><td class="table-profit" data-label="Gross profit">46,800</td><td data-label="Margin">20%</td></tr>
+                  <tr data-sku="DRY-001"><td class="report-product-cell"><strong>Fresh milk</strong></td><td data-label="Net sales">144,000</td><td data-label="Cost of goods">105,600</td><td class="table-profit" data-label="Gross profit">38,400</td><td data-label="Margin">26.7%</td></tr>
+                  <tr data-sku="GRC-004"><td class="report-product-cell"><strong>Cooking oil</strong></td><td data-label="Net sales">190,000</td><td data-label="Cost of goods">152,000</td><td class="table-profit" data-label="Gross profit">38,000</td><td data-label="Margin">20%</td></tr>
+                  <tr data-sku="DRK-002"><td class="report-product-cell"><strong>Drinking water</strong></td><td data-label="Net sales">92,000</td><td data-label="Cost of goods">55,200</td><td class="table-profit" data-label="Gross profit">36,800</td><td data-label="Margin">40%</td></tr>
+                  <tr data-sku="BKY-001"><td class="report-product-cell"><strong>White bread</strong></td><td data-label="Net sales">108,000</td><td data-label="Cost of goods">72,000</td><td class="table-profit" data-label="Gross profit">36,000</td><td data-label="Margin">33.3%</td></tr>
+                  <tr data-sku="DRK-003"><td class="report-product-cell"><strong>Orange juice</strong></td><td data-label="Net sales">120,000</td><td data-label="Cost of goods">84,000</td><td class="table-profit" data-label="Gross profit">36,000</td><td data-label="Margin">30%</td></tr>
+                  <tr data-sku="GRC-002"><td class="report-product-cell"><strong>White sugar</strong></td><td data-label="Net sales">128,000</td><td data-label="Cost of goods">100,000</td><td class="table-profit" data-label="Gross profit">28,000</td><td data-label="Margin">21.9%</td></tr>
+                  <tr data-sku="GRC-003"><td class="report-product-cell"><strong>Wheat flour</strong></td><td data-label="Net sales">100,000</td><td data-label="Cost of goods">72,000</td><td class="table-profit" data-label="Gross profit">28,000</td><td data-label="Margin">28%</td></tr>
+                  <tr data-sku="GRC-005"><td class="report-product-cell"><strong>Black tea</strong></td><td data-label="Net sales">0</td><td data-label="Cost of goods">0</td><td class="table-profit" data-label="Gross profit">0</td><td data-label="Margin" aria-label="Not applicable, no sales">—</td></tr>
+                  <tr data-sku="HSE-001"><td class="report-product-cell"><strong>Laundry soap</strong></td><td data-label="Net sales">0</td><td data-label="Cost of goods">0</td><td class="table-profit" data-label="Gross profit">0</td><td data-label="Margin" aria-label="Not applicable, no sales">—</td></tr>
+                  <tr data-sku="DRY-002"><td class="report-product-cell"><strong>Farm eggs</strong></td><td data-label="Net sales">0</td><td data-label="Cost of goods">0</td><td class="table-profit" data-label="Gross profit">0</td><td data-label="Margin" aria-label="Not applicable, no sales">—</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="slow-view">
+              <p class="view-caption">Stock on hand, but no completed sales in this period.</p>
+              <table class="report-table">
+                <caption class="sr-only">Two products with stock remaining but no sales during 02–08 December</caption>
+                <thead><tr><th scope="col">Product</th><th scope="col">On hand</th><th scope="col">Last sale</th><th scope="col">Stock value</th></tr></thead>
+                <tbody>
+                  <tr data-sku="GRC-005"><td class="report-product-cell"><span class="product-label"><span class="report-thumb"><span class="product-art tea" aria-hidden="true"></span></span><span><strong>Black tea</strong><small>100 g box · 0 sold</small></span></span></td><td data-label="On hand">18 boxes</td><td data-label="Last sale">21 Nov 2026</td><td data-label="Stock value">27,000</td></tr>
+                  <tr data-sku="HSE-001"><td class="report-product-cell"><span class="product-label"><span class="report-thumb"><span class="product-art soap" aria-hidden="true"></span></span><span><strong>Laundry soap</strong><small>800 g bar · 0 sold</small></span></span></td><td data-label="On hand">36 bars</td><td data-label="Last sale">19 Nov 2026</td><td data-label="Stock value">50,400</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="product-report-footer"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>Profit uses the unit cost saved on each sale, not a later purchase cost.</p>
+          </section>
+
+          <section class="report-card stock-health" aria-labelledby="stock-health-title">
+            <div class="card-heading"><div><h2 id="stock-health-title">Inventory snapshot</h2><p>07 Dec 2026 · Independent of sales period</p></div><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg></div>
+            <div class="snapshot-value"><span>Stock value at weighted average cost</span><strong class="number"><small>TZS</small><span id="report-stock-value">575,600</span></strong></div>
+            <ul class="stock-health-list">
+              <li><span><i class="health-dot" aria-hidden="true"></i>Low-stock products</span><strong>2</strong></li>
+              <li><span><i class="health-dot empty" aria-hidden="true"></i>Out of stock</span><strong>1</strong></li>
+              <li><span>No sales this period</span><strong id="report-slow-count">2</strong></li>
+            </ul>
+            <p class="unsold-note"><strong>TZS <span id="report-unsold-value">77,400</span></strong> is held in stock that did not sell during this period.</p>
+            <a class="stock-health-link" href="stock.html">Manage stock<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          </section>
+        </div>
+        <p class="reports-caveat"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>Gross profit = net sales − cost of goods sold. Operating expenses are not deducted, so this is not net profit.</p>
+      </main>
+      <footer class="footer" id="reports-preview-note"><span>Owner view · Design preview. All report figures and downloads use sample data.</span><a href="stock.html">Go to stock<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a></footer>
+    </div>
+  </div>
+
+  <section class="period-popover" id="report-period" popover role="dialog" aria-labelledby="period-title">
+    <div class="period-popover-heading"><h2 id="period-title">Report period</h2><button class="icon-button" type="button" popovertarget="report-period" popovertargetaction="hide" aria-label="Close report-period preview"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <p class="period-help">Preview the date controls. This sample report stays on 02–08 Dec 2026; a different period cannot be applied here.</p>
+    <div class="period-presets" role="group" aria-label="Draft report period">
+      <label class="period-preset"><input type="radio" name="report-period" id="period-today">Today</label>
+      <label class="period-preset"><input type="radio" name="report-period" id="period-yesterday">Yesterday</label>
+      <label class="period-preset"><input type="radio" name="report-period" id="period-week" checked>Last 7 days</label>
+      <label class="period-preset"><input type="radio" name="report-period" id="period-month">This month</label>
+      <label class="period-preset"><input type="radio" name="report-period" id="period-custom">Custom range</label>
+    </div>
+    <div class="custom-dates">
+      <label for="period-start">Start date<input type="date" id="period-start" value="2026-12-02" readonly></label>
+      <label for="period-end">End date<input type="date" id="period-end" value="2026-12-08" readonly></label>
+    </div>
+    <div class="period-popover-actions"><button class="button" type="button" popovertarget="report-period" popovertargetaction="hide">Close preview</button><button class="button" type="button" disabled title="Period changes require live report data">Apply range</button></div>
+  </section>
+</body>
+</html>
