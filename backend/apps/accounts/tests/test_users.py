@@ -211,7 +211,7 @@ def test_two_owners_cannot_deactivate_each_other_concurrently(make_user: UserFac
     import threading
 
     from django.db import connection
-    from rest_framework.exceptions import ValidationError
+    from rest_framework.exceptions import PermissionDenied, ValidationError
 
     from apps.accounts import services
 
@@ -225,7 +225,8 @@ def test_two_owners_cannot_deactivate_each_other_concurrently(make_user: UserFac
             barrier.wait()
             services.set_active(actor, target, False)
             results.append("ok")
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
+            # last-owner rule, or the actor was deactivated by the other request first
             results.append("refused")
         finally:
             connection.close()
@@ -253,3 +254,116 @@ def test_create_owner_command_normalises_phone(db: None, monkeypatch: pytest.Mon
         "/api/auth/login", {"identifier": "+255 700 000 777", "password": "demo-Owner-pass1"}
     )
     assert ok.status_code == 200
+
+
+def test_owner_cannot_drop_last_owner_manage_users(make_user: UserFactory, owner: User):
+    """Owner hands manage_users to a manager, then drops it: nobody could fix the owner."""
+    make_user("manager", permission_grants=["manage_users"])
+    c = login_client(owner)
+    r = c.patch(f"/api/users/{owner.pk}", {"permission_revokes": ["manage_users"]}, format="json")
+    assert r.status_code == 400
+    assert "owner" in str(r.json())
+    second = make_user("owner")
+    ok = c.patch(f"/api/users/{owner.pk}", {"permission_revokes": ["manage_users"]}, format="json")
+    assert ok.status_code == 200
+    assert login_client(second).get("/api/users").status_code == 200
+
+
+def test_manager_cannot_change_own_permissions(make_user: UserFactory, owner: User):
+    mgr = make_user("manager", permission_grants=["manage_users"], permission_revokes=["void_sale"])
+    c = login_client(mgr)
+    bodies: list[dict[str, object]] = [
+        {"permission_grants": ["manage_users", "manage_settings"]},
+        {"permission_revokes": []},
+        {"role": "cashier"},
+    ]
+    for body in bodies:
+        assert c.patch(f"/api/users/{mgr.pk}", body, format="json").status_code == 403, body
+    mgr.refresh_from_db()
+    assert mgr.permission_revokes == ["void_sale"]
+    assert (
+        c.patch(f"/api/users/{mgr.pk}", {"phone": "0777111222"}, format="json").status_code == 200
+    )
+
+
+def test_manager_cannot_give_others_more_than_they_hold(make_user: UserFactory, owner: User):
+    mgr = make_user("manager", permission_grants=["manage_users"], permission_revokes=["void_sale"])
+    c = login_client(mgr)
+    cashier = make_user("cashier")
+    for body in (
+        {"permission_grants": ["manage_settings"]},
+        {"permission_grants": ["void_sale"]},
+        {"role": "manager"},  # manager defaults include void_sale, which mgr lacks
+    ):
+        r = c.patch(f"/api/users/{cashier.pk}", body, format="json")
+        assert r.status_code == 403, body
+    new = {"username": "newmgr", "password": "Xy-12345678", "role": "manager"}
+    assert c.post("/api/users", new, format="json").status_code == 403
+    granted = c.patch(f"/api/users/{cashier.pk}", {"permission_grants": ["approve"]}, format="json")
+    assert granted.status_code == 200
+    # Lifting a revoke the owner set is a grant too.
+    held = make_user("cashier", permission_revokes=["resume_held"])
+    blocked = make_user("manager", permission_revokes=["void_sale"])
+    assert (
+        c.patch(f"/api/users/{held.pk}", {"permission_revokes": []}, format="json").status_code
+        == 200
+    )
+    assert (
+        c.patch(f"/api/users/{blocked.pk}", {"permission_revokes": []}, format="json").status_code
+        == 403
+    )
+    # Editing a user who already holds more is fine as long as nothing is added.
+    rich = make_user("cashier", permission_grants=["manage_settings"])
+    assert (
+        c.patch(f"/api/users/{rich.pk}", {"phone": "0777333444"}, format="json").status_code == 200
+    )
+
+
+def test_manager_cannot_reactivate_user_holding_more(make_user: UserFactory, owner: User):
+    mgr = make_user("manager", permission_grants=["manage_users"])
+    rich = make_user("cashier", permission_grants=["manage_settings"], is_active=False)
+    plain = make_user("cashier", is_active=False)
+    c = login_client(mgr)
+    assert c.post(f"/api/users/{rich.pk}/activate").status_code == 403
+    assert c.post(f"/api/users/{plain.pk}/activate").status_code == 200
+
+
+def test_deactivated_actor_is_refused_inside_the_transaction(make_user: UserFactory, owner: User):
+    from rest_framework.exceptions import PermissionDenied
+
+    from apps.accounts import services
+
+    mgr = make_user("manager", permission_grants=["manage_users"])
+    target = make_user("cashier")
+    stale = User.objects.get(pk=mgr.pk)  # what the request authenticated with
+    User.objects.filter(pk=mgr.pk).update(is_active=False)
+    with pytest.raises(PermissionDenied):
+        services.reset_password(stale, target, "Xy-12345678")
+    with pytest.raises(PermissionDenied):
+        services.update_user(stale, target, phone="0777555666")
+
+
+def test_partial_grant_cannot_overlap_stored_revoke(
+    make_user: UserFactory, owner_client: APIClient
+):
+    mgr = make_user("manager", permission_revokes=["void_sale"])
+    r = owner_client.patch(
+        f"/api/users/{mgr.pk}", {"permission_grants": ["void_sale"]}, format="json"
+    )
+    assert r.status_code == 400 and "permission_revokes" in r.json()
+
+
+def test_owner_resetting_own_password_stays_signed_in(owner: User, owner_client: APIClient):
+    r = owner_client.post(f"/api/users/{owner.pk}/reset-password", {"password": "Xy-87654321"})
+    assert r.status_code == 204
+    assert owner_client.get("/api/auth/me").status_code == 200
+
+
+@pytest.mark.parametrize("name", ["0777-123-456", "+255777123456", "0777 123 456"])
+def test_phone_shaped_username_rejected(owner_client: APIClient, name: str):
+    r = owner_client.post(
+        "/api/users",
+        {"username": name, "password": "Xy-12345678", "role": "cashier"},
+        format="json",
+    )
+    assert r.status_code == 400 and "username" in r.json()

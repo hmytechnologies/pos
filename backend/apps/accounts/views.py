@@ -1,6 +1,6 @@
 from typing import Any
 
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.middleware.csrf import get_token
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
@@ -153,9 +153,10 @@ class UserResetPasswordView(_UserActionView):
     def post(self, request: Request, pk: int) -> Response:
         serializer = PasswordResetSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        services.reset_password(
-            _actor(request), self._user(pk), serializer.validated_data["password"]
-        )
+        actor = _actor(request)
+        user = services.reset_password(actor, self._user(pk), serializer.validated_data["password"])
+        if user.pk == actor.pk:
+            update_session_auth_hash(request._request, user)  # keep the owner signed in
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

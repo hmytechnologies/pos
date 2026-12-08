@@ -3,10 +3,13 @@
 from collections.abc import Iterator
 
 import pytest
-from django.urls import URLPattern, URLResolver, get_resolver
+from django.urls import URLPattern, URLResolver, get_resolver, reverse
 from rest_framework.permissions import AllowAny
+from rest_framework.test import APIClient
 
 from apps.accounts.drf_permissions import Public, SignedIn, Undeclared
+from apps.accounts.models import User
+from apps.accounts.permissions import PERMISSION_CODES
 
 PUBLIC = "public"
 SIGNED_IN = "signed_in"
@@ -59,15 +62,21 @@ def _walk(patterns: list[URLPattern | URLResolver], prefix: str = "") -> Iterato
 
 def api_routes() -> dict[str, URLPattern]:
     patterns = list(_walk(get_resolver().url_patterns))
+    names = [str(p.name) for p in patterns]
     assert all(p.name for p in patterns), "every api route needs a name"
-    return {str(p.name): p for p in patterns}
+    assert len(names) == len(set(names)), "api route names must be unique"
+    return dict(zip(names, patterns, strict=True))
 
 
 def _declared(pattern: URLPattern) -> str:
-    cls = getattr(pattern.callback, "cls")  # noqa: B009
-    classes = cls.permission_classes
-    assert len(classes) == 1, "declare exactly one permission class"
-    perm = classes[0]
+    callback = pattern.callback
+    cls = getattr(callback, "cls")  # noqa: B009
+    # as_view(permission_classes=...) overrides the class attribute per route.
+    initkwargs = getattr(callback, "initkwargs", {})
+    view = cls(**initkwargs)
+    perms = view.get_permissions()
+    assert len(perms) == 1, "declare exactly one permission class"
+    perm = type(perms[0])
     assert perm is not Undeclared, "permission not declared"
     if perm is AllowAny or perm is Public:
         return PUBLIC
@@ -83,3 +92,36 @@ def test_every_route_is_listed():
 @pytest.mark.parametrize("name", sorted(EXPECTED))
 def test_route_declares_expected_permission(name: str):
     assert _declared(api_routes()[name]) == EXPECTED[name]
+
+
+def _calls(name: str) -> list[tuple[str, str]]:
+    """(method, url) for every handler the route's view implements."""
+    pattern = api_routes()[name]
+    cls = getattr(pattern.callback, "cls")  # noqa: B009
+    kwargs = {k: 1 for k in pattern.pattern.regex.groupindex}
+    url = reverse(name, kwargs=kwargs)
+    methods = [m for m in ("get", "post", "put", "patch", "delete") if hasattr(cls, m)]
+    return [(m, url) for m in methods]
+
+
+GUARDED = sorted(n for n, p in EXPECTED.items() if p != PUBLIC)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("name", GUARDED)
+def test_route_refuses_anonymous_requests(name: str):
+    c = APIClient()
+    for method, url in _calls(name):
+        assert getattr(c, method)(url).status_code == 401, f"{method.upper()} {url}"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("name", sorted(n for n in GUARDED if EXPECTED[n] != SIGNED_IN))
+def test_route_refuses_user_without_the_permission(name: str):
+    user = User(username="nobody", role="cashier", permission_revokes=list(PERMISSION_CODES))
+    user.set_password("x")
+    user.save()
+    c = APIClient()
+    c.force_login(user)
+    for method, url in _calls(name):
+        assert getattr(c, method)(url).status_code == 403, f"{method.upper()} {url}"

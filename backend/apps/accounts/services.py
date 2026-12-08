@@ -12,7 +12,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from apps.store import audit
 
 from .models import User
-from .permissions import Role, has_permission
+from .permissions import ROLE_DEFAULTS, Role, effective_permissions, has_permission
 
 
 def snapshot(user: User) -> dict[str, Any]:
@@ -45,18 +45,41 @@ def _is_owner(user: User) -> bool:
 
 
 def _ensure_admin_remains(locked: list[User], before: User, after: User) -> None:
-    """Keep one active owner and one active user who can manage users."""
+    """Keep one active owner, and one active owner who can manage users. An owner who
+    hands manage_users to a manager and drops it themselves would otherwise be locked out:
+    only owners may change owner accounts."""
     others = [u for u in locked if u.pk != after.pk]
     if _is_owner(before) and not _is_owner(after) and not any(_is_owner(u) for u in others):
         raise ValidationError({"detail": "The last active owner cannot be deactivated or demoted."})
-    if (
-        has_permission(before, "manage_users")
-        and not has_permission(after, "manage_users")
-        and not any(has_permission(u, "manage_users") for u in others)
-    ):
+
+    def owner_admin(u: User) -> bool:
+        return _is_owner(u) and has_permission(u, "manage_users")
+
+    if owner_admin(before) and not owner_admin(after) and not any(owner_admin(u) for u in others):
         raise ValidationError(
-            {"detail": "At least one active user must keep the manage users permission."}
+            {"detail": "At least one active owner must keep the manage users permission."}
         )
+
+
+# Only owners hand these out, even to non-owners.
+OWNER_ONLY = frozenset({"manage_users", "manage_settings"})
+
+
+def _granted(user: User) -> frozenset[str]:
+    """What the user would hold if active: role defaults + grants - revokes."""
+    base = ROLE_DEFAULTS.get(user.role, frozenset())
+    return frozenset((base | set(user.permission_grants)) - set(user.permission_revokes))
+
+
+def _locked_actor(locked: list[User], actor: User | None) -> User | None:
+    """Re-read the actor under the user-table lock: a deactivation or demotion that
+    committed after this request authenticated must still stop it."""
+    if actor is None:
+        return None
+    current = next((u for u in locked if u.pk == actor.pk), None)
+    if current is None or not has_permission(current, "manage_users"):
+        raise PermissionDenied("You no longer have permission to manage users.")
+    return current
 
 
 def _require_owner_for_privileged(
@@ -71,6 +94,20 @@ def _require_owner_for_privileged(
         raise PermissionDenied("Only an owner can assign the owner role.")
     if "manage_users" in fields.get("permission_grants", []):
         raise PermissionDenied("Only an owner can grant manage_users.")
+    privileged = {"role", "permission_grants", "permission_revokes"} & set(fields)
+    if target is not None and target.pk == actor.pk and privileged:
+        raise PermissionDenied("Only an owner can change your own role or permissions.")
+
+
+def _require_no_escalation(actor: User | None, before: frozenset[str], after: User) -> None:
+    """A non-owner may not give anyone a permission they lack, nor an owner-only one."""
+    if actor is None or actor.role == Role.OWNER:
+        return
+    gained = _granted(after) - before
+    allowed = effective_permissions(actor) - OWNER_ONLY
+    if gained - allowed:
+        codes = ", ".join(sorted(gained - allowed))
+        raise PermissionDenied(f"Only an owner can give these permissions: {codes}.")
 
 
 def _integrity_error(exc: IntegrityError) -> ValidationError:
@@ -99,8 +136,10 @@ def end_sessions(user: User, keep: str | None = None) -> None:
 
 @transaction.atomic
 def create_user(actor: User | None, *, password: str, **fields: Any) -> User:
+    actor = _locked_actor(_lock_active_users(), actor)
     _require_owner_for_privileged(actor, None, fields)
     user = User(**fields)
+    _require_no_escalation(actor, frozenset(), user)
     check_password_strength(password, user)
     user.set_password(password)
     _save(user)
@@ -117,12 +156,14 @@ def create_user(actor: User | None, *, password: str, **fields: Any) -> User:
 @transaction.atomic
 def update_user(actor: User, user: User, **fields: Any) -> User:
     locked = _lock_active_users()
+    current_actor = _locked_actor(locked, actor)
     user = User.objects.select_for_update().get(pk=user.pk)
-    _require_owner_for_privileged(actor, user, fields)
+    _require_owner_for_privileged(current_actor, user, fields)
     before_obj = User.objects.get(pk=user.pk)
     before = snapshot(user)
     for name, value in fields.items():
         setattr(user, name, value)
+    _require_no_escalation(current_actor, _granted(before_obj), user)
     _ensure_admin_remains(locked, before_obj, user)
     _save(user)
     after = snapshot(user)
@@ -142,10 +183,14 @@ def update_user(actor: User, user: User, **fields: Any) -> User:
 @transaction.atomic
 def set_active(actor: User, user: User, active: bool, keep_session_key: str | None = None) -> User:
     locked = _lock_active_users()
+    current_actor = _locked_actor(locked, actor)
     user = User.objects.select_for_update().get(pk=user.pk)
-    _require_owner_for_privileged(actor, user, {})
+    _require_owner_for_privileged(current_actor, user, {})
     if user.is_active == active:
         return user
+    if active:
+        # Reactivating hands back every permission the account holds.
+        _require_no_escalation(current_actor, frozenset(), user)
     before_obj = User.objects.get(pk=user.pk)
     before = snapshot(user)
     user.is_active = active
@@ -167,7 +212,9 @@ def set_active(actor: User, user: User, active: bool, keep_session_key: str | No
 
 @transaction.atomic
 def reset_password(actor: User, user: User, password: str) -> User:
-    _require_owner_for_privileged(actor, user, {})
+    current_actor = _locked_actor(_lock_active_users(), actor)
+    user = User.objects.select_for_update().get(pk=user.pk)
+    _require_owner_for_privileged(current_actor, user, {})
     check_password_strength(password, user)
     user.set_password(password)  # changes the session hash: existing sessions end
     user.save(update_fields=["password"])

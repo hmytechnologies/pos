@@ -1,3 +1,4 @@
+import re
 from typing import Any
 
 from rest_framework import serializers
@@ -5,6 +6,8 @@ from rest_framework import serializers
 from .backends import normalize_phone
 from .models import User
 from .permissions import PERMISSION_CODES, Role, effective_permissions
+
+PHONE_LIKE = re.compile(r"^[+0-9\s()-]+$")
 
 USERNAME_FIELD = serializers.RegexField(
     r"^[\w.@+-]+$",
@@ -83,8 +86,12 @@ class _UserWriteSerializer(serializers.Serializer[Any]):
         return phone
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        grants = set(attrs.get("permission_grants", []))
-        revokes = set(attrs.get("permission_revokes", []))
+        # A partial update compares against the stored list it leaves unchanged.
+        current = self.instance
+        grants = set(attrs.get("permission_grants", current.permission_grants if current else []))
+        revokes = set(
+            attrs.get("permission_revokes", current.permission_revokes if current else [])
+        )
         if grants & revokes:
             raise serializers.ValidationError(
                 {"permission_revokes": "A permission cannot be both granted and revoked."}
@@ -97,6 +104,9 @@ class UserCreateSerializer(_UserWriteSerializer):
     password = serializers.CharField(write_only=True, trim_whitespace=False)
 
     def validate_username(self, value: str) -> str:
+        if PHONE_LIKE.match(value):
+            # Sign-in tries usernames first; a phone-shaped username could shadow a phone.
+            raise serializers.ValidationError("A username cannot look like a phone number.")
         if User.objects.filter(username__iexact=value).exists():
             raise serializers.ValidationError("A user with this username already exists.")
         if User.objects.filter(phone=normalize_phone(value)).exists():
