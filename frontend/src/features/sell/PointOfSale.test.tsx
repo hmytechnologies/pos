@@ -35,7 +35,13 @@ beforeAll(() => {
 
 beforeEach(() => {
   vi.spyOn(window, 'print').mockImplementation(() => {})
-  vi.spyOn(api, 'get').mockImplementation(async (url) => ({ data: url.endsWith('/receipt') ? receiptFixture : product }))
+  vi.spyOn(api, 'get').mockImplementation(async (url) => ({ data: url.endsWith('/receipt') ? receiptFixture
+    : url === '/store/payment-methods' ? [
+      { id: 1, type: 'cash', name: 'Cash', is_active: true },
+      { id: 2, type: 'mobile_money', name: 'Mobile money', is_active: true },
+      { id: 3, type: 'card', name: 'Card', is_active: true },
+      { id: 4, type: 'bank_transfer', name: 'Bank transfer', is_active: true },
+    ] : product }))
 })
 
 afterEach(() => { cleanup(); sessionStorage.clear(); vi.restoreAllMocks() })
@@ -102,17 +108,131 @@ it('automatically prints once, offers manual printing, and preserves New sale fo
   expect(document.querySelector('.receipt-print-only')).toBeNull()
 })
 
-async function scanAndPay() {
+async function openPayment() {
   const search = screen.getByLabelText('Scan or search products')
   fireEvent.change(search, { target: { value: '12345678' } })
   fireEvent.submit(search.closest('form')!)
   await waitFor(() => expect(screen.getByRole('button', { name: 'Pay (F9)' }).hasAttribute('disabled')).toBe(false))
   fireEvent.keyDown(search, { key: 'F9' })
+  await waitFor(() => expect(screen.getByRole('combobox', { name: 'Method' }).hasAttribute('disabled')).toBe(false))
+  return screen.getByRole('dialog')
+}
+
+async function scanAndPay() {
+  await openPayment()
   const cash = screen.getByLabelText('Cash received (TZS)')
   expect(document.activeElement).toBe(cash)
   fireEvent.change(cash, { target: { value: '5000' } })
   fireEvent.submit(cash.closest('form')!)
 }
+
+it('requires a non-cash reference, then builds three payments and retries the identical payload after connection loss', async () => {
+  const requests: Schemas['CheckoutRequest'][] = []
+  vi.spyOn(api, 'post').mockImplementation(async (url, body) => {
+    if (url === '/cart/quote') return { data: quote }
+    requests.push(body as Schemas['CheckoutRequest'])
+    if (requests.length === 1) throw new AxiosError('Network Error')
+    return { data: {
+      ...sale, change_due: '200.00',
+      payments: [
+        { method: 'mobile_money', tendered: '1000.00', amount: '1000.00', change_given: '0.00', reference: 'MP123', manually_recorded: true },
+        { method: 'card', tendered: '500.00', amount: '500.00', change_given: '0.00', reference: 'CARD123', manually_recorded: true },
+        { method: 'cash', tendered: '1000.00', amount: '800.00', change_given: '200.00', reference: '', manually_recorded: false },
+      ],
+    } }
+  })
+  renderPOS()
+  const dialog = await openPayment()
+  fireEvent.change(within(dialog).getByRole('combobox', { name: 'Method' }), { target: { value: 'mobile_money' } })
+  fireEvent.change(within(dialog).getByLabelText('Amount (TZS)'), { target: { value: '1000' } })
+  fireEvent.submit(within(dialog).getByLabelText('Amount (TZS)').closest('form')!)
+  const reference = within(dialog).getByLabelText('M-Pesa / Lipa Namba ref (required)')
+  expect(await within(dialog).findByText('Enter the payment reference.')).toBeDefined()
+  expect(document.activeElement).toBe(reference)
+  expect(requests).toHaveLength(0)
+  fireEvent.change(reference, { target: { value: ' MP123 ' } })
+  expect(within(dialog).getByRole('status').textContent).toBe('Remaining balanceTZS 1,300')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Add payment' }))
+  fireEvent.change(within(dialog).getByLabelText('Cash received (TZS)'), { target: { value: '1000' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Add payment' }))
+  const amounts = within(dialog).getAllByLabelText('Amount (TZS)')
+  fireEvent.change(amounts[1], { target: { value: '500' } })
+  fireEvent.change(within(dialog).getByLabelText('Card reference (required)'), { target: { value: 'CARD123' } })
+  fireEvent.submit(reference.closest('form')!)
+  expect(await within(dialog).findByRole('button', { name: 'Retry' })).toBeDefined()
+  expect(requests[0].payments).toEqual([
+    { method: 'mobile_money', tendered: '1000', reference: 'MP123' },
+    { method: 'cash', tendered: '1000', reference: '' },
+    { method: 'card', tendered: '500', reference: 'CARD123' },
+  ])
+  expect(reference.hasAttribute('readonly')).toBe(true)
+  expect(within(dialog).queryByRole('button', { name: 'Add payment' })).toBeNull()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Retry' }))
+  expect(await within(dialog).findByRole('heading', { name: 'Sale complete' })).toBeDefined()
+  expect(requests[1]).toEqual(requests[0])
+  expect(within(dialog).getAllByText('manually recorded')).toHaveLength(2)
+  expect(within(dialog).getByText('MP123')).toBeDefined()
+  expect(within(dialog).getByText('TZS 200')).toBeDefined()
+})
+
+it('shows server payment errors on their fields without blocking non-cash overpayment locally', async () => {
+  const post = vi.spyOn(api, 'post').mockImplementation(async (url) => {
+    if (url === '/cart/quote') return { data: quote }
+    throw new AxiosError('Bad request', undefined, undefined, undefined, {
+      status: 400, data: { payments: { '0': { tendered: ['The other payments already cover the total.'] } } },
+    } as AxiosResponse)
+  })
+  renderPOS()
+  const dialog = await openPayment()
+  fireEvent.change(within(dialog).getByRole('combobox', { name: 'Method' }), { target: { value: 'card' } })
+  const amount = within(dialog).getByLabelText('Amount (TZS)')
+  fireEvent.change(amount, { target: { value: '99999' } })
+  fireEvent.change(within(dialog).getByLabelText('Card reference (required)'), { target: { value: 'CARD123' } })
+  fireEvent.submit(amount.closest('form')!)
+  expect(await within(dialog).findByText('The other payments already cover the total.')).toBeDefined()
+  expect(amount.getAttribute('aria-invalid')).toBe('true')
+  expect(document.activeElement).toBe(amount)
+  expect(post).toHaveBeenCalledWith('/sales/checkout', expect.objectContaining({ payments: [{ method: 'card', tendered: '99999', reference: 'CARD123' }] }))
+  expect(sessionStorage.getItem('pos.checkout')).toBeNull()
+})
+
+it('offers only active methods when listing succeeds', async () => {
+  vi.spyOn(api, 'get').mockImplementation(async (url) => ({ data: url === '/store/payment-methods'
+    ? [{ id: 1, type: 'cash', name: 'Cash', is_active: true }, { id: 2, type: 'card', name: 'Card', is_active: false }] : product }))
+  vi.spyOn(api, 'post').mockResolvedValue({ data: quote })
+  renderPOS()
+  const dialog = await openPayment()
+  expect(within(dialog).getAllByRole('option').map((option) => option.textContent)).toEqual(['Cash'])
+  expect(within(dialog).queryByRole('button', { name: 'Add payment' })).toBeNull()
+})
+
+it('falls back to the four methods for a cashier 403', async () => {
+  vi.spyOn(api, 'get').mockImplementation(async (url) => {
+    if (url === '/store/payment-methods') throw new AxiosError('Forbidden', undefined, undefined, undefined, { status: 403 } as AxiosResponse)
+    return { data: product }
+  })
+  vi.spyOn(api, 'post').mockResolvedValue({ data: quote })
+  renderPOS()
+  const dialog = await openPayment()
+  expect(within(dialog).getAllByRole('option').map((option) => option.textContent)).toEqual(['Cash', 'Mobile money', 'Card', 'Bank transfer'])
+})
+
+it('offers a method-query retry instead of falling back for a server failure', async () => {
+  vi.spyOn(api, 'get').mockImplementation(async (url) => {
+    if (url === '/store/payment-methods') throw new AxiosError('Server failure', undefined, undefined, undefined, { status: 500 } as AxiosResponse)
+    return { data: product }
+  })
+  vi.spyOn(api, 'post').mockResolvedValue({ data: quote })
+  renderPOS()
+  const search = screen.getByLabelText('Scan or search products')
+  fireEvent.change(search, { target: { value: '12345678' } })
+  fireEvent.submit(search.closest('form')!)
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Pay (F9)' }).hasAttribute('disabled')).toBe(false))
+  fireEvent.keyDown(search, { key: 'F9' })
+  expect(await screen.findByRole('button', { name: 'Retry methods' })).toBeDefined()
+  expect(screen.getByRole('combobox', { name: 'Method' }).hasAttribute('disabled')).toBe(true)
+  expect(screen.queryByRole('button', { name: 'Add payment' })).toBeNull()
+})
 
 it('keeps the cart after connection loss and retries the same idempotency key and payload', async () => {
   const requests: Schemas['CheckoutRequest'][] = []
@@ -124,7 +244,7 @@ it('keeps the cart after connection loss and retries the same idempotency key an
   })
   renderPOS()
   await scanAndPay()
-  expect(await screen.findByText('Connection lost. The sale was not completed. Check the connection and press Retry.')).toBeDefined()
+  expect(await screen.findByText('Connection lost. The sale may already be saved. Check the connection and press Retry.')).toBeDefined()
   expect(screen.getByLabelText('Quantity for Fresh milk')).toBeDefined()
   const stored = sessionStorage.getItem('pos.checkout')
   expect(stored).toContain(requests[0].idempotency_key)
@@ -140,13 +260,18 @@ it('keeps the cart after connection loss and retries the same idempotency key an
 })
 
 it('resumes an interrupted payment after reload without reconstructing or changing its payload', async () => {
-  const pending = prepareCheckout(1, [{ product: 1, qty: '2' }], '5000', '2300.00')
+  const payments: Schemas['PaymentIn'][] = [
+    { method: 'mobile_money', tendered: '1000', reference: 'MP123' },
+    { method: 'cash', tendered: '5000', reference: '' },
+  ]
+  const pending = prepareCheckout(1, [{ product: 1, qty: '2' }], payments, '2300.00')
   const post = vi.spyOn(api, 'post').mockResolvedValue({ data: sale })
   renderPOS()
   expect(screen.getByRole('heading', { name: 'Finish the last payment' })).toBeDefined()
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Retry' }))
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
   expect(await screen.findByText('ZNZ1-000001')).toBeDefined()
-  expect(post).toHaveBeenCalledWith('/sales/checkout', expect.objectContaining({ idempotency_key: pending.key, lines: pending.lines }))
+  expect(post).toHaveBeenCalledWith('/sales/checkout', expect.objectContaining({ idempotency_key: pending.key, lines: pending.lines, payments }))
 })
 
 it('names products in nested stock errors and lets the cashier correct the cart', async () => {
