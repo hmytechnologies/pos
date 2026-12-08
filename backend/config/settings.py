@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.store",
     "apps.tax",
+    "apps.catalog",
 ]
 
 MIDDLEWARE = [
@@ -130,5 +131,6 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "PermissionCodeEnum": "apps.accounts.permissions.PERMISSION_CODES",
         "RoleEnum": "apps.accounts.permissions.Role.choices",
+        "TaxCategoryEnum": "apps.tax.models.TaxCategory.choices",
     },
 }

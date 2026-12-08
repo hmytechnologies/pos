@@ -1,0 +1,92 @@
+from django.conf import settings
+from django.db import models
+from django.db.models import Q
+from django.db.models.functions import Lower
+
+from apps.tax.models import TaxCategory
+
+
+class Category(models.Model):
+    name = models.CharField(max_length=100)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name_plural = "categories"
+        constraints = [models.UniqueConstraint(Lower("name"), name="category_name_unique")]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class Unit(models.Model):
+    code = models.CharField(max_length=20, unique=True)
+    allows_fraction = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["code"]
+
+    def __str__(self) -> str:
+        return self.code
+
+
+class Product(models.Model):
+    sku = models.CharField(max_length=64)
+    name = models.CharField(max_length=200)
+    category = models.ForeignKey(
+        Category, null=True, blank=True, on_delete=models.PROTECT, related_name="products"
+    )
+    unit = models.ForeignKey(Unit, on_delete=models.PROTECT, related_name="products")
+    retail_price = models.DecimalField(max_digits=14, decimal_places=2)
+    last_cost = models.DecimalField(max_digits=14, decimal_places=2)
+    min_stock = models.DecimalField(max_digits=12, decimal_places=3, default=0)
+    tax_category = models.CharField(
+        max_length=20, choices=TaxCategory.choices, default=TaxCategory.STANDARD
+    )
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name", "id"]
+        constraints = [
+            models.UniqueConstraint(Lower("sku"), name="product_sku_unique"),
+            models.CheckConstraint(
+                condition=Q(retail_price__gte=0) & Q(last_cost__gte=0) & Q(min_stock__gte=0),
+                name="product_amounts_non_negative",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.sku} {self.name}"
+
+
+class Barcode(models.Model):
+    code = models.CharField(max_length=64, unique=True)
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="barcodes")
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self) -> str:
+        return self.code
+
+
+class PriceField(models.TextChoices):
+    RETAIL_PRICE = "retail_price", "Retail price"
+    LAST_COST = "last_cost", "Cost"
+
+
+class PriceHistory(models.Model):
+    """One row per change of a selling price or cost."""
+
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="price_history")
+    field = models.CharField(max_length=20, choices=PriceField.choices)
+    old_value = models.DecimalField(max_digits=14, decimal_places=2)
+    new_value = models.DecimalField(max_digits=14, decimal_places=2)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-id"]
+        verbose_name_plural = "price history"
+
+    def __str__(self) -> str:
+        return f"{self.product_id} {self.field} {self.old_value} -> {self.new_value}"

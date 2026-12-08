@@ -32,6 +32,13 @@ EXPECTED: dict[str, str] = {
     "payment-method-detail": "manage_settings",
     "tax-rate-list": "manage_settings",
     "tax-fiscal-code-list": "manage_settings",
+    "unit-list": "manage_products",
+    "category-list": "manage_products",
+    "category-detail": "manage_products",
+    "product-list": "manage_products",
+    "product-search": SIGNED_IN,
+    "product-detail": "manage_products",
+    "product-price-history": "manage_products",
 }
 
 

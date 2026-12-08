@@ -1,0 +1,214 @@
+"""Product, category and barcode changes, each committed with its audit and price history."""
+
+from decimal import Decimal
+from typing import Any
+
+from django.db import IntegrityError, transaction
+from django.db.models import Case, IntegerField, Q, QuerySet, Value, When
+from rest_framework.exceptions import ValidationError
+
+from apps.accounts.models import User
+from apps.store import audit
+
+from .models import Barcode, Category, PriceField, PriceHistory, Product
+
+SEARCH_LIMIT_MAX = 100
+_PRICE_FIELDS = (PriceField.RETAIL_PRICE, PriceField.LAST_COST)
+
+
+def normalize_barcodes(codes: list[str]) -> list[str]:
+    seen: dict[str, None] = {}
+    for raw in codes:
+        code = raw.strip()
+        if not code:
+            raise ValidationError({"barcodes": ["A barcode cannot be empty."]})
+        if code in seen:
+            raise ValidationError({"barcodes": [f"Barcode {code} is listed twice."]})
+        seen[code] = None
+    return list(seen)
+
+
+def _check_unique(sku: str | None, codes: list[str] | None, product: Product | None) -> None:
+    """Name the clashing product, so the user can see what to fix (M3 edge cases)."""
+    own = product.pk if product else 0  # no row has pk 0
+    if sku is not None:
+        clash = Product.objects.filter(sku__iexact=sku).exclude(pk=own).first()
+        if clash:
+            raise ValidationError({"sku": [f"SKU {sku} already belongs to {clash.name}."]})
+    if codes:
+        clash_code = (
+            Barcode.objects.filter(code__in=codes)
+            .exclude(product_id=own)
+            .select_related("product")
+            .first()
+        )
+        if clash_code:
+            raise ValidationError(
+                {
+                    "barcodes": [
+                        f"Barcode {clash_code.code} already belongs to {clash_code.product.name}."
+                    ]
+                }
+            )
+
+
+def _check_zero_price(data: dict[str, Any], confirm: bool) -> None:
+    if "retail_price" in data and data["retail_price"] == 0 and not confirm:
+        raise ValidationError(
+            {"retail_price": ["A zero price needs confirmation: send confirm_zero_price."]}
+        )
+
+
+def snapshot(product: Product) -> dict[str, Any]:
+    return {
+        "sku": product.sku,
+        "name": product.name,
+        "category": product.category_id,
+        "unit": product.unit_id,
+        "retail_price": str(product.retail_price),
+        "last_cost": str(product.last_cost),
+        "min_stock": str(product.min_stock),
+        "tax_category": product.tax_category,
+        "is_active": product.is_active,
+        "barcodes": sorted(b.code for b in product.barcodes.all()),
+    }
+
+
+def _translate_integrity(exc: IntegrityError) -> ValidationError:
+    # Only reachable when two requests race past the checks above.
+    return ValidationError({"detail": ["SKU or barcode was taken by another request. Retry."]})
+
+
+@transaction.atomic
+def create_product(
+    actor: User, data: dict[str, Any], barcodes: list[str], *, confirm_zero_price: bool = False
+) -> Product:
+    codes = normalize_barcodes(barcodes)
+    _check_zero_price(data, confirm_zero_price)
+    _check_unique(data["sku"], codes, None)
+    try:
+        with transaction.atomic():
+            product = Product.objects.create(**data)
+            Barcode.objects.bulk_create([Barcode(product=product, code=c) for c in codes])
+    except IntegrityError as exc:
+        raise _translate_integrity(exc) from exc
+    audit.record(
+        actor=actor,
+        action="product.create",
+        object_type="Product",
+        object_id=product.pk,
+        after=snapshot(product),
+    )
+    return product
+
+
+@transaction.atomic
+def update_product(
+    actor: User,
+    product: Product,
+    data: dict[str, Any],
+    barcodes: list[str] | None,
+    *,
+    confirm_zero_price: bool = False,
+) -> Product:
+    locked = Product.objects.select_for_update().get(pk=product.pk)
+    codes = normalize_barcodes(barcodes) if barcodes is not None else None
+    _check_zero_price(data, confirm_zero_price)
+    _check_unique(data.get("sku"), codes, locked)
+    before = snapshot(locked)
+    old_prices = {f: getattr(locked, f) for f in _PRICE_FIELDS}
+    for name, value in data.items():
+        setattr(locked, name, value)
+    try:
+        with transaction.atomic():
+            locked.save()
+            if codes is not None:
+                locked.barcodes.exclude(code__in=codes).delete()
+                have = set(locked.barcodes.values_list("code", flat=True))
+                Barcode.objects.bulk_create(
+                    [Barcode(product=locked, code=c) for c in codes if c not in have]
+                )
+    except IntegrityError as exc:
+        raise _translate_integrity(exc) from exc
+    locked = Product.objects.get(pk=locked.pk)
+    for field in _PRICE_FIELDS:
+        new: Decimal = getattr(locked, field)
+        if new != old_prices[field]:
+            PriceHistory.objects.create(
+                product=locked, field=field, old_value=old_prices[field], new_value=new, user=actor
+            )
+    after = snapshot(locked)
+    if before != after:
+        audit.record(
+            actor=actor,
+            action="product.update",
+            object_type="Product",
+            object_id=locked.pk,
+            before=before,
+            after=after,
+        )
+    return locked
+
+
+@transaction.atomic
+def save_category(actor: User, name: str, category: Category | None = None) -> Category:
+    name = name.strip()
+    clash = Category.objects.filter(name__iexact=name)
+    if category:
+        clash = clash.exclude(pk=category.pk)
+    if clash.exists():
+        raise ValidationError({"name": [f"Category {name} already exists."]})
+    before = {"name": category.name} if category else None
+    try:
+        with transaction.atomic():
+            if category is None:
+                category = Category.objects.create(name=name)
+                action = "category.create"
+            else:
+                if category.name == name:
+                    return category
+                category.name = name
+                category.save(update_fields=["name"])
+                action = "category.update"
+    except IntegrityError as exc:  # raced past the exists() check above
+        raise ValidationError({"name": [f"Category {name} already exists."]}) from exc
+    audit.record(
+        actor=actor,
+        action=action,
+        object_type="Category",
+        object_id=category.pk,
+        before=before,
+        after={"name": name},
+    )
+    return category
+
+
+def search_filter(query: str) -> Q:
+    """Rows whose name or SKU contains the text, or a barcode starts with it."""
+    q = query.strip()
+    return (
+        Q(name__icontains=q)
+        | Q(sku__icontains=q)
+        | Q(pk__in=Barcode.objects.filter(code__startswith=q).values("product_id"))
+    )
+
+
+def search_products(query: str, limit: int) -> QuerySet[Product]:
+    """Active products matching name, SKU or barcode. Exact barcode, then exact SKU,
+    then prefix matches, then the rest by name."""
+    q = query.strip()
+    rank = Case(
+        When(pk__in=Barcode.objects.filter(code=q).values("product_id"), then=Value(0)),
+        When(sku__iexact=q, then=Value(1)),
+        When(Q(sku__istartswith=q) | Q(name__istartswith=q), then=Value(2)),
+        default=Value(3),
+        output_field=IntegerField(),
+    )
+    return (
+        Product.objects.filter(is_active=True)
+        .filter(search_filter(q))
+        .annotate(rank=rank)
+        .select_related("unit", "category")
+        .prefetch_related("barcodes")
+        .order_by("rank", "name", "id")[: min(limit, SEARCH_LIMIT_MAX)]
+    )

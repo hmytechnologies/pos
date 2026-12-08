@@ -67,6 +67,78 @@ paths:
               schema:
                 $ref: '#/components/schemas/SessionUser'
           description: ''
+  /api/categories:
+    get:
+      operationId: categories_list
+      tags:
+      - categories
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Category'
+          description: ''
+    post:
+      operationId: categories_create
+      tags:
+      - categories
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Category'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Category'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Category'
+        required: true
+      security:
+      - sessionAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+          description: ''
+  /api/categories/{id}:
+    patch:
+      operationId: categories_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - categories
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedCategory'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedCategory'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedCategory'
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+          description: ''
   /api/health:
     get:
       operationId: health_retrieve
@@ -85,6 +157,168 @@ paths:
               schema:
                 $ref: '#/components/schemas/Health'
           description: Database unreachable
+  /api/products:
+    get:
+      operationId: products_list
+      parameters:
+      - in: query
+        name: category
+        schema:
+          type: integer
+      - in: query
+        name: q
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          enum:
+          - active
+          - inactive
+          - all
+          type: string
+          default: active
+          minLength: 1
+        description: |-
+          * `active` - active
+          * `inactive` - inactive
+          * `all` - all
+      tags:
+      - products
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedProductList'
+          description: ''
+    post:
+      operationId: products_create
+      tags:
+      - products
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductWrite'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ProductWrite'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ProductWrite'
+        required: true
+      security:
+      - sessionAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+          description: ''
+  /api/products/{id}:
+    get:
+      operationId: products_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - products
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+          description: ''
+    patch:
+      operationId: products_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - products
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedProductWrite'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedProductWrite'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedProductWrite'
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+          description: ''
+  /api/products/{id}/price-history:
+    get:
+      operationId: products_price_history_list
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - products
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PriceHistory'
+          description: ''
+  /api/products/search:
+    get:
+      operationId: products_search_list
+      description: POS search. Open to every signed-in user; active products only;
+        never returns cost.
+      parameters:
+      - in: query
+        name: limit
+        schema:
+          type: integer
+      - in: query
+        name: q
+        schema:
+          type: string
+        required: true
+      tags:
+      - products
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProductSearchResult'
+          description: ''
   /api/store/payment-methods:
     get:
       operationId: store_payment_methods_list
@@ -294,6 +528,22 @@ paths:
               schema:
                 $ref: '#/components/schemas/TaxRate'
           description: ''
+  /api/units:
+    get:
+      operationId: units_list
+      tags:
+      - units
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Unit'
+          description: ''
   /api/users:
     get:
       operationId: users_list
@@ -463,20 +713,26 @@ components:
       description: |-
         * `ZRA` - Zanzibar Revenue Authority
         * `TRA` - Tanzania Revenue Authority
-    CategoryEnum:
+    Category:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 100
+      required:
+      - id
+      - name
+    FieldEnum:
       enum:
-      - standard
-      - special
-      - zero_rated
-      - exempt
-      - non_vat
+      - retail_price
+      - last_cost
       type: string
       description: |-
-        * `standard` - Standard
-        * `special` - Special
-        * `zero_rated` - Zero-rated
-        * `exempt` - Exempt
-        * `non_vat` - Non-VAT
+        * `retail_price` - Retail price
+        * `last_cost` - Cost
     FiscalProvider:
       type: object
       properties:
@@ -493,7 +749,7 @@ components:
         authority:
           $ref: '#/components/schemas/AuthorityEnum'
         category:
-          $ref: '#/components/schemas/CategoryEnum'
+          $ref: '#/components/schemas/TaxCategoryEnum'
         code:
           type: string
           maxLength: 20
@@ -530,6 +786,26 @@ components:
       required:
       - identifier
       - password
+    PaginatedProductList:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          nullable: true
+        previous:
+          type: string
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Product'
+      required:
+      - count
+      - next
+      - previous
+      - results
     PasswordReset:
       type: object
       properties:
@@ -537,6 +813,15 @@ components:
           type: string
       required:
       - password
+    PatchedCategory:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 100
     PatchedPaymentMethod:
       type: object
       properties:
@@ -552,6 +837,44 @@ components:
           readOnly: true
         is_active:
           type: boolean
+    PatchedProductWrite:
+      type: object
+      properties:
+        sku:
+          type: string
+          maxLength: 64
+        name:
+          type: string
+          maxLength: 200
+        category:
+          type: integer
+          nullable: true
+        unit:
+          type: integer
+        retail_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        last_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        min_stock:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        tax_category:
+          $ref: '#/components/schemas/TaxCategoryEnum'
+        is_active:
+          type: boolean
+        barcodes:
+          type: array
+          items:
+            type: string
+            maxLength: 64
+        confirm_zero_price:
+          type: boolean
+          default: false
     PatchedSetting:
       type: object
       properties:
@@ -677,6 +1000,197 @@ components:
         * `view_reports` - view_reports
         * `approve` - approve
         * `resume_held` - resume_held
+    PriceHistory:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        field:
+          allOf:
+          - $ref: '#/components/schemas/FieldEnum'
+          readOnly: true
+        old_value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        new_value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        username:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - field
+      - id
+      - new_value
+      - old_value
+      - username
+    Product:
+      type: object
+      description: Management view. Includes cost, so it is only served to `manage_products`.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        sku:
+          type: string
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        category:
+          type: integer
+          readOnly: true
+          nullable: true
+        category_name:
+          type: string
+          readOnly: true
+        unit:
+          type: integer
+          readOnly: true
+        unit_code:
+          type: string
+          readOnly: true
+        allows_fraction:
+          type: boolean
+          readOnly: true
+        retail_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        last_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        min_stock:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        tax_category:
+          allOf:
+          - $ref: '#/components/schemas/TaxCategoryEnum'
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        barcodes:
+          type: array
+          items:
+            type: string
+          readOnly: true
+      required:
+      - allows_fraction
+      - barcodes
+      - category
+      - category_name
+      - id
+      - is_active
+      - last_cost
+      - min_stock
+      - name
+      - retail_price
+      - sku
+      - tax_category
+      - unit
+      - unit_code
+    ProductSearchResult:
+      type: object
+      description: What the till gets. Never carries cost.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        sku:
+          type: string
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        unit_code:
+          type: string
+          readOnly: true
+        allows_fraction:
+          type: boolean
+          readOnly: true
+        retail_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        tax_category:
+          allOf:
+          - $ref: '#/components/schemas/TaxCategoryEnum'
+          readOnly: true
+        barcodes:
+          type: array
+          items:
+            type: string
+          readOnly: true
+      required:
+      - allows_fraction
+      - barcodes
+      - id
+      - name
+      - retail_price
+      - sku
+      - tax_category
+      - unit_code
+    ProductWrite:
+      type: object
+      properties:
+        sku:
+          type: string
+          maxLength: 64
+        name:
+          type: string
+          maxLength: 200
+        category:
+          type: integer
+          nullable: true
+        unit:
+          type: integer
+        retail_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        last_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        min_stock:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        tax_category:
+          $ref: '#/components/schemas/TaxCategoryEnum'
+        is_active:
+          type: boolean
+        barcodes:
+          type: array
+          items:
+            type: string
+            maxLength: 64
+        confirm_zero_price:
+          type: boolean
+          default: false
+      required:
+      - last_cost
+      - name
+      - retail_price
+      - sku
+      - unit
     ProviderEnum:
       enum:
       - not_configured
@@ -774,6 +1288,20 @@ components:
           readOnly: true
       required:
       - fiscal_provider
+    TaxCategoryEnum:
+      enum:
+      - standard
+      - special
+      - zero_rated
+      - exempt
+      - non_vat
+      type: string
+      description: |-
+        * `standard` - Standard
+        * `special` - Special
+        * `zero_rated` - Zero-rated
+        * `exempt` - Exempt
+        * `non_vat` - Non-VAT
     TaxRate:
       type: object
       properties:
@@ -783,7 +1311,7 @@ components:
         jurisdiction:
           $ref: '#/components/schemas/JurisdictionEnum'
         category:
-          $ref: '#/components/schemas/CategoryEnum'
+          $ref: '#/components/schemas/TaxCategoryEnum'
         rate:
           type: string
           format: decimal
@@ -815,6 +1343,20 @@ components:
         * `mobile_money` - Mobile money
         * `card` - Card
         * `bank_transfer` - Bank transfer
+    Unit:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        code:
+          type: string
+          maxLength: 20
+        allows_fraction:
+          type: boolean
+      required:
+      - code
+      - id
     User:
       type: object
       properties:
