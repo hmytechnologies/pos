@@ -8,10 +8,12 @@ import { formatTZS } from '../../lib/format'
 import { formatQty } from '../stock/format'
 import { quoteQuery } from './api'
 import { cartReducer, validQty, type SellProduct } from './cart'
+import { Checkout } from './Checkout'
+import { clearPendingCheckout, readPendingCheckout } from './pendingCheckout'
 
 const taxLabels = { standard: 'Standard', special: 'Special', zero_rated: 'Zero-rated', exempt: 'Exempt', non_vat: 'Non-VAT' }
 
-export function QuoteTotals({ quote, updating = false }: { quote?: Schemas['Quote']; updating?: boolean }) {
+export function QuoteTotals({ quote, updating = false, canPay = false, onPay }: { quote?: Schemas['Quote']; updating?: boolean; canPay?: boolean; onPay?: () => void }) {
   return (
     <div className="sale-totals" aria-label="Sale totals" aria-busy={updating}>
       <p className="quote-state" role="status">{updating ? 'Updating totals...' : 'VAT is included in prices'}</p>
@@ -23,16 +25,15 @@ export function QuoteTotals({ quote, updating = false }: { quote?: Schemas['Quot
         <div><dt>VAT total <span className="text-muted">(included)</span></dt><dd>{quote ? formatTZS(quote.vat_total) : '—'}</dd></div>
       </dl>
       <div className="sale-total"><span>Total due</span><strong>{quote ? formatTZS(quote.total) : '—'}</strong></div>
-      <span title="Payment arrives in the next release" className="block">
-        <button type="button" className={`${primaryButtonClass} pay-button`} disabled aria-describedby="payment-help">Pay (F9)<Icon name="arrow" /></button>
-      </span>
-      <p id="payment-help" className="payment-help">Payment arrives in the next release.</p>
+      <button type="button" className={`${primaryButtonClass} pay-button`} disabled={!canPay} onClick={onPay}>Pay (F9)<Icon name="arrow" /></button>
     </div>
   )
 }
 
 export function PointOfSale({ session }: { session: Schemas['RegisterSession'] }) {
   const [cart, dispatch] = useReducer(cartReducer, [])
+  const [recovery, setRecovery] = useState(() => readPendingCheckout(session.id))
+  const [paying, setPaying] = useState(Boolean(recovery))
   const [search, setSearch] = useState('')
   const [results, setResults] = useState<SellProduct[]>([])
   const [resultTerm, setResultTerm] = useState('')
@@ -44,12 +45,31 @@ export function PointOfSale({ session }: { session: Schemas['RegisterSession'] }
   const quantityInputs = useRef(new Map<number, HTMLInputElement>())
   const searchVersion = useRef(0)
   const valid = cart.every((line) => validQty(line.qty, line.snapshot.allows_fraction))
-  const lines = cart.map(({ product, qty }) => ({ product, qty }))
-  const quote = useQuery({ ...quoteQuery(lines), enabled: cart.length > 0 && valid })
+  const lines = recovery?.lines ?? cart.map(({ product, qty }) => ({ product, qty }))
+  const quote = useQuery({ ...quoteQuery(lines), enabled: cart.length > 0 && valid && !recovery })
   const totals = cart.length ? quote.data : undefined
+  const canPay = cart.length > 0 && valid && !searching && quote.isSuccess && !quote.isFetching && !quote.isPlaceholderData
 
   function focusSearch() {
     searchInput.current?.focus()
+  }
+
+  function closePayment() {
+    setPaying(false)
+    setRecovery(null)
+    focusSearch()
+  }
+
+  function newSale() {
+    clearPendingCheckout()
+    dispatch({ type: 'clear' })
+    setSelected(undefined)
+    setResults([])
+    setResultTerm('')
+    setSearch('')
+    setSearchError('')
+    setMessage('New sale started.')
+    closePayment()
   }
 
   function add(product: SellProduct) {
@@ -106,12 +126,17 @@ export function PointOfSale({ session }: { session: Schemas['RegisterSession'] }
   }
 
   useEffect(() => {
-    searchInput.current?.focus()
-  }, [])
+    if (!paying) searchInput.current?.focus()
+  }, [paying])
+
+  useEffect(() => {
+    if (!recovery) clearPendingCheckout()
+  }, [cart, recovery])
 
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if (event.altKey || event.ctrlKey || event.metaKey) return
+      if (paying) return
       const target = event.target
       const typing = target instanceof HTMLElement && (target.matches('input, textarea, select') || target.isContentEditable)
       if (event.key === 'F2') {
@@ -141,17 +166,18 @@ export function PointOfSale({ session }: { session: Schemas['RegisterSession'] }
         searchInput.current?.focus()
       } else if (event.key === 'F9') {
         event.preventDefault()
+        if (!event.repeat && canPay) setPaying(true)
       }
     }
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
-  }, [cart, selected])
+  }, [cart, selected, paying, canPay])
 
   return (
     <div className="sell-page">
       <div className="sell-heading">
         <div><h1>Point of sale</h1><p>{session.register_name} <span aria-hidden="true">/</span> {session.cashier_username}</p></div>
-        <button className={buttonClass} type="button" disabled={!cart.length} onClick={() => { dispatch({ type: 'clear' }); setSelected(undefined); setMessage('New sale started.'); focusSearch() }}>New sale</button>
+        <button className={buttonClass} type="button" disabled={!cart.length} onClick={newSale}>New sale</button>
       </div>
       <div className="pos-workspace">
         <section className="pos-catalog" aria-label="Find products">
@@ -205,9 +231,12 @@ export function PointOfSale({ session }: { session: Schemas['RegisterSession'] }
           </ul>
           {!valid && <Alert>Check quantities. Totals show the last valid quote.</Alert>}
           {quote.isError && cart.length > 0 && <Alert>{apiErrors(quote.error).message ?? 'Could not update totals. Try again.'} <button type="button" className="underline" onClick={() => void quote.refetch()} disabled={!valid}>Retry quote</button></Alert>}
-          <QuoteTotals quote={totals} updating={cart.length > 0 && quote.isFetching} />
+          <QuoteTotals quote={totals} updating={cart.length > 0 && quote.isFetching} canPay={canPay} onPay={() => setPaying(true)} />
         </section>
       </div>
+      {paying && <Checkout session={session.id} cart={cart} total={quote.data?.total ?? recovery?.expected_total ?? ''}
+        refreshing={quote.isFetching} quoteReady={quote.isSuccess && !quote.isPlaceholderData} recovery={recovery} onCancel={closePayment} onNewSale={newSale}
+        onComplete={() => { setResults([]); setResultTerm('') }} onRequote={() => quote.refetch()} />}
     </div>
   )
 }
