@@ -1,4 +1,4 @@
-import axios from 'axios'
+import axios, { isAxiosError } from 'axios'
 import type { components } from './api-schema'
 
 /** Response and request shapes generated from openapi.yaml (`bun run api:gen`). */
@@ -10,3 +10,40 @@ export const api = axios.create({
   xsrfCookieName: 'csrftoken',
   xsrfHeaderName: 'X-CSRFToken',
 })
+
+/** Fires after every API response; each request resets the server's 30-minute idle clock (D2). */
+export const apiActivity = new EventTarget()
+
+api.interceptors.response.use(
+  (response) => {
+    apiActivity.dispatchEvent(new Event('response'))
+    return response
+  },
+  (error) => {
+    apiActivity.dispatchEvent(new Event('response'))
+    if (isAxiosError(error) && error.response?.status === 401 && location.pathname !== '/login') {
+      // A full reload drops every cached query, so the next person at the till sees nothing.
+      location.assign(`/login?redirect=${encodeURIComponent(location.pathname + location.search)}`)
+      return new Promise(() => {}) // stay pending while the page unloads
+    }
+    return Promise.reject(error)
+  },
+)
+
+export type ApiErrors = { message?: string; fields: Record<string, string> }
+
+/** DRF errors as one message plus per-field messages: `{detail}`, `{field: [msg]}`, `{non_field_errors}`. */
+export function apiErrors(error: unknown): ApiErrors {
+  if (!isAxiosError(error)) return { message: 'Something went wrong.', fields: {} }
+  if (!error.response) return { message: "Can't reach the server. Check the connection and try again.", fields: {} }
+  const data = error.response.data
+  if (!data || typeof data !== 'object') return { message: `Request failed (${error.response.status}).`, fields: {} }
+  const fields: Record<string, string> = {}
+  let message: string | undefined
+  for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
+    const text = Array.isArray(value) ? value.join(' ') : String(value)
+    if (key === 'detail' || key === 'non_field_errors') message = text
+    else fields[key] = text
+  }
+  return { message, fields }
+}
