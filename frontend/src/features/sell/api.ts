@@ -1,0 +1,40 @@
+import { keepPreviousData, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
+import { api, type Schemas } from '../../lib/api'
+
+export const currentSessionQuery = queryOptions({
+  queryKey: ['register-session', 'current'],
+  queryFn: async () => {
+    try {
+      return (await api.get<Schemas['RegisterSession']>('/register-sessions/current')).data
+    } catch (error) {
+      if (isAxiosError(error) && error.response?.status === 404) return null
+      throw error
+    }
+  },
+  retry: false,
+})
+
+export const registersQuery = queryOptions({
+  queryKey: ['registers'],
+  queryFn: async () => (await api.get<Schemas['Register'][]>('/registers')).data,
+})
+
+export function useOpenRegister() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: Schemas['SessionOpen']) => (await api.post<Schemas['RegisterSession']>('/register-sessions', body)).data,
+    onSuccess: (session) => client.setQueryData(currentSessionQuery.queryKey, session),
+    onSettled: () => Promise.all([
+      client.invalidateQueries({ queryKey: currentSessionQuery.queryKey }),
+      client.invalidateQueries({ queryKey: registersQuery.queryKey }),
+    ]),
+  })
+}
+
+export const quoteQuery = (lines: { product: number; qty: string }[]) => queryOptions({
+  queryKey: ['cart', 'quote', lines],
+  queryFn: async ({ signal }) => (await api.post<Schemas['Quote']>('/cart/quote', { lines }, { signal })).data,
+  placeholderData: keepPreviousData,
+  retry: false,
+})

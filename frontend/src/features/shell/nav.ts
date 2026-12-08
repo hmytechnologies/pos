@@ -3,9 +3,10 @@ import type { Permission } from '../auth/permissions'
 
 export type NavItem = { to: string; label: string; icon: IconName; permission?: Permission }
 
-// Later milestones add Sell, Sales and Reports here.
+// Later milestones add Sales and Reports here.
 export const NAV_ITEMS: NavItem[] = [
   { to: '/', label: 'Home', icon: 'grid' },
+  { to: '/sell', label: 'Sell', icon: 'checkout' },
   { to: '/products', label: 'Products', icon: 'box', permission: 'manage_products' },
   { to: '/stock', label: 'Stock', icon: 'layers', permission: 'receive_stock' },
   { to: '/users', label: 'Users', icon: 'users', permission: 'manage_users' },
