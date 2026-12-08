@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeAll, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { AxiosError, type AxiosResponse } from 'axios'
 import { api, type Schemas } from '../../lib/api'
 import { PointOfSale, QuoteTotals } from './PointOfSale'
 import { prepareCheckout } from './pendingCheckout'
+import { receiptFixture } from '../receipts/receipt.fixture'
 
 const product: Schemas['ProductSearchResult'] = {
   id: 1, name: 'Fresh milk', sku: 'MILK', unit_code: 'piece', allows_fraction: false,
@@ -32,6 +33,11 @@ beforeAll(() => {
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open') }
 })
 
+beforeEach(() => {
+  vi.spyOn(window, 'print').mockImplementation(() => {})
+  vi.spyOn(api, 'get').mockImplementation(async (url) => ({ data: url.endsWith('/receipt') ? receiptFixture : product }))
+})
+
 afterEach(() => { cleanup(); sessionStorage.clear(); vi.restoreAllMocks() })
 
 function renderPOS() {
@@ -48,7 +54,6 @@ it('renders subtotal, VAT and total directly from a mocked server quote', () => 
 })
 
 it('scans, quotes string quantities, and leaves Delete working in quantity inputs', async () => {
-  vi.spyOn(api, 'get').mockResolvedValue({ data: product })
   const post = vi.spyOn(api, 'post').mockResolvedValue({ data: quote })
   renderPOS()
   const search = screen.getByLabelText('Scan or search products')
@@ -81,6 +86,22 @@ it('disables Pay for an empty cart', () => {
   expect(screen.getByRole('button', { name: 'Pay (F9)' }).hasAttribute('disabled')).toBe(true)
 })
 
+it('automatically prints once, offers manual printing, and preserves New sale focus', async () => {
+  vi.spyOn(api, 'post').mockImplementation(async (url) => ({ data: url === '/cart/quote' ? quote : sale }))
+  renderPOS()
+  await scanAndPay()
+  await waitFor(() => expect(window.print).toHaveBeenCalledTimes(1))
+  const newSale = screen.getByRole('button', { name: 'New sale (Enter)' })
+  expect(document.activeElement).toBe(newSale)
+  expect(screen.getByRole('link', { name: 'Reprint (COPY)' }).getAttribute('href')).toBe('/receipts/1?copy=1')
+  fireEvent.click(screen.getByRole('button', { name: 'Print receipt' }))
+  expect(window.print).toHaveBeenCalledTimes(2)
+  expect(document.activeElement).toBe(newSale)
+  fireEvent.click(newSale)
+  expect(document.activeElement).toBe(screen.getByLabelText('Scan or search products'))
+  expect(document.querySelector('.receipt-print-only')).toBeNull()
+})
+
 async function scanAndPay() {
   const search = screen.getByLabelText('Scan or search products')
   fireEvent.change(search, { target: { value: '12345678' } })
@@ -94,7 +115,6 @@ async function scanAndPay() {
 }
 
 it('keeps the cart after connection loss and retries the same idempotency key and payload', async () => {
-  vi.spyOn(api, 'get').mockResolvedValue({ data: product })
   const requests: Schemas['CheckoutRequest'][] = []
   vi.spyOn(api, 'post').mockImplementation(async (url, body) => {
     if (url === '/cart/quote') return { data: quote }
@@ -130,7 +150,6 @@ it('resumes an interrupted payment after reload without reconstructing or changi
 })
 
 it('names products in nested stock errors and lets the cashier correct the cart', async () => {
-  vi.spyOn(api, 'get').mockResolvedValue({ data: product })
   vi.spyOn(api, 'post').mockImplementation(async (url) => {
     if (url === '/cart/quote') return { data: quote }
     throw new AxiosError('Bad request', undefined, undefined, undefined, {
@@ -146,7 +165,6 @@ it('names products in nested stock errors and lets the cashier correct the cart'
 })
 
 it('re-quotes a price conflict and uses the new total and a new key only after cashier confirmation', async () => {
-  vi.spyOn(api, 'get').mockResolvedValue({ data: product })
   const requests: Schemas['CheckoutRequest'][] = []
   let repriced = false
   vi.spyOn(api, 'post').mockImplementation(async (url, body) => {
@@ -170,7 +188,6 @@ it('re-quotes a price conflict and uses the new total and a new key only after c
 })
 
 it('does not submit a stale total when a conflict re-quote fails', async () => {
-  vi.spyOn(api, 'get').mockResolvedValue({ data: product })
   let conflict = false
   vi.spyOn(api, 'post').mockImplementation(async (url) => {
     if (url === '/cart/quote') {
