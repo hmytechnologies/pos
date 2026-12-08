@@ -143,5 +143,8 @@ SPECTACULAR_SETTINGS = {
         "SaleStatusEnum": "apps.sales.models.SaleStatus.choices",
         "FiscalStatusEnum": "apps.fiscal.models.FiscalStatus.choices",
         "PaymentMethodTypeEnum": "apps.store.models.PaymentMethod.Type",
+        "ApprovalActionEnum": "apps.accounts.models.ApprovalAction.choices",
+        "DiscountKindEnum": "apps.sales.pricing.DiscountKind.choices",
+        "ApprovalProblemCodeEnum": "apps.sales.serializers.APPROVAL_PROBLEM_CODES",
     },
 }

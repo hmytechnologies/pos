@@ -1,10 +1,14 @@
 import re
+from decimal import Decimal
 from typing import Any
 
 from rest_framework import serializers
 
+from apps.sales.pricing import DiscountKind, is_whole_tzs
+
+from .approvals import APPROVAL_TTL, PIN_PATTERN
 from .backends import normalize_phone
-from .models import User
+from .models import ApprovalAction, User
 from .permissions import PERMISSION_CODES, Role, effective_permissions
 
 PHONE_LIKE = re.compile(r"^[+0-9\s()-]+$")
@@ -21,19 +25,28 @@ class LoginSerializer(serializers.Serializer[Any]):
     password = serializers.CharField(trim_whitespace=False)
 
 
+def _has_pin(user: User) -> bool:
+    return bool(user.pin_hash)
+
+
 class SessionUserSerializer(serializers.ModelSerializer[User]):
     permissions = serializers.SerializerMethodField()
+    has_pin = serializers.SerializerMethodField(help_text="Whether an approval PIN is set.")
 
     class Meta:
         model = User
-        fields = ["id", "username", "role", "permissions"]
+        fields = ["id", "username", "role", "permissions", "has_pin"]
 
     def get_permissions(self, user: User) -> list[str]:
         return sorted(effective_permissions(user))
 
+    def get_has_pin(self, user: User) -> bool:
+        return _has_pin(user)
+
 
 class UserSerializer(serializers.ModelSerializer[User]):
     effective_permissions = serializers.SerializerMethodField()
+    has_pin = serializers.SerializerMethodField(help_text="Whether an approval PIN is set.")
 
     class Meta:
         model = User
@@ -47,12 +60,17 @@ class UserSerializer(serializers.ModelSerializer[User]):
             "permission_revokes",
             "discount_limit_pct",
             "effective_permissions",
+            "has_pin",
+            "pin_locked_until",
             "last_login",
         ]
         read_only_fields = fields
 
     def get_effective_permissions(self, user: User) -> list[str]:
         return sorted(effective_permissions(user))
+
+    def get_has_pin(self, user: User) -> bool:
+        return _has_pin(user)
 
 
 class _UserWriteSerializer(serializers.Serializer[Any]):
@@ -120,3 +138,123 @@ class UserUpdateSerializer(_UserWriteSerializer):
 
 class PasswordResetSerializer(serializers.Serializer[Any]):
     password = serializers.CharField(trim_whitespace=False)
+
+
+PIN_FIELD = serializers.RegexField(
+    PIN_PATTERN,
+    trim_whitespace=False,
+    error_messages={"invalid": "A PIN is 4 to 6 digits."},
+)
+
+
+class PinSetSerializer(serializers.Serializer[Any]):
+    password = serializers.CharField(trim_whitespace=False, help_text="Your current password.")
+    pin = PIN_FIELD
+
+
+_MONEY: dict[str, Any] = {"max_digits": 14, "decimal_places": 2}
+
+
+class DiscountSpecSerializer(serializers.Serializer[Any]):
+    kind = serializers.ChoiceField(choices=DiscountKind.choices)
+    value = serializers.DecimalField(
+        **_MONEY,
+        min_value=Decimal("0.01"),
+        help_text="Percent: up to 100, 2 decimals. Amount: whole TZS.",
+    )
+    reason = serializers.CharField(
+        max_length=200, help_text='Free text; the till may offer presets such as "Damaged".'
+    )
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if attrs["kind"] == DiscountKind.PERCENT and attrs["value"] > 100:
+            raise serializers.ValidationError({"value": ["A discount cannot be more than 100%."]})
+        if attrs["kind"] == DiscountKind.AMOUNT and not is_whole_tzs(attrs["value"]):
+            raise serializers.ValidationError({"value": ["Enter the discount in whole shillings."]})
+        return attrs
+
+
+class PriceOverrideSpecSerializer(serializers.Serializer[Any]):
+    unit_price = serializers.DecimalField(**_MONEY, min_value=Decimal("0.01"))
+    reason = serializers.CharField(max_length=200)
+
+
+class ApprovalRequestSerializer(serializers.Serializer[Any]):
+    """What the manager approves must match, value for value, what the till then sends
+    with the cart: the same product, discount or price, and reason."""
+
+    approver = serializers.IntegerField(min_value=1, help_text="User id from GET /api/approvers.")
+    pin = PIN_FIELD
+    action = serializers.ChoiceField(choices=ApprovalAction.choices)
+    product = serializers.IntegerField(
+        min_value=1,
+        required=False,
+        allow_null=True,
+        help_text="The cart line's product. Leave out for a discount on the whole sale.",
+    )
+    qty = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        required=False,
+        allow_null=True,
+        help_text="The cart line's qty, with `product`.",
+    )
+    sale_total = serializers.DecimalField(
+        **_MONEY,
+        required=False,
+        allow_null=True,
+        help_text="For a sale discount: the total before it, as the 403 from the quote lists it.",
+    )
+    discount = DiscountSpecSerializer(required=False, allow_null=True)
+    price_override = PriceOverrideSpecSerializer(required=False, allow_null=True)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        discount, override = attrs.get("discount"), attrs.get("price_override")
+        if attrs.get("product") is not None:
+            if attrs.get("qty") is None:
+                raise serializers.ValidationError({"qty": ["Give the line's qty."]})
+            if attrs.get("sale_total") is not None:
+                raise serializers.ValidationError(
+                    {"sale_total": ["Only a sale discount has a sale total."]}
+                )
+        elif attrs.get("sale_total") is None:
+            raise serializers.ValidationError(
+                {"product": ["Give the product and qty, or the sale total."]}
+            )
+        if attrs["action"] == ApprovalAction.DISCOUNT_ABOVE_LIMIT:
+            if discount is None:
+                raise serializers.ValidationError({"discount": ["Give the discount to approve."]})
+            if override is not None:
+                raise serializers.ValidationError(
+                    {"price_override": ["Approve a price override separately."]}
+                )
+        else:
+            if override is None:
+                raise serializers.ValidationError(
+                    {"price_override": ["Give the price to approve."]}
+                )
+            if attrs.get("product") is None:
+                raise serializers.ValidationError({"product": ["Give the product."]})
+            if discount is not None:
+                raise serializers.ValidationError({"discount": ["Approve a discount separately."]})
+        return attrs
+
+
+class ApprovalSerializer(serializers.Serializer[Any]):
+    token = serializers.CharField(
+        help_text="Send it with the discount or price override it approves. Single use; "
+        f"expires after {APPROVAL_TTL.seconds // 60} minutes."
+    )
+    action = serializers.ChoiceField(choices=ApprovalAction.choices)
+    approver = serializers.IntegerField()
+    approver_username = serializers.CharField()
+    expires_at = serializers.DateTimeField()
+
+
+class ApproverSerializer(serializers.Serializer[Any]):
+    id = serializers.IntegerField()
+    username = serializers.CharField()
+    actions = serializers.ListField(
+        child=serializers.ChoiceField(choices=ApprovalAction.choices),
+        help_text="What this user can approve.",
+    )

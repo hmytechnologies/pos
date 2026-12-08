@@ -8,7 +8,17 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from apps.sales.pricing import TaxedAmount, line_total, totals, vat_in
+from apps.sales.pricing import (
+    DiscountKind,
+    TaxedAmount,
+    discount_amount,
+    discount_pct,
+    line_total,
+    spread,
+    stacked_pct,
+    totals,
+    vat_in,
+)
 from apps.tax.models import TaxCategory
 
 D = Decimal
@@ -119,3 +129,92 @@ def test_totals_property(lines, rate_by_category):
         if g.rate == 0:
             assert g.vat == 0
     assert t.vat_total == sum((g.vat for g in t.vat), D(0))
+
+
+@pytest.mark.parametrize(
+    ("base", "kind", "value", "expected"),
+    [
+        ("10000.00", DiscountKind.PERCENT, "10", "1000.00"),
+        ("1005.00", DiscountKind.PERCENT, "10", "101.00"),  # 100.50 rounds half-up
+        ("1004.00", DiscountKind.PERCENT, "10", "100.00"),
+        ("999.00", DiscountKind.PERCENT, "100", "999.00"),
+        ("5000.00", DiscountKind.AMOUNT, "300", "300.00"),
+    ],
+)
+def test_discount_amount_is_whole_tzs(base, kind, value, expected):
+    assert discount_amount(D(base), kind, D(value)) == D(expected)
+
+
+def test_discount_pct_is_exact_before_rounding():
+    assert discount_pct(D("1005"), DiscountKind.PERCENT, D("10")) == 10
+    assert discount_pct(D("3000"), DiscountKind.AMOUNT, D("1000")) == Fraction(100, 3)
+    assert stacked_pct(Fraction(10), Fraction(10)) == 19
+
+
+@pytest.mark.parametrize(
+    ("discount", "amounts", "expected"),
+    [
+        ("1000", ["6000", "3000", "1000"], ["600", "300", "100"]),  # exact
+        ("100", ["1000", "1000", "1000"], ["34", "33", "33"]),  # leftover to the first tie
+        ("2", ["1", "1", "1"], ["1", "1", "0"]),  # never more than a line's amount
+        ("10", ["0", "5", "5"], ["0", "5", "5"]),
+        ("0", ["100", "200"], ["0", "0"]),
+        ("7", ["1", "10", "3"], ["0", "6", "1"]),  # floors 0, 5, 1; leftover 1 → largest
+    ],
+)
+def test_spread_pro_rata_in_whole_tzs(discount, amounts, expected):
+    shares = spread(D(discount), [D(a) for a in amounts])
+    assert shares == [D(e).quantize(D("0.01")) for e in expected]
+
+
+def test_totals_take_vat_from_discounted_amounts():
+    t = totals(
+        [
+            TaxedAmount(TaxCategory.STANDARD, D("15"), D("2300.00"), D("230.00")),
+            TaxedAmount(TaxCategory.EXEMPT, D("0"), D("700.00"), D("70.00")),
+        ]
+    )
+    assert (t.subtotal, t.discount_total, t.total) == (D("3000.00"), D("300.00"), D("2700.00"))
+    assert [(g.tax_category, g.gross, g.vat) for g in t.vat] == [
+        ("standard", D("2070.00"), D("270.00")),
+        ("exempt", D("630.00"), D("0.00")),
+    ]
+
+
+whole = st.integers(min_value=0, max_value=10**9).map(lambda n: D(n).quantize(D("0.01")))
+
+
+@given(amounts=st.lists(whole, max_size=40), data=st.data())
+def test_spread_property(amounts, data):
+    total = int(sum(amounts, D(0)))
+    discount = D(data.draw(st.integers(min_value=0, max_value=total)))
+    shares = spread(discount, amounts)
+    assert sum(shares, D(0)) == discount
+    for share, amount in zip(shares, amounts, strict=True):
+        assert D(0) <= share <= amount
+        assert share == share.to_integral_value()
+        # pro rata: within one shilling of the exact share
+        if total:
+            assert abs(Fraction(share) - Fraction(discount) * Fraction(amount) / total) < 1
+
+
+@given(
+    lines=st.lists(st.tuples(whole, st.integers(0, 100), categories), max_size=40),
+    rate_by_category=st.fixed_dictionaries({c: rates for c in TaxCategory.values}),
+)
+def test_totals_with_discounts_property(lines, rate_by_category):
+    amounts = [
+        TaxedAmount(cat, rate_by_category[cat], gross, discount_amount(gross, "percent", D(pct)))
+        for gross, pct, cat in lines
+    ]
+    t = totals(amounts)
+    # total = Σ line totals − discounts; VAT from the discounted category totals
+    assert t.discount_total == sum((a.discount for a in amounts), D(0))
+    assert t.total == sum((a.amount for a in amounts), D(0)) - t.discount_total
+    for g in t.vat:
+        net = sum(
+            (a.amount - a.discount for a in amounts if a.tax_category == g.tax_category), D(0)
+        )
+        assert g.gross == net
+        r = Fraction(g.rate)
+        assert g.vat == half_up(Fraction(net) * r / (100 + r), 2)

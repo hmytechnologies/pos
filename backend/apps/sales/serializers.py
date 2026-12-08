@@ -2,6 +2,8 @@ from typing import Any
 
 from rest_framework import serializers
 
+from apps.accounts.models import ApprovalAction
+from apps.accounts.serializers import DiscountSpecSerializer, PriceOverrideSpecSerializer
 from apps.payments.models import Payment
 from apps.store.models import PaymentMethod
 from apps.tax.models import TaxCategory
@@ -10,14 +12,57 @@ from .models import MONEY, QTY, RATE, Sale, SaleLine, SaleStatus
 from .receipt import ReceiptDocument
 from .services import MAX_LINES, Quote
 
+APPROVAL_HELP = (
+    "Token from POST /api/approvals, when this needs a manager's approval. The "
+    "approval must name the same values."
+)
+
+
+class DiscountInSerializer(DiscountSpecSerializer):
+    reason = serializers.CharField(
+        max_length=200,
+        required=False,
+        allow_blank=True,
+        default="",
+        help_text="Needed only above the seller's discount limit; then it must match "
+        "the approval's reason.",
+    )
+    approval = serializers.CharField(
+        max_length=100, required=False, allow_blank=True, default="", help_text=APPROVAL_HELP
+    )
+
+
+class PriceOverrideInSerializer(PriceOverrideSpecSerializer):
+    approval = serializers.CharField(
+        max_length=100, required=False, allow_blank=True, default="", help_text=APPROVAL_HELP
+    )
+
 
 class CartLineInSerializer(serializers.Serializer[dict[str, Any]]):
     product = serializers.IntegerField(min_value=1)
     qty = serializers.DecimalField(**QTY)
+    price_override = PriceOverrideInSerializer(
+        required=False,
+        allow_null=True,
+        help_text="Charge this unit price instead of the retail price. Needs the "
+        "price_override permission or an approval.",
+    )
+    discount = DiscountInSerializer(
+        required=False,
+        allow_null=True,
+        help_text="This line's own discount. Above the seller's limit it needs the "
+        "discount_above_limit permission or an approval.",
+    )
 
 
 class QuoteRequestSerializer(serializers.Serializer[dict[str, Any]]):
     lines = CartLineInSerializer(many=True, max_length=MAX_LINES)  # type: ignore[call-arg]
+    sale_discount = DiscountInSerializer(
+        required=False,
+        allow_null=True,
+        help_text="A discount on the whole sale, after line discounts, spread over the "
+        "lines pro rata.",
+    )
 
 
 class QuoteLineSerializer(serializers.Serializer[dict[str, Any]]):
@@ -27,10 +72,18 @@ class QuoteLineSerializer(serializers.Serializer[dict[str, Any]]):
     unit_code = serializers.CharField(source="product.unit.code")
     allows_fraction = serializers.BooleanField(source="product.unit.allows_fraction")
     qty = serializers.DecimalField(**QTY)
-    unit_price = serializers.DecimalField(**MONEY)
+    list_price = serializers.DecimalField(**MONEY, help_text="The product's retail price.")
+    unit_price = serializers.DecimalField(
+        **MONEY, help_text="The price charged: the list price unless overridden."
+    )
     tax_category = serializers.ChoiceField(choices=TaxCategory.choices)
     tax_rate = serializers.DecimalField(**RATE)
-    line_total = serializers.DecimalField(**MONEY)
+    line_total = serializers.DecimalField(**MONEY, help_text="qty × unit price, before discounts.")
+    line_discount = serializers.DecimalField(**MONEY, help_text="This line's own discount.")
+    sale_discount_share = serializers.DecimalField(
+        **MONEY, help_text="This line's share of the sale discount."
+    )
+    net_total = serializers.DecimalField(**MONEY, help_text="After both discounts.")
 
 
 class VatGroupSerializer(serializers.Serializer[dict[str, Any]]):
@@ -42,8 +95,13 @@ class VatGroupSerializer(serializers.Serializer[dict[str, Any]]):
 
 class QuoteSerializer(serializers.Serializer[Quote]):
     lines = QuoteLineSerializer(many=True)
-    subtotal = serializers.DecimalField(**MONEY, source="totals.subtotal")
-    discount_total = serializers.DecimalField(**MONEY, source="totals.discount_total")
+    subtotal = serializers.DecimalField(
+        **MONEY, source="totals.subtotal", help_text="Before discounts."
+    )
+    sale_discount = serializers.DecimalField(**MONEY, help_text="The sale-level discount.")
+    discount_total = serializers.DecimalField(
+        **MONEY, source="totals.discount_total", help_text="Line discounts + sale discount."
+    )
     vat = VatGroupSerializer(many=True, source="totals.vat")
     vat_total = serializers.DecimalField(**MONEY, source="totals.vat_total")
     total = serializers.DecimalField(**MONEY, source="totals.total", help_text="Total due.")
@@ -72,6 +130,9 @@ class CheckoutRequestSerializer(serializers.Serializer[dict[str, Any]]):
     )
     lines = CartLineInSerializer(many=True, max_length=MAX_LINES)  # type: ignore[call-arg]
     payments = PaymentInSerializer(many=True, max_length=10)  # type: ignore[call-arg]
+    sale_discount = DiscountInSerializer(
+        required=False, allow_null=True, help_text="As in the cart quote."
+    )
     expected_total = serializers.DecimalField(
         **MONEY,
         min_value=0,
@@ -80,7 +141,39 @@ class CheckoutRequestSerializer(serializers.Serializer[dict[str, Any]]):
     )
 
 
+APPROVAL_PROBLEM_CODES = ("approval_required", "approval_invalid")
+
+
+class NeededApprovalSerializer(serializers.Serializer[dict[str, Any]]):
+    action = serializers.ChoiceField(choices=ApprovalAction.choices)
+    line = serializers.IntegerField(
+        allow_null=True, help_text="Index of the cart line; null for the sale discount."
+    )
+    product = serializers.IntegerField(allow_null=True, help_text="Send to POST /api/approvals.")
+    qty = serializers.DecimalField(**QTY, allow_null=True, help_text="Send to POST /api/approvals.")
+    sale_total = serializers.DecimalField(
+        **MONEY,
+        allow_null=True,
+        help_text="The total before the sale discount. Send to POST /api/approvals.",
+    )
+
+
+class ApprovalProblemSerializer(serializers.Serializer[dict[str, Any]]):
+    """403 from the quote or checkout when a manager's approval is missing or refused."""
+
+    detail = serializers.CharField(
+        help_text='e.g. "Manager approval needed: discount above limit".'
+    )
+    code = serializers.ChoiceField(
+        choices=APPROVAL_PROBLEM_CODES,
+        help_text="approval_required: ask a manager. approval_invalid: the token was refused.",
+    )
+    approvals = NeededApprovalSerializer(many=True, help_text="What needs approving.")
+
+
 class SaleLineSerializer(serializers.ModelSerializer[SaleLine]):
+    net_total = serializers.DecimalField(**MONEY, read_only=True)
+
     class Meta:
         model = SaleLine
         fields = [
@@ -92,10 +185,12 @@ class SaleLineSerializer(serializers.ModelSerializer[SaleLine]):
             "allows_fraction",
             "qty",
             "unit_price",
+            "line_total",
             "line_discount",
+            "sale_discount_share",
+            "net_total",
             "tax_category",
             "tax_rate",
-            "line_total",
         ]  # never unit_cost: cashiers do not see cost (D14)
         read_only_fields = fields
 
@@ -152,7 +247,7 @@ class SaleReceiptLineSerializer(serializers.Serializer[dict[str, Any]]):
     unit_code = serializers.CharField()
     unit_price = serializers.DecimalField(**MONEY)
     line_discount = serializers.DecimalField(**MONEY)
-    line_total = serializers.DecimalField(**MONEY)
+    line_total = serializers.DecimalField(**MONEY, help_text="Before the line discount.")
 
 
 class SaleReceiptPaymentSerializer(serializers.Serializer[dict[str, Any]]):
@@ -184,6 +279,7 @@ class SaleReceiptSerializer(serializers.Serializer[ReceiptDocument]):
     cashier = serializers.CharField()
     lines = SaleReceiptLineSerializer(many=True)
     subtotal = serializers.DecimalField(**MONEY)
+    sale_discount = serializers.DecimalField(**MONEY, help_text="Discount on the whole sale.")
     discount_total = serializers.DecimalField(**MONEY)
     vat = VatGroupSerializer(many=True)
     vat_total = serializers.DecimalField(**MONEY)

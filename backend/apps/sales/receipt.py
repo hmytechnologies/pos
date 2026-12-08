@@ -55,6 +55,7 @@ class ReceiptDocument:
     cashier: str
     lines: list[ReceiptLine]
     subtotal: Decimal
+    sale_discount: Decimal  # the sale-level discount; line discounts are on the lines
     discount_total: Decimal
     vat: list[dict[str, Any]]
     vat_total: Decimal
@@ -67,6 +68,7 @@ def build_receipt(sale: Sale, *, copy: bool = False) -> ReceiptDocument:
     """Build the receipt of `sale` from its stored snapshot. Reads, never writes."""
     store = Store.load()
     settings_ = Setting.load()
+    lines = list(sale.lines.all())
     return ReceiptDocument(
         notice=NOT_FISCAL,
         copy_label=COPY if copy else "",
@@ -90,9 +92,10 @@ def build_receipt(sale: Sale, *, copy: bool = False) -> ReceiptDocument:
                 line_discount=line.line_discount,
                 line_total=line.line_total,
             )
-            for line in sale.lines.all()
+            for line in lines
         ],
         subtotal=sale.subtotal,
+        sale_discount=sum((line.sale_discount_share for line in lines), Decimal("0.00")),
         discount_total=sale.discount_total,
         vat=list(sale.vat_breakdown),
         vat_total=sale.vat_total,

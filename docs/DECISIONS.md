@@ -33,10 +33,10 @@ Each entry: decision, why, alternatives rejected, date.
 - **Date:** 2026-12-08; session row added to the lock order 2026-12-08 (M6).
 
 ## D6. Money, quantity and VAT rules
-- **Decision:** Money `numeric(14,2)`, quantities `numeric(12,3)`, rates `numeric(6,4)`; amounts travel as JSON strings. Line totals round half-up to whole TZS. A sale discount is spread over lines pro rata, with the leftover shilling on the largest line. VAT is taken out of the VAT-inclusive totals once per tax category: `gross × rate / (100 + rate)`, rounded half-up to 2 dp.
+- **Decision:** Money `numeric(14,2)`, quantities `numeric(12,3)`, rates `numeric(6,4)`; amounts travel as JSON strings. Line totals round half-up to whole TZS. Discounts are whole TZS (a percentage rounds half-up). A sale discount is spread over lines pro rata in whole TZS: each share rounds down and the leftover shillings go one each to the largest lines, largest first. VAT is taken out of the VAT-inclusive totals once per tax category: `gross × rate / (100 + rate)`, rounded half-up to 2 dp.
 - **Why:** NFR-002 needs exact decimals. Per-category VAT matches how fiscal Z-reports group VAT.
 - **Rejected:** Rounding VAT per line (category totals drift); floats.
-- **Date:** 2026-12-08
+- **Date:** 2026-12-08; whole-TZS discount spread clarified 2026-12-08 (M9).
 
 ## D7. Integrity enforced in the database
 - **Decision:** Postgres triggers (RunSQL migrations) reject UPDATE/DELETE on sale lines, payments and stock movements. On sales, only completed→voided and the fiscal fields may change, and a closed register session rejects every update. Model `save()`/`delete()` guards come second. `idempotency_key` is `UNIQUE NOT NULL` with a stored request hash: same hash returns the original sale, different hash returns 409.
