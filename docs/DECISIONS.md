@@ -27,10 +27,10 @@ Each entry: decision, why, alternatives rejected, date.
 - **Date:** 2026-12-08
 
 ## D5. Gap-free sale numbers per branch
-- **Decision:** A per-branch counter row, locked `SELECT … FOR UPDATE` inside the sale transaction; format `<BRANCH_CODE>-<000001>`, no yearly reset. Lock order: counter row first, then stock balances by `product_id`.
-- **Why:** Fiscal systems expect gap-free sequences; a rolled-back sale rolls back its number.
+- **Decision:** A per-branch counter row, locked `SELECT … FOR UPDATE` inside the sale transaction; format `<BRANCH_CODE>-<000001>`, no yearly reset. Lock order: the cashier's register session row first, then the counter row, then stock balances by `product_id`. Checkout, void and register close all lock the session row before anything else.
+- **Why:** Fiscal systems expect gap-free sequences; a rolled-back sale rolls back its number. Locking the session row stops a sale from landing in a session that is being closed, because a sale insert takes only KEY SHARE on the session and would not wait for the close.
 - **Rejected:** Postgres sequence (gaps on rollback).
-- **Date:** 2026-12-08
+- **Date:** 2026-12-08; session row added to the lock order 2026-12-08 (M6).
 
 ## D6. Money, quantity and VAT rules
 - **Decision:** Money `numeric(14,2)`, quantities `numeric(12,3)`, rates `numeric(6,4)`; amounts travel as JSON strings. Line totals round half-up to whole TZS. A sale discount is spread over lines pro rata, with the leftover shilling on the largest line. VAT is taken out of the VAT-inclusive totals once per tax category: `gross × rate / (100 + rate)`, rounded half-up to 2 dp.

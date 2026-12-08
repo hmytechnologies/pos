@@ -26,7 +26,7 @@ Django + DRF monolith (`backend/`, uv) + React/TS/Tailwind SPA (`frontend/`, Vit
 - Store timestamps in UTC; "today"/"same day" mean the EAT (Africa/Dar_es_Salaam) date. Display DD/MM/YYYY, TZS without decimals.
 
 ## Pitfalls
-- Checkout locks rows in a fixed order: sale counter row first, then stock balances sorted by `product_id`. Changing the order risks deadlocks between tills (D5).
+- Checkout locks rows in a fixed order: the register session row, then the sale counter row, then stock balances sorted by `product_id`. Void and close lock the session row first too. Changing the order risks deadlocks between tills (D5).
 - Sale numbers must stay gap-free: allocate inside the sale transaction, never from a Postgres sequence.
 - Concurrency and trigger tests need real Postgres, not SQLite.
 - Sessions use `SESSION_SAVE_EVERY_REQUEST`; any background polling from the SPA would defeat the 30-minute idle timeout.

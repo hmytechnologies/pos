@@ -1,0 +1,148 @@
+from decimal import Decimal
+from typing import Any
+
+from django.conf import settings
+from django.db import models
+from django.db.models import F, Q
+
+from apps.fiscal.models import FiscalStatus
+from apps.tax.models import TaxCategory
+
+MONEY: dict[str, Any] = {"max_digits": 14, "decimal_places": 2}
+QTY: dict[str, Any] = {"max_digits": 12, "decimal_places": 3}
+RATE: dict[str, Any] = {"max_digits": 6, "decimal_places": 4}
+
+
+class SaleCounter(models.Model):
+    """Gap-free sale numbers per branch (D5). Locked FOR UPDATE inside the sale transaction,
+    so a rolled-back sale rolls back its number too."""
+
+    branch = models.OneToOneField(
+        "store.Branch", on_delete=models.PROTECT, primary_key=True, related_name="+"
+    )
+    last_number = models.PositiveIntegerField(default=0)
+
+    def __str__(self) -> str:
+        return f"{self.branch_id}: {self.last_number}"
+
+
+class SaleStatus(models.TextChoices):
+    COMPLETED = "completed", "Completed"
+    VOIDED = "voided", "Voided"
+
+
+# The only columns a saved sale may change (D7); the database trigger lists them too.
+MUTABLE_FIELDS = frozenset(
+    {
+        "status",
+        "fiscal_status",
+        "fiscal_receipt_number",
+        "fiscal_verification_code",
+        "fiscal_qr_data",
+        "fiscal_response",
+    }
+)
+
+
+class Sale(models.Model):
+    """A completed sale. A trigger rejects DELETE and any UPDATE other than
+    completed → voided and the fiscal fields (D7)."""
+
+    number = models.CharField(max_length=30, unique=True)
+    seq = models.PositiveIntegerField()
+    branch = models.ForeignKey("store.Branch", on_delete=models.PROTECT, related_name="+")
+    register_session = models.ForeignKey(
+        "registers.RegisterSession", on_delete=models.PROTECT, related_name="sales"
+    )
+    cashier = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    idempotency_key = models.UUIDField(unique=True)
+    request_hash = models.CharField(max_length=64)
+    status = models.CharField(
+        max_length=10, choices=SaleStatus.choices, default=SaleStatus.COMPLETED
+    )
+    subtotal = models.DecimalField(**MONEY)
+    discount_total = models.DecimalField(**MONEY, default=0)
+    vat_breakdown = models.JSONField(
+        default=list, help_text="[{tax_category, rate, gross, vat}] as decimal strings."
+    )
+    vat_total = models.DecimalField(**MONEY)
+    total = models.DecimalField(**MONEY)
+    fiscal_status = models.CharField(max_length=20, choices=FiscalStatus.choices)
+    fiscal_receipt_number = models.CharField(max_length=100, blank=True, default="")
+    fiscal_verification_code = models.CharField(max_length=200, blank=True, default="")
+    fiscal_qr_data = models.TextField(blank=True, default="")
+    fiscal_response = models.JSONField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-id"]
+        indexes = [models.Index(fields=["created_at"])]
+        constraints = [
+            models.UniqueConstraint(fields=["branch", "seq"], name="sale_seq_unique_per_branch"),
+            models.CheckConstraint(
+                condition=Q(subtotal__gte=0)
+                & Q(discount_total__gte=0)
+                & Q(vat_total__gte=0)
+                & Q(total=F("subtotal") - F("discount_total")),
+                name="sale_totals_valid",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.number
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if not self._state.adding:
+            fields = kwargs.get("update_fields")
+            if fields is None or not set(fields) <= MUTABLE_FIELDS:
+                raise RuntimeError("A sale changes only its status and fiscal fields.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
+        raise RuntimeError("Sales are never deleted; void them.")
+
+    @property
+    def change_due(self) -> Decimal:
+        return sum((p.change_given for p in self.payments.all()), Decimal("0.00"))
+
+
+class SaleLine(models.Model):
+    """Immutable snapshot of what was sold (BR-005, D7). Later product edits never touch it."""
+
+    sale = models.ForeignKey(Sale, on_delete=models.PROTECT, related_name="lines")
+    line_no = models.PositiveSmallIntegerField()
+    product = models.ForeignKey("catalog.Product", on_delete=models.PROTECT, related_name="+")
+    sku = models.CharField(max_length=64)
+    name = models.CharField(max_length=200)
+    unit_code = models.CharField(max_length=20)
+    allows_fraction = models.BooleanField()
+    qty = models.DecimalField(**QTY)
+    unit_price = models.DecimalField(**MONEY)
+    unit_cost = models.DecimalField(**MONEY)
+    line_discount = models.DecimalField(**MONEY, default=0)
+    tax_category = models.CharField(max_length=20, choices=TaxCategory.choices)
+    tax_rate = models.DecimalField(**RATE)
+    line_total = models.DecimalField(**MONEY)
+
+    class Meta:
+        ordering = ["sale_id", "line_no"]
+        constraints = [
+            models.UniqueConstraint(fields=["sale", "line_no"], name="saleline_no_unique"),
+            models.CheckConstraint(
+                condition=Q(qty__gt=0) & Q(line_discount__gte=0) & Q(line_total__gte=0),
+                name="saleline_amounts_valid",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.sale_id}#{self.line_no} {self.sku} x {self.qty}"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if not self._state.adding:
+            raise RuntimeError("Sale lines are immutable.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
+        raise RuntimeError("Sale lines are immutable.")

@@ -613,6 +613,44 @@ paths:
                 items:
                   $ref: '#/components/schemas/Register'
           description: ''
+  /api/sales/checkout:
+    post:
+      operationId: sales_checkout_create
+      description: 'Complete a sale: lines, cash payment, stock and fiscal outbox
+        in one transaction.'
+      tags:
+      - sales
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckoutRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CheckoutRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CheckoutRequest'
+        required: true
+      security:
+      - sessionAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sale'
+          description: ''
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sale'
+          description: 'Retry of a request that already completed: the original sale'
+        '409':
+          description: No open register session, the idempotency key was used for
+            a different sale, prices changed since the quote (re-quote and retry),
+            or a tax rate is missing
   /api/store/payment-methods:
     get:
       operationId: store_payment_methods_list
@@ -1080,6 +1118,33 @@ components:
       required:
       - id
       - name
+    CheckoutRequest:
+      type: object
+      properties:
+        idempotency_key:
+          type: string
+          format: uuid
+          description: Made by the till once per sale. Resend it unchanged when retrying
+            Pay.
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/CartLineIn'
+        payments:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaymentIn'
+        expected_total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: '`total` from the last cart quote. If prices changed since,
+            checkout returns 409 and saves nothing.'
+      required:
+      - expected_total
+      - idempotency_key
+      - lines
+      - payments
     FieldEnum:
       enum:
       - retail_price
@@ -1098,6 +1163,18 @@ components:
           readOnly: true
       required:
       - label
+    FiscalStatusEnum:
+      enum:
+      - not_configured
+      - pending
+      - submitted
+      - failed
+      type: string
+      description: |-
+        * `not_configured` - Not configured
+        * `pending` - Pending
+        * `submitted` - Submitted
+        * `failed` - Failed
     FiscalTaxCode:
       type: object
       properties:
@@ -1459,6 +1536,52 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+    Payment:
+      type: object
+      properties:
+        method:
+          $ref: '#/components/schemas/PaymentMethodTypeEnum'
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        tendered:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        change_given:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        reference:
+          type: string
+          readOnly: true
+        manually_recorded:
+          type: boolean
+          readOnly: true
+      required:
+      - amount
+      - change_given
+      - manually_recorded
+      - method
+      - reference
+      - tendered
+    PaymentIn:
+      type: object
+      properties:
+        method:
+          $ref: '#/components/schemas/PaymentMethodTypeEnum'
+        tendered:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: Cash handed over by the customer.
+      required:
+      - method
+      - tendered
     PaymentMethod:
       type: object
       properties:
@@ -1992,6 +2115,164 @@ components:
         * `manager` - Manager
         * `cashier` - Cashier
         * `stock_keeper` - Stock keeper
+    Sale:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        number:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/SaleStatusEnum'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        register_session:
+          type: integer
+          readOnly: true
+        cashier:
+          type: integer
+          readOnly: true
+        cashier_username:
+          type: string
+          readOnly: true
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/SaleLine'
+          readOnly: true
+        subtotal:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        discount_total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        vat:
+          type: array
+          items:
+            $ref: '#/components/schemas/VatGroup'
+          readOnly: true
+        vat_total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        payments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Payment'
+          readOnly: true
+        change_due:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        fiscal_status:
+          allOf:
+          - $ref: '#/components/schemas/FiscalStatusEnum'
+          readOnly: true
+      required:
+      - cashier
+      - cashier_username
+      - change_due
+      - created_at
+      - discount_total
+      - fiscal_status
+      - id
+      - lines
+      - number
+      - payments
+      - register_session
+      - status
+      - subtotal
+      - total
+      - vat
+      - vat_total
+    SaleLine:
+      type: object
+      properties:
+        line_no:
+          type: integer
+          readOnly: true
+        product:
+          type: integer
+          readOnly: true
+        sku:
+          type: string
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        unit_code:
+          type: string
+          readOnly: true
+        allows_fraction:
+          type: boolean
+          readOnly: true
+        qty:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        unit_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        line_discount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        tax_category:
+          allOf:
+          - $ref: '#/components/schemas/TaxCategoryEnum'
+          readOnly: true
+        tax_rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,4})?$
+          readOnly: true
+        line_total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+      required:
+      - allows_fraction
+      - line_discount
+      - line_no
+      - line_total
+      - name
+      - product
+      - qty
+      - sku
+      - tax_category
+      - tax_rate
+      - unit_code
+      - unit_price
+    SaleStatusEnum:
+      enum:
+      - completed
+      - voided
+      type: string
+      description: |-
+        * `completed` - Completed
+        * `voided` - Voided
     SessionOpen:
       type: object
       properties:

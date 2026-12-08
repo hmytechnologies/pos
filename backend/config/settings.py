@@ -52,6 +52,8 @@ INSTALLED_APPS = [
     "apps.inventory",
     "apps.registers",
     "apps.sales",
+    "apps.payments",
+    "apps.fiscal",
 ]
 
 MIDDLEWARE = [
@@ -138,5 +140,8 @@ SPECTACULAR_SETTINGS = {
         # Kept as StatusEnum (its M4 name) so the generated client does not change.
         "StatusEnum": "apps.inventory.models.ReceiptStatus.choices",
         "SessionStatusEnum": "apps.registers.models.SessionStatus.choices",
+        "SaleStatusEnum": "apps.sales.models.SaleStatus.choices",
+        "FiscalStatusEnum": "apps.fiscal.models.FiscalStatus.choices",
+        "PaymentMethodTypeEnum": "apps.store.models.PaymentMethod.Type",
     },
 }

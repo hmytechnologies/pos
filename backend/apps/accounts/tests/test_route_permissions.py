@@ -54,6 +54,7 @@ EXPECTED: dict[str, str] = {
     "register-session-open": SIGNED_IN,
     "register-session-current": SIGNED_IN,
     "cart-quote": SIGNED_IN,
+    "sale-checkout": SIGNED_IN,
 }
 
 

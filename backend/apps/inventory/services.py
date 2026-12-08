@@ -99,6 +99,20 @@ def apply_movement(
     )
 
 
+def lock_balances(branch: Branch, product_ids: list[int]) -> None:
+    """Lock the balance rows of `product_ids` in product_id order (D5), creating missing
+    ones. Callers then insert rows that reference the products, and `apply_movement`
+    finds its row already locked.
+
+    One product at a time: inserting a missing row locks it too, so creating every
+    missing row first would take those locks out of product_id order.
+    """
+    assert connection.in_atomic_block, "lock_balances must run inside transaction.atomic()"
+    for product_id in sorted(set(product_ids)):
+        StockBalance.objects.get_or_create(product_id=product_id, branch=branch)
+        StockBalance.objects.select_for_update().get(product_id=product_id, branch=branch)
+
+
 @transaction.atomic
 def record_opening_stock(actor: User, product: Product, qty: Decimal) -> StockMovement:
     """First stock for a product. Later corrections are adjustments (M12)."""

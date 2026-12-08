@@ -2,13 +2,12 @@ from typing import Any
 
 from rest_framework import serializers
 
+from apps.payments.models import Payment
+from apps.store.models import PaymentMethod
 from apps.tax.models import TaxCategory
 
+from .models import MONEY, QTY, RATE, Sale, SaleLine
 from .services import MAX_LINES, Quote
-
-MONEY: dict[str, Any] = {"max_digits": 14, "decimal_places": 2}
-QTY: dict[str, Any] = {"max_digits": 12, "decimal_places": 3}
-RATE: dict[str, Any] = {"max_digits": 6, "decimal_places": 4}
 
 
 class CartLineInSerializer(serializers.Serializer[dict[str, Any]]):
@@ -47,3 +46,90 @@ class QuoteSerializer(serializers.Serializer[Quote]):
     vat = VatGroupSerializer(many=True, source="totals.vat")
     vat_total = serializers.DecimalField(**MONEY, source="totals.vat_total")
     total = serializers.DecimalField(**MONEY, source="totals.total", help_text="Total due.")
+
+
+class PaymentInSerializer(serializers.Serializer[dict[str, Any]]):
+    method = serializers.ChoiceField(choices=PaymentMethod.Type.choices)
+    tendered = serializers.DecimalField(
+        **MONEY, min_value=0, help_text="Cash handed over by the customer."
+    )
+
+
+class CheckoutRequestSerializer(serializers.Serializer[dict[str, Any]]):
+    idempotency_key = serializers.UUIDField(
+        help_text="Made by the till once per sale. Resend it unchanged when retrying Pay."
+    )
+    lines = CartLineInSerializer(many=True, max_length=MAX_LINES)  # type: ignore[call-arg]
+    payments = PaymentInSerializer(many=True, max_length=10)  # type: ignore[call-arg]
+    expected_total = serializers.DecimalField(
+        **MONEY,
+        min_value=0,
+        help_text="`total` from the last cart quote. If prices changed since, checkout "
+        "returns 409 and saves nothing.",
+    )
+
+
+class SaleLineSerializer(serializers.ModelSerializer[SaleLine]):
+    class Meta:
+        model = SaleLine
+        fields = [
+            "line_no",
+            "product",
+            "sku",
+            "name",
+            "unit_code",
+            "allows_fraction",
+            "qty",
+            "unit_price",
+            "line_discount",
+            "tax_category",
+            "tax_rate",
+            "line_total",
+        ]  # never unit_cost: cashiers do not see cost (D14)
+        read_only_fields = fields
+
+
+class PaymentSerializer(serializers.ModelSerializer[Payment]):
+    method = serializers.ChoiceField(source="method.type", choices=PaymentMethod.Type.choices)
+
+    class Meta:
+        model = Payment
+        fields = [
+            "method",
+            "amount",
+            "tendered",
+            "change_given",
+            "reference",
+            "manually_recorded",
+        ]
+        read_only_fields = fields
+
+
+class SaleSerializer(serializers.ModelSerializer[Sale]):
+    cashier_username = serializers.CharField(source="cashier.username", read_only=True)
+    lines = SaleLineSerializer(many=True, read_only=True)
+    vat = VatGroupSerializer(many=True, source="vat_breakdown", read_only=True)
+    payments = PaymentSerializer(many=True, read_only=True)
+    change_due = serializers.DecimalField(**MONEY, read_only=True)
+
+    class Meta:
+        model = Sale
+        fields = [
+            "id",
+            "number",
+            "status",
+            "created_at",
+            "register_session",
+            "cashier",
+            "cashier_username",
+            "lines",
+            "subtotal",
+            "discount_total",
+            "vat",
+            "vat_total",
+            "total",
+            "payments",
+            "change_due",
+            "fiscal_status",
+        ]
+        read_only_fields = fields

@@ -23,6 +23,22 @@ def current_session(user: User) -> RegisterSession | None:
     )
 
 
+def lock_open_session(user: User) -> RegisterSession | None:
+    """`user`'s open session, locked FOR UPDATE; None if there is none.
+
+    D5: anything that writes against a session (checkout, void, close) locks this row
+    before any other. If a close commits while we wait, Postgres re-checks the status
+    filter on the new row version and we get None, so no sale lands in a closed session.
+    """
+    assert transaction.get_connection().in_atomic_block, "lock inside a transaction"
+    return (
+        RegisterSession.objects.select_for_update(of=("self",))
+        .select_related("register__branch")
+        .filter(cashier=user, status=SessionStatus.OPEN)
+        .first()
+    )
+
+
 @transaction.atomic
 def open_session(actor: User, register_id: int, opening_float: Decimal) -> RegisterSession:
     """Open `actor`'s session on the till with the counted opening float (FR-050)."""
