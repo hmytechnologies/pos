@@ -12,3 +12,8 @@ const dateTime = new Intl.DateTimeFormat('en-GB', {
 export function formatDateTime(iso: string): string {
   return dateTime.format(new Date(iso)).replace(',', '')
 }
+
+export function formatDate(iso: string): string {
+  const [year, month, day] = iso.split('-')
+  return `${day}/${month}/${year}`
+}

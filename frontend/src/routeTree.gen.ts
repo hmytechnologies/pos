@@ -12,7 +12,11 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppUsersRouteImport } from './routes/_app/users'
+import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/index'
+import { Route as AppSettingsReceiptRouteImport } from './routes/_app/settings/receipt'
+import { Route as AppSettingsTaxRouteImport } from './routes/_app/settings/tax'
 import { Route as AppUsersIndexRouteImport } from './routes/_app/users/index'
 import { Route as AppUsersUserIdRouteImport } from './routes/_app/users/$userId'
 import { Route as AppUsersNewRouteImport } from './routes/_app/users/new'
@@ -31,10 +35,30 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSettingsRoute = AppSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppUsersRoute = AppUsersRouteImport.update({
   id: '/users',
   path: '/users',
   getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsReceiptRoute = AppSettingsReceiptRouteImport.update({
+  id: '/receipt',
+  path: '/receipt',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsTaxRoute = AppSettingsTaxRouteImport.update({
+  id: '/tax',
+  path: '/tax',
+  getParentRoute: () => AppSettingsRoute,
 } as any)
 const AppUsersIndexRoute = AppUsersIndexRouteImport.update({
   id: '/',
@@ -55,42 +79,74 @@ const AppUsersNewRoute = AppUsersNewRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/login': typeof LoginRoute
+  '/settings': typeof AppSettingsRouteWithChildren
   '/users': typeof AppUsersRouteWithChildren
+  '/settings/receipt': typeof AppSettingsReceiptRoute
+  '/settings/tax': typeof AppSettingsTaxRoute
   '/users/$userId': typeof AppUsersUserIdRoute
   '/users/new': typeof AppUsersNewRoute
+  '/settings/': typeof AppSettingsIndexRoute
   '/users/': typeof AppUsersIndexRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/': typeof AppIndexRoute
+  '/settings/receipt': typeof AppSettingsReceiptRoute
+  '/settings/tax': typeof AppSettingsTaxRoute
   '/users/$userId': typeof AppUsersUserIdRoute
   '/users/new': typeof AppUsersNewRoute
+  '/settings': typeof AppSettingsIndexRoute
   '/users': typeof AppUsersIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
+  '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/users': typeof AppUsersRouteWithChildren
   '/_app/': typeof AppIndexRoute
+  '/_app/settings/receipt': typeof AppSettingsReceiptRoute
+  '/_app/settings/tax': typeof AppSettingsTaxRoute
   '/_app/users/$userId': typeof AppUsersUserIdRoute
   '/_app/users/new': typeof AppUsersNewRoute
+  '/_app/settings/': typeof AppSettingsIndexRoute
   '/_app/users/': typeof AppUsersIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/login' | '/users' | '/users/$userId' | '/users/new' | '/users/'
+    | '/'
+    | '/login'
+    | '/settings'
+    | '/users'
+    | '/settings/receipt'
+    | '/settings/tax'
+    | '/users/$userId'
+    | '/users/new'
+    | '/settings/'
+    | '/users/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/login' | '/' | '/users/$userId' | '/users/new' | '/users'
+  to:
+    | '/login'
+    | '/'
+    | '/settings/receipt'
+    | '/settings/tax'
+    | '/users/$userId'
+    | '/users/new'
+    | '/settings'
+    | '/users'
   id:
     | '__root__'
     | '/_app'
     | '/login'
+    | '/_app/settings'
     | '/_app/users'
     | '/_app/'
+    | '/_app/settings/receipt'
+    | '/_app/settings/tax'
     | '/_app/users/$userId'
     | '/_app/users/new'
+    | '/_app/settings/'
     | '/_app/users/'
   fileRoutesById: FileRoutesById
 }
@@ -122,12 +178,40 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/settings': {
+      id: '/_app/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/users': {
       id: '/_app/users'
       path: '/users'
       fullPath: '/users'
       preLoaderRoute: typeof AppUsersRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/_app/settings/': {
+      id: '/_app/settings/'
+      path: '/'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof AppSettingsIndexRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/receipt': {
+      id: '/_app/settings/receipt'
+      path: '/receipt'
+      fullPath: '/settings/receipt'
+      preLoaderRoute: typeof AppSettingsReceiptRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/tax': {
+      id: '/_app/settings/tax'
+      path: '/tax'
+      fullPath: '/settings/tax'
+      preLoaderRoute: typeof AppSettingsTaxRouteImport
+      parentRoute: typeof AppSettingsRoute
     }
     '/_app/users/': {
       id: '/_app/users/'
@@ -153,6 +237,22 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AppSettingsRouteChildren {
+  AppSettingsReceiptRoute: typeof AppSettingsReceiptRoute
+  AppSettingsTaxRoute: typeof AppSettingsTaxRoute
+  AppSettingsIndexRoute: typeof AppSettingsIndexRoute
+}
+
+const AppSettingsRouteChildren: AppSettingsRouteChildren = {
+  AppSettingsReceiptRoute: AppSettingsReceiptRoute,
+  AppSettingsTaxRoute: AppSettingsTaxRoute,
+  AppSettingsIndexRoute: AppSettingsIndexRoute,
+}
+
+const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(
+  AppSettingsRouteChildren,
+)
+
 interface AppUsersRouteChildren {
   AppUsersUserIdRoute: typeof AppUsersUserIdRoute
   AppUsersNewRoute: typeof AppUsersNewRoute
@@ -170,11 +270,13 @@ const AppUsersRouteWithChildren = AppUsersRoute._addFileChildren(
 )
 
 interface AppRouteChildren {
+  AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppUsersRoute: typeof AppUsersRouteWithChildren
   AppIndexRoute: typeof AppIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppSettingsRoute: AppSettingsRouteWithChildren,
   AppUsersRoute: AppUsersRouteWithChildren,
   AppIndexRoute: AppIndexRoute,
 }
