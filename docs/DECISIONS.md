@@ -1,0 +1,75 @@
+# Decisions
+
+Each entry: decision, why, alternatives rejected, date.
+
+## D1. Modular Django monolith with a same-origin React SPA
+- **Decision:** One Django + DRF project (`backend/`) with one app per domain; React + TS + Tailwind SPA (`frontend/`, Vite) served by Caddy, which proxies `/api` and `/admin` to gunicorn.
+- **Why:** One store, 1–2 tills; same origin means no CORS and cookie auth just works. Stack follows PRD Appendix B.
+- **Rejected:** Separate API and frontend origins (CORS, token storage); microservices (no need at this scale).
+- **Date:** 2026-12-08
+
+## D2. Session cookie + CSRF auth, 30-minute idle timeout
+- **Decision:** Django session (HttpOnly, Secure, SameSite=Lax) + CSRF; `SESSION_COOKIE_AGE=1800`, `SESSION_SAVE_EVERY_REQUEST=True`; no background polling.
+- **Why:** Simplest secure option for a same-origin SPA; meets NFR-003 idle timeout.
+- **Rejected:** JWT in browser storage (XSS exposure, harder revocation and idle timeout).
+- **Date:** 2026-12-08
+
+## D3. Celery and Redis deferred to Release 2
+- **Decision:** No Celery or Redis in R1. Reports are synchronous SQL; backups run from cron; sessions and cache live in Postgres.
+- **Why:** No R1 job needs a worker; two extra services on one VPS add silent failure modes. Departs from PRD Appendix B on purpose.
+- **Rejected:** Celery + Redis from day one, as Appendix B lists.
+- **Date:** 2026-12-08
+
+## D4. Manager approval by PIN, single-use approval token
+- **Decision:** Manager types their own hashed 4–6 digit PIN on the cashier's screen; `POST /api/approvals` returns a single-use token bound to action, cashier and request-payload hash; the action consumes it in its own transaction; audit log records both users. PIN attempts are rate-limited.
+- **Why:** Fast at the till; approval can't be replayed for another action.
+- **Rejected:** Manager full sign-in per approval (slow at the till).
+- **Date:** 2026-12-08
+
+## D5. Gap-free sale numbers per branch
+- **Decision:** A per-branch counter row, locked `SELECT … FOR UPDATE` inside the sale transaction; format `<BRANCH_CODE>-<000001>`, no yearly reset. Lock order: counter row first, then stock balances by `product_id`.
+- **Why:** Fiscal systems expect gap-free sequences; a rolled-back sale rolls back its number.
+- **Rejected:** Postgres sequence (gaps on rollback).
+- **Date:** 2026-12-08
+
+## D6. Money, quantity and VAT rules
+- **Decision:** Money `numeric(14,2)`, quantities `numeric(12,3)`, rates `numeric(6,4)`; amounts travel as JSON strings. Line totals round half-up to whole TZS. A sale discount is spread over lines pro rata, with the leftover shilling on the largest line. VAT is taken out of the VAT-inclusive totals once per tax category: `gross × rate / (100 + rate)`, rounded half-up to 2 dp.
+- **Why:** NFR-002 needs exact decimals. Per-category VAT matches how fiscal Z-reports group VAT.
+- **Rejected:** Rounding VAT per line (category totals drift); floats.
+- **Date:** 2026-12-08
+
+## D7. Integrity enforced in the database
+- **Decision:** Postgres triggers (RunSQL migrations) reject UPDATE/DELETE on sale lines, payments and stock movements. On sales, only completed→voided and the fiscal fields may change, and a closed register session rejects every update. Model `save()`/`delete()` guards come second. `idempotency_key` is `UNIQUE NOT NULL` with a stored request hash: same hash returns the original sale, different hash returns 409.
+- **Why:** BR-002/BR-003/FR-044 must hold even against bugs and admin edits.
+- **Rejected:** Application-only checks.
+- **Date:** 2026-12-08
+
+## D8. Totals computed only on the server
+- **Decision:** A stateless `POST /api/cart/quote` returns line totals, discounts, VAT by category and total due; the SPA never does tax maths.
+- **Why:** One implementation of VAT/discount logic, tested once.
+- **Rejected:** Shared TS + Python calculation code (two implementations drift).
+- **Date:** 2026-12-08
+
+## D9. Fiscal adapter seam with an outbox
+- **Decision:** `FiscalAdapter` protocol (`submit_sale`, `submit_void`, `daily_close`) chosen from the store's jurisdiction + provider setting; R1 ships `NotConfiguredAdapter`. Checkout writes a `FiscalSubmission` outbox row in the same transaction. Receipts are built from a separate `ReceiptDocument`.
+- **Why:** R2 adds ZRA/TRA without touching checkout (fiscal-ready req. 6).
+- **Rejected:** Calling the fiscal API inside checkout (couples checkout to an external service).
+- **Date:** 2026-12-08
+
+## D10. Tooling
+- **Decision:** uv (Python), pnpm (JS); pytest + pytest-django + factory_boy + hypothesis; vitest + Testing Library; Playwright e2e; ruff, mypy (django-stubs, drf-stubs), eslint (typescript-eslint), `tsc --noEmit`; drf-spectacular → committed `openapi.yaml` → openapi-typescript + openapi-fetch. CI fails on a stale schema.
+- **Why:** Mainstream, well-documented tools; typed client keeps API and SPA in step.
+- **Rejected:** pip-tools/poetry, npm/yarn (slower, no added value here).
+- **Date:** 2026-12-08
+
+## D11. Hosting on one VPS with Docker Compose
+- **Decision:** Docker Compose on one Linux VPS: Caddy (auto HTTPS), gunicorn/Django, Postgres; nightly `pg_dump` shipped off-site by cron.
+- **Why:** User choice; cheapest setup that meets NFR-005/006 for one store.
+- **Rejected:** Server PC in the store (power/backup risk); managed PaaS (cost).
+- **Date:** 2026-12-08
+
+## D12. Release 1 scope choices
+- **Decision:** R1 includes held sales (FR-039), carton→piece conversion (FR-015) and retail/wholesale tiers (FR-016). Swahili labels (FR-064) are deferred to R2. Quantities allow 3 decimals only for units flagged `allows_fraction` (kg, litre).
+- **Why:** User choice, 2026-12-08.
+- **Rejected:** All four Should items; whole-unit-only quantities.
+- **Date:** 2026-12-08
