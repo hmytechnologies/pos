@@ -23,4 +23,22 @@ uv run ruff check . && uv run ruff format --check .   # lint
 ./scripts/schema.sh --check                # fail if openapi.yaml is stale
 ```
 
-Frontend commands are added by the frontend side of M0.
+### Frontend (`frontend/`, needs bun)
+React + TypeScript + Tailwind on Vite, with TanStack Router (file-based routes in `src/routes/`), TanStack Query and axios. Code is grouped by feature in `src/features/<feature>/`.
+```
+cd frontend
+bun install                                # install
+bun run dev                                # run on :5173; proxies /api to Django on :8000 (override with API_URL=...)
+bun run test                               # unit tests (vitest)
+bun run typecheck                          # tsc --noEmit
+bun run lint                               # eslint
+bun run api:gen                            # regenerate src/lib/api-schema.d.ts from ../openapi.yaml
+bun run api:check                          # fail if the generated API types are stale
+```
+
+### End-to-end (`e2e/`, needs the backend running)
+```
+cd e2e
+bun install && bunx playwright install chromium
+bun run test                               # starts the Vite dev server itself
+```

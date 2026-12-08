@@ -1,0 +1,20 @@
+name: frontend
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run api:check
+      - run: bun run lint
+      - run: bun run typecheck
+      - run: bun run test
+      - run: bunx vite build

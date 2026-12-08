@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="Duka sales-history design with read-only receipts, status filters and refund/void audit examples.">
+  <title>Duka — Sales History</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="sales.css">
+</head>
+<body class="sales-screen">
+  <a class="skip-link" href="#sales-transactions">Skip to transactions</a>
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute;overflow:hidden">
+    <defs>
+      <symbol id="i-store" viewBox="0 0 24 24"><path d="M3 10v10h18V10M2 10l2-7h16l2 7M2 10a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0M9 20v-7h6v7M7 3l-1 7M17 3l1 7"/></symbol>
+      <symbol id="i-checkout" viewBox="0 0 24 24"><path d="M4 20h16M5 20v-7h14v7M7 13l-2-3h14l-2 3M8 10V4h8v6M10 7h4M8 17h.01M12 17h4"/></symbol>
+      <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M5 3l2 1 2-1 3 1 3-1 2 1 2-1v18l-2-1-2 1-3-1-3 1-2-1-2 1V3M9 8h6M9 12h6M9 16h3"/></symbol>
+      <symbol id="i-box" viewBox="0 0 24 24"><path d="M3 7l9-5 9 5v10l-9 5-9-5V7ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M17 5a3 3 0 0 1 0 6M21 20v-2a6 6 0 0 0-3-5.2"/></symbol>
+      <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 3v17h17M8 15v-4M13 15V7M18 15V4"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><path d="m9 3-1 3-3 1-2 3 2 2-1 3 2 3 3-1 2 3h3l1-3 3-1 2-3-2-2 1-3-2-3-3 1-2-3H9Z"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4.3 1.7c-1 .8-1.8 1-1.8 2.8M12 17h.01"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0v4M12 14v3"/></symbol>
+      <symbol id="i-cash" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M5 9h.01M19 15h.01"/></symbol>
+      <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M10 5h4M11 18h2"/></symbol>
+      <symbol id="i-split" viewBox="0 0 24 24"><path d="M12 21v-8M12 13 5 6M12 13l7-7M5 11V5h6M13 5h6v6"/></symbol>
+      <symbol id="i-return" viewBox="0 0 24 24"><path d="M9 5 3 11l6 6M3 11h12a6 6 0 0 1 6 6v3"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 16v5h16v-5"/></symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v5M17 3v5M3 11h18M8 15h.01M12 15h.01M16 15h.01"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></symbol>
+      <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+      <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 8V3h10v5M7 17H3V8h18v9h-4M7 14h10v7H7v-7M17 11h.01"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="app">
+    <aside class="sidebar" aria-label="Main navigation">
+      <a class="brand" href="index.html" aria-label="Duka checkout"><svg class="icon brand-mark" aria-hidden="true"><use href="#i-store"/></svg><span class="brand-name">duka<span style="color:#77c3ed">.</span></span></a>
+      <nav class="nav-items" aria-label="Store">
+        <a class="nav-item" href="index.html"><svg class="icon" aria-hidden="true"><use href="#i-checkout"/></svg>Sell</a>
+        <a class="nav-item" href="#sales-transactions" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-receipt"/></svg>Sales</a>
+        <a class="nav-item" href="stock.html" title="Open the owner stock-management design"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg>Stock</a>
+        <button class="nav-item" type="button" title="Customers — design preview"><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg>Customers</button>
+        <button class="nav-item" type="button" title="Shift close — design preview"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>My shift</button>
+      </nav>
+      <div class="nav-bottom">
+        <button class="nav-item" type="button" disabled aria-label="Reports, owner access only" title="Owner access only"><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg>Reports<svg class="icon nav-lock" aria-hidden="true"><use href="#i-lock"/></svg></button>
+        <button class="nav-item" type="button" disabled aria-label="Settings, owner access only" title="Owner access only"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>Settings<svg class="icon nav-lock" aria-hidden="true"><use href="#i-lock"/></svg></button>
+        <div class="nav-divider"></div>
+        <a class="nav-item" href="#history-preview-note"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg>Help</a>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <button class="store-select" type="button" title="One store per account">
+          <span class="store-symbol"><svg class="icon" aria-hidden="true"><use href="#i-store"/></svg></span>
+          <span><span class="store-name">Mtoni Mini Market</span><span class="store-location">Stone Town, Zanzibar</span></span>
+          <svg class="icon small" aria-hidden="true"><use href="#i-chevron"/></svg>
+        </button>
+        <div class="topbar-right">
+          <span class="connection" title="Illustrative online state"><span class="status-dot"></span>Online</span>
+          <div class="date"><strong>Tuesday, 08 Dec 2026</strong>10:45 AM · EAT</div>
+          <div class="account"><span class="avatar" aria-hidden="true">AM</span><span class="account-info"><strong>Amina M.</strong><small>Cashier · Till 01</small></span><svg class="icon small" aria-hidden="true"><use href="#i-chevron"/></svg></div>
+        </div>
+      </header>
+
+      <main class="sales-page">
+        <div class="history-heading">
+          <div><h1>Sales history</h1><p>Look up transactions and review their receipts.</p></div>
+          <div class="history-actions">
+            <button class="button" type="button" popovertarget="history-period"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>Today<svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+            <a class="button" href="assets/sales-history-sample.csv" download="duka-sales-history-2026-12-08.csv" title="Download all 27 sample events for today"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Export CSV</a>
+            <a class="button history-primary" href="index.html"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>New sale</a>
+          </div>
+        </div>
+        <div class="history-period"><span><strong>08 Dec 2026</strong> · All cashiers · EAT</span><span><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>All amounts in TZS</span></div>
+
+        <section class="history-summary" aria-label="Today's transaction summary">
+          <div class="history-stat"><div class="history-stat-label"><svg class="icon" aria-hidden="true"><use href="#i-cash"/></svg>Net sales</div><div class="history-stat-value number"><small>TZS</small><span id="history-net">175,000</span></div><span class="history-stat-help">After today's refunds</span></div>
+          <div class="history-stat"><div class="history-stat-label"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Completed sales</div><div class="history-stat-value number" id="history-completed-count">24</div><span class="history-stat-help">TZS <span id="history-gross">190,000</span> collected</span></div>
+          <div class="history-stat"><div class="history-stat-label"><svg class="icon" aria-hidden="true"><use href="#i-return"/></svg>Refunds</div><div class="history-stat-value number"><small>TZS</small><span id="history-refunds">15,000</span></div><span class="history-stat-help"><span id="history-refund-count">2</span> refunds recorded</span></div>
+          <div class="history-stat"><div class="history-stat-label"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>Voided sales</div><div class="history-stat-value number" id="history-void-count">1</div><span class="history-stat-help">Excluded from sales totals</span></div>
+        </section>
+
+        <div class="history-workspace">
+          <section id="sales-transactions" aria-label="Sales transactions">
+            <div class="history-list">
+              <div class="history-list-controls">
+                <div class="history-tabs" role="group" aria-label="Filter transactions by status">
+                  <div class="category"><input type="radio" name="history-status" id="history-all" checked><label for="history-all">All <span>27</span></label></div>
+                  <div class="category"><input type="radio" name="history-status" id="history-completed"><label for="history-completed">Completed <span>24</span></label></div>
+                  <div class="category"><input type="radio" name="history-status" id="history-refunded"><label for="history-refunded">Refunded <span>2</span></label></div>
+                  <div class="category"><input type="radio" name="history-status" id="history-voided"><label for="history-voided">Voided <span>1</span></label></div>
+                </div>
+                <div class="history-search-row">
+                  <label class="search history-search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input type="search" aria-label="Search transactions — design preview" placeholder="Search receipt, cashier or amount..." autocomplete="off"></label>
+                  <span class="history-cashiers"><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg>All cashiers</span>
+                </div>
+              </div>
+              <div class="transaction-scroll" role="region" aria-label="Scrollable transaction history, newest first" tabindex="0">
+                <table class="transaction-table">
+                  <caption class="sr-only">All 27 sample events on 08 December. Blue receipt numbers open four receipt examples. Refunds are negative; voided ticket values are excluded from net sales.</caption>
+                  <thead><tr><th scope="col">Receipt / time</th><th scope="col">Cashier</th><th scope="col">Payment</th><th scope="col">Status</th><th scope="col">Amount (TZS)</th></tr></thead>
+                  <tbody id="history-rows">
+                  <tr data-transaction="SAL-00153" data-status="completed">
+                    <td class="receipt-cell"><input class="receipt-radio" type="radio" name="receipt-example" id="receipt-cash" checked><label class="receipt-code" for="receipt-cash">SAL-00153<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></label><time class="transaction-time" datetime="2026-12-08T10:42:00+03:00">10:42 AM</time></td>
+                    <td class="cashier-cell"><span class="transaction-cashier"><span class="history-avatar" aria-hidden="true">AM</span>Amina M.</span></td>
+                    <td class="method-cell"><span class="transaction-method"><svg class="icon" aria-hidden="true"><use href="#i-cash"/></svg>Cash</span></td>
+                    <td class="status-cell"><span class="transaction-badge completed">Completed</span></td>
+                    <td class="amount-cell"><strong class="transaction-amount">12,500</strong></td>
+                  </tr>
+                  <tr data-transaction="SAL-00152" data-status="completed">
+                    <td class="receipt-cell"><span class="receipt-code">SAL-00152</span><time class="transaction-time" datetime="2026-12-08T10:36:00+03:00">10:36 AM</time></td>
+                    <td class="cashier-cell"><span class="transaction-cashier"><span class="history-avatar" aria-hidden="true">AM</span>Amina M.</span></td>
+                    <td class="method-cell"><span class="transaction-method"><svg class="icon" aria-hidden="true"><use href="#i-phone"/></svg>M-Pesa</span></td>
+                    <td class="status-cell"><span class="transaction-badge completed">Completed</span></td>
+                    <td class="amount-cell"><strong class="transaction-amount">7,500</strong></td>
+                  </tr>
+                  <tr data-transaction="SAL-00151" data-status="completed">
+                    <td class="receipt-cell"><span class="receipt-code">SAL-00151</span><time class="transaction-time" datetime="2026-12-08T10:30:00+03:00">10:30 AM</time></td>
+                    <td class="cashier-cell"><span class="transaction-cashier"><span class="history-avatar" aria-hidden="true">AM</span>Amina M.</span></td>
+                    <td class="method-cell"><span class="transaction-method"><svg class="icon" aria-hidden="true"><use href="#i-cash"/></svg>Cash</span></td>
+                    <td class="status-cell"><span class="transaction-badge completed">Completed</span></td>
+                    <td class="amount-cell"><strong class="transaction-amount">6,500</strong></td>
+                  </tr>
+                  <tr data-transaction="SAL-00150" data-status="completed">
+                    <td class="receipt-cell"><input class="receipt-radio" type="radio" name="receipt-example" id="receipt-split"><label class="receipt-code" for="receipt-split">SAL-00150<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></label><time class="transaction-time" datetime="2026-12-08T10:24:00+03:00">10:24 AM</time></td>
+                    <td class="cashier-cell"><span class="transaction-cashier"><span class="history-avatar" aria-hidden="true">AM</span>Amina M.</span></td>
+                    <td class="method-cell"><span class="transaction-method"><svg class="icon" aria-hidden="true"><use href="#i-split"/></svg>Split</span></td>
+                    <td class="status-cell"><span class="transaction-badge completed">Completed</span></td>
+                    <td class="amount-cell"><strong class="transaction-amount">9,500</strong></td>
+                  </tr>
+                  <tr data-transaction="SAL-00149" data-status="completed">
+                    <td class="receipt-cell"><span class="receipt-code">SAL-00149</span><time class="transaction-time" datetime="2026-12-08T10:18:00+03:00">10:18 AM</time></td>
+                    <td class="cashier-cell"><span class="transaction-cashier"><span class="history-avatar" aria-hidden="true">AM</span>Amina M.</span></td>
+                    <td class="method-cell"><span class="transaction-method"><svg class="icon" aria-hidden="true"><use href="#i-phone"/></svg>Airtel</span></td>
+                    <td class="status-cell"><span class="transaction-badge completed">Completed</span></td>
+                    <td class="amount-cell"><strong class="transaction-amount">4,000</strong></td>
+                  </tr>
+                  <tr data-transaction="SAL-00148" data-status="completed">
+                    <td class="receipt-cell"><span class="receipt-code">SAL-00148</span><time class="transaction-time" datetime="2026-12-08T10:12:00+03:00">10:12 AM</time></td>
+                    <td class="cashier-cell"><span class="transaction-cashier"><span class="history-avatar" aria-hidden="true">AM</span>Amina M.</span></td>
+                    <td class="method-cell"><span class="transaction-method"><svg class="icon" aria-hidden="true"><use href="#i-phone"/></svg>Tigo</span></td>
+                    <td class="status-cell"><span class="transaction-badge completed">Completed</span></td>
+                    <td class="amount-cell"><strong class="transaction-amount">3,500</strong></td>
+                  </tr>
+                  <tr data-transaction="REF-00010" data-status="refunded">
+                    <td class="receipt-cell"><span class="receipt-code">REF-00010</span><time class="transaction-time" datetime="2026-12-08T10:06:00+03:00">10:06 AM</time></td>
+                    <td class="cashier-cell"><span class="transaction-cashier"><span class="history-avatar" aria-hidden="true">AM</span>Amina M.</span></td>
+                    <td class="method-cell"><span class="transaction-method"><svg class="icon" aria-hidden="true"><use href="#i-phone"/></svg>M-Pesa</span></td>
+                    <td class="status-cell"><span class="transaction-badge refunded">Refunded</span></td>
+                    <td class="amount-cell"><strong class="transaction-amount">-2,500</strong></td>
+                  </tr>
+                  <tr data-transaction="SAL-00147" data-status="completed">
+                    <td class="receipt-cell"><span class="receipt-code">SAL-00147</span><time class="transaction-time" datetime="2026-12-08T10:02:00+03:00">10:02 AM</time></td>
+                    <td class="cashier-cell"><span class="transaction-cashier"><span class="history-avatar" aria-hidden="true">AM</span>Amina M.</span></td>
+                    <td class="method-cell"><span class="transaction-method"><svg class="icon" aria-hidden="true"><use href="#i-cash"/></svg>Cash</span></td>
+                    <td class="status-cell"><span class="transaction-badge completed">Completed</span></td>
+                    <td class="amount-cell"><strong class="transaction-amount">10,000</strong></td>
+                  </tr>
+                  <tr data-transaction="REF-00009" data-status="refunded">
+                    <td class="receipt-cell"><input class="receipt-radio" type="radio" name="receipt-example" id="receipt-refund"><label class="receipt-code" for="receipt-refund">REF-00009<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></label><time class="transaction-time" datetime="2026-12-08T09:55:00+03:00">9:55 AM</time></td>
+                    <td class="cashier-cell"><span class="transaction-cashier"><span class="history-avatar" aria-hidden="true">AM</span>Amina M.</span></td>
+                    <td class="method-cell"><span class="transaction-method"><svg class="icon" aria-hidden="true"><use href="#i-cash"/></svg>Cash</span></td>
+                    <td class="status-cell"><span class="transaction-badge refunded">Refunded</span></td>
+                    <td class="amount-cell"><strong class="transaction-amount">-12,500</strong></td>
+                  </tr>
+                  <tr data-transaction="SAL-00145" data-status="completed">
+                    <td class="receipt-cell"><span class="receipt-code">SAL-00145</span><time class="transaction-time" datetime="2026-12-08T09:49:00+03:00">9:49 AM</time></td>
+                    <td class="cashier-cell"><span class="transaction-cashier"><span class="history-avatar owner" aria-hidden="true">SA</span>Salim A.</span></td>
+                    <td class="method-cell"><span class="transaction-method"><svg class="icon" aria-hidden="true"><use href="#i-phone"/></svg>M-Pesa</span></td>
+                    <td class="status-cell"><span class="transaction-badge completed">Completed</span></td>
+                    <td class="amount-cell"><strong class="transaction-amount">12,000</strong></td>
+                  </tr>
+                  <tr data-transaction="SAL-00144" data-status="completed">
+                    <td class="receipt-cell"><span class="receipt-code">SAL-00144</span><time class="transaction-time" datetime="2026-12-08T09:43:00+03:00">9:43 AM</time></td>
+                    <td class="cashier-cell"><span class="transaction-cashier"><span class="history-avatar" aria-hidden="true">AM</span>Amina M.</span></td>
+                    <td class="method-cell"><span class="transaction-method"><svg class="icon" aria-hidden="true"><use href="#i-cash"/></svg>Cash</span></td>
+                    <td class="status-cell"><span class="transaction-badge completed">Completed</span></td>
+                    <td class="amount-cell"><strong class="transaction-amount">8,000</strong></td>
+                  </tr>
+                  <tr data-transaction="SAL-00143" data-status="completed">
+                    <td class="receipt-cell"><span class="receipt-code">SAL-00143</span><time class="transaction-time" datetime="2026-12-08T09:37:00+03:00">9:37 AM</time></td>
+                    <td class="cashier-cell"><span class="transaction-cashier"><span class="history-avatar owner" aria-hidden="true">SA</span>Salim A.</span></td>
+                    <td class="method-cell"><span class="transaction-method"><svg class="icon" aria-hidden="true"><use href="#i-cash"/></svg>Cash</span></td>
+                    <td class="status-cell"><span class="transaction-badge completed">Completed</span></td>
+                    <td class="amount-cell"><strong class="transaction-amount">15,000</strong></td>
+                  </tr>
+                  <tr data-transaction="SAL-00146" data-status="voided">
+                    <td class="receipt-cell"><input class="receipt-radio" type="radio" name="receipt-example" id="receipt-void"><label class="receipt-code" for="receipt-void">SAL-00146<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></label><time class="transaction-time" datetime="2026-12-08T09:30:00+03:00">9:30 AM</time></td>
+                    <td class="cashier-cell"><span class="transaction-cashier"><span class="history-avatar" aria-hidden="true">AM</span>Amina M.</span></td>
+                    <td class="method-cell"><span class="transaction-method">No payment</span></td>
+                    <td class="status-cell"><span class="transaction-badge voided">Voided</span></td>
+                    <td class="amount-cell"><strong class="transaction-amount">4,000</strong></td>
+                  </tr>
+                  <tr data-transaction="SAL-00142" data-status="completed">
+                    <td class="receipt-cell"><span class="receipt-code">SAL-00142</span><time class="transaction-time" datetime="2026-12-08T09:24:00+03:00">9:24 AM</time></td>
+                    <td class="cashier-cell"><span class="transaction-cashier"><span class="history-avatar" aria-hidden="true">AM</span>Amina M.</span></td>
+                    <td class="method-cell"><span class="transaction-method"><svg class="icon" aria-hidden="true"><use href="#i-phone"/></svg>M-Pesa</span></td>
+                    <td class="status-cell"><span class="transaction-badge completed">Completed</span></td>
+                    <td class="amount-cell"><strong class="transaction-amount">6,000</strong></td>
+                  </tr>
+                  <tr data-transaction="SAL-00141" data-status="completed">
+                    <td class="receipt-cell"><span class="receipt-code">SAL-00141</span><time class="transaction-time" datetime="2026-12-08T09:18:00+03:00">9:18 AM</time></td>
+                    <td class="cashier-cell"><span class="transaction-cashier"><span class="history-avatar" aria-hidden="true">AM</span>Amina M.</span></td>
+                    <td class="method-cell"><span class="transaction-method"><svg class="icon" aria-hidden="true"><use href="#i-cash"/></svg>Cash</span></td>
+                    <td class="status-cell"><span class="transaction-badge completed">Completed</span></td>
+                    <td class="amount-cell"><strong class="transaction-amount">5,500</strong></td>
+                  </tr>
+                  <tr data-transaction="SAL-00140" data-status="completed">
+                    <td class="receipt-cell"><span class="receipt-code">SAL-00140</span><time class="transaction-time" datetime="2026-12-08T09:12:00+03:00">9:12 AM</time></td>
+                    <td class="cashier-cell"><span class="transaction-cashier"><span class="history-avatar owner" aria-hidden="true">SA</span>Salim A.</span></td>
+                    <td class="method-cell"><span class="transaction-method"><svg class="icon" aria-hidden="true"><use href="#i-phone"/></svg>Airtel</span></td>
+                    <td class="status-cell"><span class="transaction-badge completed">Completed</span></td>
+                    <td class="amount-cell"><strong class="transaction-amount">9,000</strong></td>
+                  </tr>
+                  <tr data-transaction="SAL-00139" data-status="completed">
+                    <td class="receipt-cell"><span class="receipt-code">SAL-00139</span><time class="transaction-time" datetime="2026-12-08T09:06:00+03:00">9:06 AM</time></td>
+                    <td class="cashier-cell"><span class="transaction-cashier"><span class="history-avatar" aria-hidden="true">AM</span>Amina M.</span></td>
+                    <td class="method-cell"><span class="transaction-method"><svg class="icon" aria-hidden="true"><use href="#i-cash"/></svg>Cash</span></td>
+                    <td class="status-cell"><span class="transaction-badge completed">Completed</span></td>
+                    <td class="amount-cell"><strong class="transaction-amount">4,500</strong></td>
+                  </tr>
+                  <tr data-transaction="SAL-00138" data-status="completed">
+                    <td class="receipt-cell"><span class="receipt-code">SAL-00138</span><time class="transaction-time" datetime="2026-12-08T09:00:00+03:00">9:00 AM</time></td>
+                    <td class="cashier-cell"><span class="transaction-cashier"><span class="history-avatar" aria-hidden="true">AM</span>Amina M.</span></td>
+                    <td class="method-cell"><span class="transaction-method"><svg class="icon" aria-hidden="true"><use href="#i-phone"/></svg>Tigo</span></td>
+                    <td class="status-cell"><span class="transaction-badge completed">Completed</span></td>
+                    <td class="amount-cell"><strong class="transaction-amount">7,000</strong></td>
+                  </tr>
+                  <tr data-transaction="SAL-00137" data-status="completed">
+                    <td class="receipt-cell"><span class="receipt-code">SAL-00137</span><time class="transaction-time" datetime="2026-12-08T08:54:00+03:00">8:54 AM</time></td>
+                    <td class="cashier-cell"><span class="transaction-cashier"><span class="history-avatar owner" aria-hidden="true">SA</span>Salim A.</span></td>
+                    <td class="method-cell"><span class="transaction-method"><svg class="icon" aria-hidden="true"><use href="#i-phone"/></svg>M-Pesa</span></td>
+                    <td class="status-cell"><span class="transaction-badge completed">Completed</span></td>
+                    <td class="amount-cell"><strong class="transaction-amount">8,500</strong></td>
+                  </tr>
+                  <tr data-transaction="SAL-00136" data-status="completed">
+                    <td class="receipt-cell"><span class="receipt-code">SAL-00136</span><time class="transaction-time" datetime="2026-12-08T08:48:00+03:00">8:48 AM</time></td>
+                    <td class="cashier-cell"><span class="transaction-cashier"><span class="history-avatar" aria-hidden="true">AM</span>Amina M.</span></td>
+                    <td class="method-cell"><span class="transaction-method"><svg class="icon" aria-hidden="true"><use href="#i-cash"/></svg>Cash</span></td>
+                    <td class="status-cell"><span class="transaction-badge completed">Completed</span></td>
+                    <td class="amount-cell"><strong class="transaction-amount">2,500</strong></td>
+                  </tr>
+                  <tr data-transaction="SAL-00135" data-status="completed">
+                    <td class="receipt-cell"><span class="receipt-code">SAL-00135</span><time class="transaction-time" datetime="2026-12-08T08:42:00+03:00">8:42 AM</time></td>
+                    <td class="cashier-cell"><span class="transaction-cashier"><span class="history-avatar owner" aria-hidden="true">SA</span>Salim A.</span></td>
+                    <td class="method-cell"><span class="transaction-method"><svg class="icon" aria-hidden="true"><use href="#i-cash"/></svg>Cash</span></td>
+                    <td class="status-cell"><span class="transaction-badge completed">Completed</span></td>
+                    <td class="amount-cell"><strong class="transaction-amount">14,000</strong></td>
+                  </tr>
+                  <tr data-transaction="SAL-00134" data-status="completed">
+                    <td class="receipt-cell"><span class="receipt-code">SAL-00134</span><time class="transaction-time" datetime="2026-12-08T08:36:00+03:00">8:36 AM</time></td>
+                    <td class="cashier-cell"><span class="transaction-cashier"><span class="history-avatar" aria-hidden="true">AM</span>Amina M.</span></td>
+                    <td class="method-cell"><span class="transaction-method"><svg class="icon" aria-hidden="true"><use href="#i-phone"/></svg>M-Pesa</span></td>
+                    <td class="status-cell"><span class="transaction-badge completed">Completed</span></td>
+                    <td class="amount-cell"><strong class="transaction-amount">6,500</strong></td>
+                  </tr>
+                  <tr data-transaction="SAL-00133" data-status="completed">
+                    <td class="receipt-cell"><span class="receipt-code">SAL-00133</span><time class="transaction-time" datetime="2026-12-08T08:30:00+03:00">8:30 AM</time></td>
+                    <td class="cashier-cell"><span class="transaction-cashier"><span class="history-avatar" aria-hidden="true">AM</span>Amina M.</span></td>
+                    <td class="method-cell"><span class="transaction-method"><svg class="icon" aria-hidden="true"><use href="#i-phone"/></svg>Airtel</span></td>
+                    <td class="status-cell"><span class="transaction-badge completed">Completed</span></td>
+                    <td class="amount-cell"><strong class="transaction-amount">3,000</strong></td>
+                  </tr>
+                  <tr data-transaction="SAL-00132" data-status="completed">
+                    <td class="receipt-cell"><span class="receipt-code">SAL-00132</span><time class="transaction-time" datetime="2026-12-08T08:24:00+03:00">8:24 AM</time></td>
+                    <td class="cashier-cell"><span class="transaction-cashier"><span class="history-avatar owner" aria-hidden="true">SA</span>Salim A.</span></td>
+                    <td class="method-cell"><span class="transaction-method"><svg class="icon" aria-hidden="true"><use href="#i-cash"/></svg>Cash</span></td>
+                    <td class="status-cell"><span class="transaction-badge completed">Completed</span></td>
+                    <td class="amount-cell"><strong class="transaction-amount">11,000</strong></td>
+                  </tr>
+                  <tr data-transaction="SAL-00131" data-status="completed">
+                    <td class="receipt-cell"><span class="receipt-code">SAL-00131</span><time class="transaction-time" datetime="2026-12-08T08:18:00+03:00">8:18 AM</time></td>
+                    <td class="cashier-cell"><span class="transaction-cashier"><span class="history-avatar" aria-hidden="true">AM</span>Amina M.</span></td>
+                    <td class="method-cell"><span class="transaction-method"><svg class="icon" aria-hidden="true"><use href="#i-phone"/></svg>M-Pesa</span></td>
+                    <td class="status-cell"><span class="transaction-badge completed">Completed</span></td>
+                    <td class="amount-cell"><strong class="transaction-amount">4,500</strong></td>
+                  </tr>
+                  <tr data-transaction="SAL-00130" data-status="completed">
+                    <td class="receipt-cell"><span class="receipt-code">SAL-00130</span><time class="transaction-time" datetime="2026-12-08T08:12:00+03:00">8:12 AM</time></td>
+                    <td class="cashier-cell"><span class="transaction-cashier"><span class="history-avatar" aria-hidden="true">AM</span>Amina M.</span></td>
+                    <td class="method-cell"><span class="transaction-method"><svg class="icon" aria-hidden="true"><use href="#i-cash"/></svg>Cash</span></td>
+                    <td class="status-cell"><span class="transaction-badge completed">Completed</span></td>
+                    <td class="amount-cell"><strong class="transaction-amount">6,000</strong></td>
+                  </tr>
+                  <tr data-transaction="SAL-00129" data-status="completed">
+                    <td class="receipt-cell"><span class="receipt-code">SAL-00129</span><time class="transaction-time" datetime="2026-12-08T08:06:00+03:00">8:06 AM</time></td>
+                    <td class="cashier-cell"><span class="transaction-cashier"><span class="history-avatar owner" aria-hidden="true">SA</span>Salim A.</span></td>
+                    <td class="method-cell"><span class="transaction-method"><svg class="icon" aria-hidden="true"><use href="#i-cash"/></svg>Cash</span></td>
+                    <td class="status-cell"><span class="transaction-badge completed">Completed</span></td>
+                    <td class="amount-cell"><strong class="transaction-amount">13,500</strong></td>
+                  </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="history-list-footer"><span><span class="history-count-all">27 transactions</span><span class="history-count-completed">24 completed sales</span><span class="history-count-refunded">2 refund records</span><span class="history-count-voided">1 voided ticket</span> · Newest first</span><a class="history-detail-link" href="#receipt-details">View receipt<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a></div>
+            </div>
+            <p class="history-list-note"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>Select a blue receipt number to explore four sample receipts. The open receipt stays visible while you filter the list.</p>
+          </section>
+
+          <aside class="history-receipt" id="receipt-details" aria-labelledby="receipt-details-title">
+            <div class="history-receipt-heading"><h2 id="receipt-details-title">Receipt details</h2><button class="icon-button" type="button" disabled aria-label="Reprint receipt — not implemented in this design" title="Reprinting is not implemented in this design"><svg class="icon" aria-hidden="true"><use href="#i-print"/></svg></button></div>
+
+            <section class="history-receipt-view detail-cash" aria-labelledby="cash-receipt-title">
+              <div class="detail-id-row"><strong id="cash-receipt-title">#SAL-00153</strong><span class="transaction-badge completed">Completed</span></div>
+              <p class="detail-date">08 Dec 2026 · 10:42 AM · Till 01</p>
+              <div class="receipt-person"><svg class="icon" aria-hidden="true"><use href="#i-person"/></svg><span><strong>Walk-in customer</strong><small>Served by Amina M.</small></span></div>
+              <table class="receipt-table">
+                <caption class="sr-only">Items sold on SAL-00153, in TZS</caption>
+                <thead><tr><th scope="col">Item</th><th scope="col">Qty</th><th scope="col">Amount</th></tr></thead>
+                <tbody>
+                  <tr data-unit-price="6500"><td><span class="receipt-product"><span class="receipt-thumb"><span class="product-art rice" aria-hidden="true"></span></span><span><strong>Premium rice</strong><small>2 kg · 6,500 each</small></span></span></td><td>1</td><td>6,500</td></tr>
+                  <tr data-unit-price="1500"><td><span class="receipt-product"><span class="receipt-thumb"><span class="product-art cola" aria-hidden="true"></span></span><span><strong>Cola</strong><small>350 ml · 1,500 each</small></span></span></td><td>2</td><td>3,000</td></tr>
+                  <tr data-unit-price="3000"><td><span class="receipt-product"><span class="receipt-thumb"><span class="product-art milk" aria-hidden="true"></span></span><span><strong>Fresh milk</strong><small>1 litre · 3,000 each</small></span></span></td><td>1</td><td>3,000</td></tr>
+                </tbody>
+              </table>
+              <dl class="receipt-figures">
+                <div class="receipt-figure"><dt>Subtotal · 4 units</dt><dd>12,500</dd></div>
+                <div class="receipt-figure total"><dt>Total paid</dt><dd><small>TZS</small><span id="cash-receipt-total">12,500</span></dd></div>
+              </dl>
+              <div class="receipt-payment"><div class="receipt-payment-title"><span><svg class="icon" aria-hidden="true"><use href="#i-cash"/></svg>Cash payment</span><strong class="number">12,500</strong></div><div class="receipt-payment-row"><span>Cash received</span><strong class="number" id="history-cash-tendered">15,000</strong></div></div>
+              <div class="receipt-change"><span>Change returned</span><strong class="number">TZS <span id="history-change">2,500</span></strong></div>
+              <div class="receipt-activity">
+                <h3>Activity</h3>
+                <div class="receipt-event"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><span>Sale completed<small>Amina M. · Till 01</small></span><time datetime="2026-12-08T10:42:00+03:00">10:42</time></div>
+                <div class="receipt-event"><svg class="icon" aria-hidden="true"><use href="#i-receipt"/></svg><span>Receipt issued<small>Internal store receipt</small></span><time datetime="2026-12-08T10:42:00+03:00">10:42</time></div>
+              </div>
+              <div class="receipt-actions"><button class="button" type="button" popovertarget="refund-request"><svg class="icon" aria-hidden="true"><use href="#i-return"/></svg>Request refund</button><button class="button" type="button" disabled title="Voiding requires store-owner approval and a reason"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>Void · owner only</button></div>
+            </section>
+
+            <section class="history-receipt-view detail-split" aria-labelledby="split-receipt-title">
+              <div class="detail-id-row"><strong id="split-receipt-title">#SAL-00150</strong><span class="transaction-badge completed">Completed</span></div>
+              <p class="detail-date">08 Dec 2026 · 10:24 AM · Till 01</p>
+              <div class="receipt-person"><svg class="icon" aria-hidden="true"><use href="#i-person"/></svg><span><strong>Walk-in customer</strong><small>Served by Amina M.</small></span></div>
+              <table class="receipt-table"><caption class="sr-only">Items sold on SAL-00150, in TZS</caption><thead><tr><th scope="col">Item</th><th scope="col">Qty</th><th scope="col">Amount</th></tr></thead><tbody><tr data-unit-price="9500"><td><span class="receipt-product"><span class="receipt-thumb"><span class="product-art oil" aria-hidden="true"></span></span><span><strong>Cooking oil</strong><small>2 litres · 9,500 each</small></span></span></td><td>1</td><td>9,500</td></tr></tbody></table>
+              <dl class="receipt-figures"><div class="receipt-figure total"><dt>Total paid</dt><dd><small>TZS</small><span id="split-receipt-total">9,500</span></dd></div></dl>
+              <div class="receipt-payment"><div class="receipt-payment-title"><span><svg class="icon" aria-hidden="true"><use href="#i-split"/></svg>Split payment</span><strong>2 methods</strong></div><div class="receipt-payment-row"><span>Cash</span><strong class="number" id="split-cash">5,000</strong></div><div class="receipt-payment-row"><span>M-Pesa</span><strong class="number" id="split-mpesa">4,500</strong></div></div>
+              <div class="receipt-activity"><h3>Activity</h3><div class="receipt-event"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><span>Both payments recorded<small>Amina M. · Till 01</small></span><time datetime="2026-12-08T10:24:00+03:00">10:24</time></div></div>
+              <p class="receipt-audit neutral"><strong>One sale, two payment methods</strong>The receipt total is counted once. Each payment method keeps its own received amount.</p>
+            </section>
+
+            <section class="history-receipt-view detail-refund" aria-labelledby="refund-receipt-title">
+              <div class="detail-id-row"><strong id="refund-receipt-title">#REF-00009</strong><span class="transaction-badge refunded">Refunded</span></div>
+              <p class="detail-date">08 Dec 2026 · 9:55 AM · Till 01</p>
+              <div class="receipt-person"><svg class="icon" aria-hidden="true"><use href="#i-return"/></svg><span><strong>Return against SAL-00121</strong><small>Original sale: 07 Dec 2026</small></span></div>
+              <table class="receipt-table"><caption class="sr-only">Returned items on REF-00009, in TZS</caption><thead><tr><th scope="col">Returned item</th><th scope="col">Qty</th><th scope="col">Amount</th></tr></thead><tbody>
+                <tr data-unit-price="6500"><td><span class="receipt-product"><span class="receipt-thumb"><span class="product-art rice" aria-hidden="true"></span></span><span><strong>Premium rice</strong><small>2 kg bag</small></span></span></td><td>1</td><td>6,500</td></tr>
+                <tr data-unit-price="1500"><td><span class="receipt-product"><span class="receipt-thumb"><span class="product-art cola" aria-hidden="true"></span></span><span><strong>Cola</strong><small>350 ml bottle</small></span></span></td><td>2</td><td>3,000</td></tr>
+                <tr data-unit-price="3000"><td><span class="receipt-product"><span class="receipt-thumb"><span class="product-art milk" aria-hidden="true"></span></span><span><strong>Fresh milk</strong><small>1 litre carton</small></span></span></td><td>1</td><td>3,000</td></tr>
+              </tbody></table>
+              <dl class="receipt-figures"><div class="receipt-figure total"><dt>Amount refunded</dt><dd><small>TZS</small><span id="refund-record-total">12,500</span></dd></div></dl>
+              <div class="receipt-payment"><div class="receipt-payment-title"><span><svg class="icon" aria-hidden="true"><use href="#i-cash"/></svg>Returned in cash</span><strong class="number">12,500</strong></div><div class="receipt-payment-row"><span>Stock returned</span><strong>4 selling units</strong></div></div>
+              <div class="receipt-audit"><strong>Reason for refund</strong>Customer returned unopened goods.</div>
+              <div class="receipt-activity"><h3>Approval record</h3><div class="receipt-event"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><span>Approved by Salim A.<small>Processed by Amina M.</small></span><time datetime="2026-12-08T09:55:00+03:00">9:55</time></div></div>
+            </section>
+
+            <section class="history-receipt-view detail-void" aria-labelledby="void-receipt-title">
+              <div class="detail-id-row"><strong id="void-receipt-title">#SAL-00146</strong><span class="transaction-badge voided">Voided</span></div>
+              <p class="detail-date">08 Dec 2026 · 9:30 AM · Till 01</p>
+              <div class="receipt-person"><svg class="icon" aria-hidden="true"><use href="#i-person"/></svg><span><strong>Walk-in customer</strong><small>Ticket entered by Amina M.</small></span></div>
+              <table class="receipt-table"><caption class="sr-only">Voided ticket SAL-00146, in TZS</caption><thead><tr><th scope="col">Item</th><th scope="col">Qty</th><th scope="col">Amount</th></tr></thead><tbody><tr data-unit-price="4000"><td><span class="receipt-product"><span class="receipt-thumb"><span class="product-art juice" aria-hidden="true"></span></span><span><strong>Orange juice</strong><small>1 litre carton</small></span></span></td><td>1</td><td>4,000</td></tr></tbody></table>
+              <dl class="receipt-figures"><div class="receipt-figure"><dt>Voided ticket value</dt><dd class="number" id="void-ticket-value">4,000</dd></div><div class="receipt-figure total"><dt>Payment collected</dt><dd><small>TZS</small><span id="void-collected">0</span></dd></div></dl>
+              <div class="receipt-audit neutral"><strong>Reason for void</strong>Duplicate ticket created at till.<br>This ticket was not completed. No payment was collected and no stock was deducted.</div>
+              <div class="receipt-activity"><h3>Approval record</h3><div class="receipt-event"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg><span>Voided by Salim A.<small>Owner approval · Reason recorded</small></span><time datetime="2026-12-08T09:30:00+03:00">9:30</time></div></div>
+              <p class="receipt-audit neutral"><strong>Kept for your audit trail</strong>The ticket remains in history and is excluded from sales totals. There is no delete action.</p>
+            </section>
+            <p class="receipt-fiscal-note"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>Internal store record only. This preview is not a fiscal receipt.</p>
+          </aside>
+        </div>
+      </main>
+      <footer class="footer" id="history-preview-note"><span>Cashier view · Design preview. Transactions, receipts and downloads are sample data.</span><a href="index.html">Back to checkout<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a></footer>
+    </div>
+  </div>
+
+  <section class="history-popover" id="history-period" popover role="dialog" aria-labelledby="history-period-title">
+    <div class="history-popover-heading"><h2 id="history-period-title">Transaction period</h2><button class="icon-button" type="button" popovertarget="history-period" popovertargetaction="hide" aria-label="Close date preview"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <p>The sample history is fixed to 08 Dec 2026. Date fields are read-only, and applying a different period is not implemented.</p>
+    <div class="history-form history-date-pair"><label for="history-start">Start date<input id="history-start" type="date" value="2026-12-08" readonly></label><label for="history-end">End date<input id="history-end" type="date" value="2026-12-08" readonly></label></div>
+    <div class="history-popover-actions"><button class="button" type="button" popovertarget="history-period" popovertargetaction="hide">Close preview</button><button class="button" type="button" disabled>Apply period</button></div>
+  </section>
+  <section class="history-popover" id="refund-request" popover role="dialog" aria-labelledby="refund-request-title">
+    <div class="history-popover-heading"><h2 id="refund-request-title">Request a refund</h2><button class="icon-button" type="button" popovertarget="refund-request" popovertargetaction="hide" aria-label="Close refund-request preview"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <p>Read-only example for SAL-00153. A real refund needs owner approval and a reason. No refund will be processed here.</p>
+    <div class="history-form">
+      <label for="refund-source">Original receipt<input id="refund-source" value="SAL-00153 · 08 Dec 2026 · Cash" readonly></label>
+      <label for="refund-request-amount">Refund amount (TZS)<input class="number" id="refund-request-amount" value="12,500" readonly></label>
+      <label for="refund-request-reason">Reason (required)<textarea id="refund-request-reason" rows="3" readonly required>Customer requested a full return of unused goods.</textarea></label>
+    </div>
+    <p>Approval status: not submitted. This preview changes neither payment nor stock.</p>
+    <div class="history-popover-actions"><button class="button" type="button" popovertarget="refund-request" popovertargetaction="hide">Close preview</button><button class="button" type="button" disabled>Request approval</button></div>
+  </section>
+</body>
+</html>
