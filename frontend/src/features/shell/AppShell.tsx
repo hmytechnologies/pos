@@ -28,7 +28,7 @@ export function AppShell() {
   const [menuOpen, setMenuOpen] = useState(false)
 
   return (
-    <div className="grid min-h-dvh grid-cols-1 grid-rows-[auto_1fr] sm:grid-cols-[90px_minmax(0,1fr)] sm:grid-rows-1">
+    <div className="app-shell grid min-h-dvh grid-cols-1 grid-rows-[auto_1fr] sm:grid-cols-[90px_minmax(0,1fr)] sm:grid-rows-1">
       <a href="#main-content" className="sr-only z-10 rounded-control bg-surface px-4 py-3 font-bold focus:not-sr-only focus:absolute focus:top-3 focus:left-3">
         Skip to content
       </a>

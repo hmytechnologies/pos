@@ -20,6 +20,7 @@ import { Route as AppUsersRouteImport } from './routes/_app/users'
 import { Route as AppProductsIndexRouteImport } from './routes/_app/products/index'
 import { Route as AppProductsProductIdRouteImport } from './routes/_app/products/$productId'
 import { Route as AppProductsNewRouteImport } from './routes/_app/products/new'
+import { Route as AppReceiptsSaleIdRouteImport } from './routes/_app/receipts/$saleId'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/index'
 import { Route as AppSettingsReceiptRouteImport } from './routes/_app/settings/receipt'
 import { Route as AppSettingsTaxRouteImport } from './routes/_app/settings/tax'
@@ -87,6 +88,11 @@ const AppProductsNewRoute = AppProductsNewRouteImport.update({
   id: '/new',
   path: '/new',
   getParentRoute: () => AppProductsRoute,
+} as any)
+const AppReceiptsSaleIdRoute = AppReceiptsSaleIdRouteImport.update({
+  id: '/receipts/$saleId',
+  path: '/receipts/$saleId',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
   id: '/',
@@ -165,6 +171,7 @@ export interface FileRoutesByFullPath {
   '/users': typeof AppUsersRouteWithChildren
   '/products/$productId': typeof AppProductsProductIdRoute
   '/products/new': typeof AppProductsNewRoute
+  '/receipts/$saleId': typeof AppReceiptsSaleIdRoute
   '/settings/receipt': typeof AppSettingsReceiptRoute
   '/settings/tax': typeof AppSettingsTaxRoute
   '/stock/movements': typeof AppStockMovementsRoute
@@ -186,6 +193,7 @@ export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/products/$productId': typeof AppProductsProductIdRoute
   '/products/new': typeof AppProductsNewRoute
+  '/receipts/$saleId': typeof AppReceiptsSaleIdRoute
   '/settings/receipt': typeof AppSettingsReceiptRoute
   '/settings/tax': typeof AppSettingsTaxRoute
   '/stock/movements': typeof AppStockMovementsRoute
@@ -212,6 +220,7 @@ export interface FileRoutesById {
   '/_app/': typeof AppIndexRoute
   '/_app/products/$productId': typeof AppProductsProductIdRoute
   '/_app/products/new': typeof AppProductsNewRoute
+  '/_app/receipts/$saleId': typeof AppReceiptsSaleIdRoute
   '/_app/settings/receipt': typeof AppSettingsReceiptRoute
   '/_app/settings/tax': typeof AppSettingsTaxRoute
   '/_app/stock/movements': typeof AppStockMovementsRoute
@@ -239,6 +248,7 @@ export interface FileRouteTypes {
     | '/users'
     | '/products/$productId'
     | '/products/new'
+    | '/receipts/$saleId'
     | '/settings/receipt'
     | '/settings/tax'
     | '/stock/movements'
@@ -260,6 +270,7 @@ export interface FileRouteTypes {
     | '/'
     | '/products/$productId'
     | '/products/new'
+    | '/receipts/$saleId'
     | '/settings/receipt'
     | '/settings/tax'
     | '/stock/movements'
@@ -285,6 +296,7 @@ export interface FileRouteTypes {
     | '/_app/'
     | '/_app/products/$productId'
     | '/_app/products/new'
+    | '/_app/receipts/$saleId'
     | '/_app/settings/receipt'
     | '/_app/settings/tax'
     | '/_app/stock/movements'
@@ -384,6 +396,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/products/new'
       preLoaderRoute: typeof AppProductsNewRouteImport
       parentRoute: typeof AppProductsRoute
+    }
+    '/_app/receipts/$saleId': {
+      id: '/_app/receipts/$saleId'
+      path: '/receipts/$saleId'
+      fullPath: '/receipts/$saleId'
+      preLoaderRoute: typeof AppReceiptsSaleIdRouteImport
+      parentRoute: typeof AppRoute
     }
     '/_app/settings/': {
       id: '/_app/settings/'
@@ -567,6 +586,7 @@ interface AppRouteChildren {
   AppStockRoute: typeof AppStockRouteWithChildren
   AppUsersRoute: typeof AppUsersRouteWithChildren
   AppIndexRoute: typeof AppIndexRoute
+  AppReceiptsSaleIdRoute: typeof AppReceiptsSaleIdRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -576,6 +596,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppStockRoute: AppStockRouteWithChildren,
   AppUsersRoute: AppUsersRouteWithChildren,
   AppIndexRoute: AppIndexRoute,
+  AppReceiptsSaleIdRoute: AppReceiptsSaleIdRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

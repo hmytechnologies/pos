@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState, type SubmitEvent } from 'react'
+import { createPortal } from 'react-dom'
+import { useQuery } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import { Alert, buttonClass, inputClass, primaryButtonClass } from '../../components/ui'
 import { apiErrors, type Schemas } from '../../lib/api'
 import { formatTZS } from '../../lib/format'
+import { Receipt } from '../receipts/Receipt'
+import { saleReceiptQuery } from '../receipts/api'
 import { useCheckout } from './api'
 import type { CartLine } from './cart'
 import { checkoutRequest, clearPendingCheckout, prepareCheckout, type PendingCheckout } from './pendingCheckout'
@@ -42,6 +46,8 @@ export function Checkout({ session, cart, total, refreshing, quoteReady, recover
   const [uncertain, setUncertain] = useState(Boolean(recovery))
   const [sale, setSale] = useState<Schemas['Sale']>()
   const mutation = useCheckout()
+  const receipt = useQuery({ ...saleReceiptQuery(sale?.id ?? 0), enabled: Boolean(sale) })
+  const printedSale = useRef<number | null>(null)
   const busy = mutation.isPending || (refreshing && !pending)
   const due = pending?.expected_total ?? total
   const quickAmounts = [5000, 10000, 20000, 50000].filter((amount) => amount >= Number(due) && amount !== Number(due))
@@ -56,6 +62,16 @@ export function Checkout({ session, cart, total, refreshing, quoteReady, recover
   useEffect(() => {
     if (sale) newSaleButton.current?.focus()
   }, [sale])
+
+  useEffect(() => {
+    if (!sale || !receipt.data || printedSale.current === sale.id) return
+    const frame = requestAnimationFrame(() => {
+      printedSale.current = sale.id
+      window.print()
+      newSaleButton.current?.focus()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [sale, receipt.data])
 
   useEffect(() => {
     if (error && !busy) {
@@ -117,6 +133,7 @@ export function Checkout({ session, cart, total, refreshing, quoteReady, recover
       onKeyDown={(event) => {
         if (event.key === 'F9' || (event.key === 'Enter' && event.repeat)) event.preventDefault()
       }}>
+      {receipt.data && createPortal(<div className="receipt-print-only"><Receipt receipt={receipt.data} /></div>, document.body)}
       {sale ? <section className="checkout-complete" aria-live="polite" aria-atomic="true">
         <h2 id="checkout-title">Sale complete</h2>
         <p className="checkout-sale-number">{sale.number}</p>
@@ -125,6 +142,11 @@ export function Checkout({ session, cart, total, refreshing, quoteReady, recover
           <div><dt>Total</dt><dd>{formatTZS(sale.total)}</dd></div>
           <div><dt>Cash received</dt><dd>{formatTZS(sale.payments[0].tendered)}</dd></div>
         </dl>
+        {receipt.isError && <Alert>The sale is saved, but the receipt could not load. <button type="button" className={buttonClass} onClick={() => void receipt.refetch()}>Retry receipt</button></Alert>}
+        <div className="checkout-print-actions">
+          <button type="button" className={buttonClass} disabled={!receipt.data} onClick={() => { window.print(); newSaleButton.current?.focus() }}>Print receipt</button>
+          <a className={buttonClass} href={`/receipts/${sale.id}?copy=1`}>Reprint (COPY)</a>
+        </div>
         <button ref={newSaleButton} type="button" className={`${primaryButtonClass} checkout-confirm`} onClick={onNewSale}>New sale (Enter)</button>
       </section> : <form onSubmit={submit} className="checkout-form" aria-busy={busy}>
         <div className="checkout-heading">
