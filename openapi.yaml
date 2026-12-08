@@ -3,13 +3,75 @@ info:
   title: Retail POS API
   version: 0.1.0
 paths:
+  /api/auth/csrf:
+    get:
+      operationId: auth_csrf_retrieve
+      description: Sets the csrftoken cookie for the SPA. Call once before the first
+        POST.
+      tags:
+      - auth
+      responses:
+        '204':
+          description: No response body
+  /api/auth/login:
+    post:
+      operationId: auth_login_create
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Login'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Login'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Login'
+        required: true
+      security:
+      - csrfOnly: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionUser'
+          description: ''
+        '400':
+          description: Invalid credentials
+  /api/auth/logout:
+    post:
+      operationId: auth_logout_create
+      tags:
+      - auth
+      security:
+      - sessionAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/auth/me:
+    get:
+      operationId: auth_me_retrieve
+      description: The signed-in user and their resolved permissions. Not for polling
+        (D2).
+      tags:
+      - auth
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionUser'
+          description: ''
   /api/health:
     get:
       operationId: health_retrieve
       tags:
       - health
-      security:
-      - {}
       responses:
         '200':
           content:
@@ -23,6 +85,165 @@ paths:
               schema:
                 $ref: '#/components/schemas/Health'
           description: Database unreachable
+  /api/users:
+    get:
+      operationId: users_list
+      tags:
+      - users
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/User'
+          description: ''
+    post:
+      operationId: users_create
+      tags:
+      - users
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UserCreate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UserCreate'
+        required: true
+      security:
+      - sessionAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+  /api/users/{id}:
+    get:
+      operationId: users_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - users
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+    patch:
+      operationId: users_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - users
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedUserUpdate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedUserUpdate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedUserUpdate'
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+  /api/users/{id}/activate:
+    post:
+      operationId: users_activate_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - users
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+  /api/users/{id}/deactivate:
+    post:
+      operationId: users_deactivate_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - users
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+  /api/users/{id}/reset-password:
+    post:
+      operationId: users_reset_password_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - users
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordReset'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PasswordReset'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PasswordReset'
+        required: true
+      security:
+      - sessionAuth: []
+      responses:
+        '204':
+          description: No response body
 components:
   schemas:
     Health:
@@ -35,3 +256,203 @@ components:
       required:
       - database
       - status
+    Login:
+      type: object
+      properties:
+        identifier:
+          type: string
+          description: Username or phone number
+        password:
+          type: string
+      required:
+      - identifier
+      - password
+    PasswordReset:
+      type: object
+      properties:
+        password:
+          type: string
+      required:
+      - password
+    PatchedUserUpdate:
+      type: object
+      properties:
+        phone:
+          type: string
+          nullable: true
+          maxLength: 20
+        role:
+          $ref: '#/components/schemas/RoleEnum'
+        permission_grants:
+          type: array
+          items:
+            $ref: '#/components/schemas/PermissionCodeEnum'
+        permission_revokes:
+          type: array
+          items:
+            $ref: '#/components/schemas/PermissionCodeEnum'
+        discount_limit_pct:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+    PermissionCodeEnum:
+      enum:
+      - price_override
+      - discount_above_limit
+      - void_sale
+      - stock_adjust
+      - register_reopen
+      - view_cost_profit
+      - manage_users
+      - manage_settings
+      - manage_products
+      - receive_stock
+      - view_reports
+      - approve
+      - resume_held
+      type: string
+      description: |-
+        * `price_override` - price_override
+        * `discount_above_limit` - discount_above_limit
+        * `void_sale` - void_sale
+        * `stock_adjust` - stock_adjust
+        * `register_reopen` - register_reopen
+        * `view_cost_profit` - view_cost_profit
+        * `manage_users` - manage_users
+        * `manage_settings` - manage_settings
+        * `manage_products` - manage_products
+        * `receive_stock` - receive_stock
+        * `view_reports` - view_reports
+        * `approve` - approve
+        * `resume_held` - resume_held
+    RoleEnum:
+      enum:
+      - owner
+      - manager
+      - cashier
+      - stock_keeper
+      type: string
+      description: |-
+        * `owner` - Owner
+        * `manager` - Manager
+        * `cashier` - Cashier
+        * `stock_keeper` - Stock keeper
+    SessionUser:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        username:
+          type: string
+          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
+            only.
+          pattern: ^[\w.@+-]+$
+          maxLength: 150
+        role:
+          $ref: '#/components/schemas/RoleEnum'
+        permissions:
+          type: array
+          items:
+            type: string
+          readOnly: true
+      required:
+      - id
+      - permissions
+      - username
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        username:
+          type: string
+          readOnly: true
+          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
+            only.
+        phone:
+          type: string
+          readOnly: true
+          nullable: true
+        role:
+          allOf:
+          - $ref: '#/components/schemas/RoleEnum'
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+          title: Active
+          description: Designates whether this user should be treated as active. Unselect
+            this instead of deleting accounts.
+        permission_grants:
+          readOnly: true
+        permission_revokes:
+          readOnly: true
+        discount_limit_pct:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          readOnly: true
+        effective_permissions:
+          type: array
+          items:
+            type: string
+          readOnly: true
+        last_login:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - discount_limit_pct
+      - effective_permissions
+      - id
+      - is_active
+      - last_login
+      - permission_grants
+      - permission_revokes
+      - phone
+      - role
+      - username
+    UserCreate:
+      type: object
+      properties:
+        phone:
+          type: string
+          nullable: true
+          maxLength: 20
+        role:
+          $ref: '#/components/schemas/RoleEnum'
+        permission_grants:
+          type: array
+          items:
+            $ref: '#/components/schemas/PermissionCodeEnum'
+        permission_revokes:
+          type: array
+          items:
+            $ref: '#/components/schemas/PermissionCodeEnum'
+        discount_limit_pct:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+        username:
+          type: string
+          maxLength: 150
+          pattern: ^[\w.@+-]+$
+        password:
+          type: string
+          writeOnly: true
+      required:
+      - password
+      - role
+      - username
+  securitySchemes:
+    csrfOnly:
+      type: apiKey
+      in: cookie
+      name: csrftoken
+    sessionAuth:
+      type: apiKey
+      in: cookie
+      name: sessionid

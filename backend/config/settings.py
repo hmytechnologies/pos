@@ -31,6 +31,10 @@ DEBUG = env("DJANGO_DEBUG", "0") == "1"
 SECRET_KEY = env("DJANGO_SECRET_KEY", "dev-only-insecure-key" if DEBUG else None)
 ALLOWED_HOSTS = [h for h in env("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h]
 
+# Caddy terminates TLS and forwards plain HTTP; trust its header so CSRF origin checks work.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+CSRF_TRUSTED_ORIGINS = [o for o in env("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",") if o]
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
@@ -41,6 +45,8 @@ INSTALLED_APPS = [
     "rest_framework",
     "drf_spectacular",
     "apps.core",
+    "apps.accounts",
+    "apps.store",
 ]
 
 MIDDLEWARE = [
@@ -97,6 +103,8 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+AUTH_USER_MODEL = "accounts.User"
+AUTHENTICATION_BACKENDS = ["apps.accounts.backends.IdentifierBackend"]
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # D2: session cookie auth, 30-minute idle timeout, no background polling.
@@ -109,11 +117,17 @@ CSRF_COOKIE_SECURE = not DEBUG
 
 REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
-    "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
+    "DEFAULT_AUTHENTICATION_CLASSES": ["apps.accounts.authentication.SessionAuth401"],
+    # Fail closed: every view must declare its own permission class.
+    "DEFAULT_PERMISSION_CLASSES": ["apps.accounts.drf_permissions.Undeclared"],
 }
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "Retail POS API",
     "VERSION": "0.1.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    "ENUM_NAME_OVERRIDES": {
+        "PermissionCodeEnum": "apps.accounts.permissions.PERMISSION_CODES",
+        "RoleEnum": "apps.accounts.permissions.Role.choices",
+    },
 }

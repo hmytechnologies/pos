@@ -24,7 +24,7 @@ dev = [
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings"
-testpaths = ["tests"]
+testpaths = ["tests", "apps"]
 addopts = "-q"
 
 [tool.ruff]
@@ -43,3 +43,14 @@ exclude = ["migrations"]
 
 [tool.django-stubs]
 django_settings_module = "config.settings"
+
+[[tool.mypy.overrides]]
+module = ["apps.accounts.tests.*", "tests.*"]
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+disallow_untyped_calls = false
+disable_error_code = ["index", "type-arg", "union-attr"]
+
+[[tool.mypy.overrides]]
+module = ["apps.accounts.schema"]
+disallow_untyped_calls = false

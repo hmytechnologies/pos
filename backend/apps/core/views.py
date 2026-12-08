@@ -1,10 +1,11 @@
 from django.db import connection
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import serializers, status
-from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+from apps.accounts.drf_permissions import Public
 
 
 class HealthSerializer(serializers.Serializer[dict[str, str]]):
@@ -14,7 +15,7 @@ class HealthSerializer(serializers.Serializer[dict[str, str]]):
 
 class HealthView(APIView):
     # Public on purpose: used by the SPA smoke test and uptime checks.
-    permission_classes = [AllowAny]
+    permission_classes = [Public]
     authentication_classes: list[type] = []
 
     @extend_schema(
