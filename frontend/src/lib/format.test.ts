@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { formatDate, formatDateTime } from './format'
+import { formatDate, formatDateTime, formatTZS } from './format'
 
 it('shows UTC timestamps as DD/MM/YYYY HH:mm in EAT', () => {
   expect(formatDateTime('2026-12-07T22:30:00Z')).toBe('08/12/2026 01:30')
@@ -8,4 +8,11 @@ it('shows UTC timestamps as DD/MM/YYYY HH:mm in EAT', () => {
 it('reorders a plain API date without shifting its calendar day', () => {
   expect(formatDate('2026-12-08')).toBe('08/12/2026')
   expect(formatDate('2024-02-29')).toBe('29/02/2024')
+})
+
+it('formats TZS without decimals and rounds half up for display', () => {
+  expect(formatTZS('12500.00')).toBe('TZS 12,500')
+  expect(formatTZS('12500.50')).toBe('TZS 12,501')
+  expect(formatTZS('12500.49')).toBe('TZS 12,500')
+  expect(formatTZS('0.00')).toBe('TZS 0')
 })

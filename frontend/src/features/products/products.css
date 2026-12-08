@@ -1,0 +1,87 @@
+.product-table th,
+.product-table td {
+  padding: 15px 16px;
+  overflow-wrap: anywhere;
+}
+
+.product-table th {
+  border-bottom: 1px solid var(--color-line);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.product-table tbody tr {
+  border-bottom: 1px solid var(--color-line);
+}
+
+.product-table tbody tr:last-child {
+  border-bottom: 0;
+}
+
+.product-table tbody tr:hover {
+  background: #f8fbff;
+}
+
+.product-table .product-name {
+  min-width: 150px;
+  max-width: 280px;
+}
+
+.product-table .product-empty {
+  padding: 36px 20px;
+}
+
+@media (max-width: 759px) {
+  .product-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .product-table,
+  .product-table tbody {
+    display: block;
+  }
+
+  .product-table tbody tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px 20px;
+    padding: 20px;
+  }
+
+  .product-table td {
+    display: block;
+    padding: 0;
+  }
+
+  .product-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 4px;
+    color: var(--color-muted);
+    font-weight: 400;
+  }
+
+  .product-table .product-name {
+    grid-column: 1 / -1;
+    min-width: 0;
+    max-width: none;
+    padding-right: 75px;
+    font-size: 13px;
+  }
+
+  .product-table .product-status {
+    position: absolute;
+    top: 18px;
+    right: 20px;
+  }
+
+  .product-table .product-empty {
+    grid-column: 1 / -1;
+    padding: 12px 0;
+  }
+}

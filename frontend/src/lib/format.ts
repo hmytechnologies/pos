@@ -17,3 +17,7 @@ export function formatDate(iso: string): string {
   const [year, month, day] = iso.split('-')
   return `${day}/${month}/${year}`
 }
+
+export function formatTZS(amount: string): string {
+  return `TZS ${new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(Number(amount))}`
+}

@@ -21,6 +21,7 @@ const paths = {
   ),
   shield: <path d="m12 2 8 3v6c0 5-8 11-8 11S4 16 4 11V5l8-3ZM8 11l3 3 5-5" />,
   plus: <path d="M12 5v14M5 12h14" />,
+  box: <path d="m12 3 9 5v8l-9 5-9-5V8l9-5ZM3 8l9 5 9-5M12 13v8M7.5 5.5l9 5" />,
   arrow: <path d="M4 12h16M14 6l6 6-6 6" />,
   chevron: <path d="m7 10 5 5 5-5" />,
   check: <path d="m5 12 4 4L19 6" />,
