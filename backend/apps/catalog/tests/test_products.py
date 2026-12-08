@@ -10,7 +10,7 @@ def payload(**over: object) -> dict[str, object]:
     body: dict[str, object] = {
         "sku": "SUG-1KG",
         "name": "Sugar 1kg",
-        "unit": Unit.objects.get(code="pcs").pk,
+        "unit": Unit.objects.get(code="piece").pk,
         "last_cost": "2000.00",
         "retail_price": "2500.00",
         "tax_category": "standard",
@@ -201,4 +201,4 @@ def test_categories_unique_case_insensitive_and_renamable(owner_client: APIClien
 @pytest.mark.django_db
 def test_units_seeded(owner_client: APIClient):
     units = {u["code"]: u["allows_fraction"] for u in owner_client.get("/api/units").json()}
-    assert units == {"pcs": False, "kg": True, "litre": True}
+    assert units == {"piece": False, "kg": True, "litre": True, "box": False, "carton": False}

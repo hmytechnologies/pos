@@ -11,7 +11,7 @@ N = 10_000
 
 @pytest.mark.django_db
 def test_search_p95_under_one_second_with_10k_products(owner_client: APIClient):
-    unit = Unit.objects.get(code="pcs")
+    unit = Unit.objects.get(code="piece")
     Product.objects.bulk_create(
         Product(
             sku=f"SKU{i:06d}",

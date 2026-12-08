@@ -143,7 +143,7 @@ def test_receipt_needs_at_least_one_line_and_non_negative_cost(
 
 @pytest.mark.django_db
 def test_fractional_quantities_follow_the_unit(keeper_client: APIClient, make_product):
-    piece, kg = make_product("pcs"), make_product("kg")
+    piece, kg = make_product("piece"), make_product("kg")
     bad = keeper_client.post(
         "/api/inventory/receipts", receipt_body((piece, "1.5", "5")), format="json"
     )

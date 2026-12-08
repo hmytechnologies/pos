@@ -22,7 +22,7 @@ concurrent = pytest.mark.django_db(transaction=True)
 
 @pytest.fixture
 def seeded(transactional_db: None) -> None:
-    Unit.objects.get_or_create(code="pcs")
+    Unit.objects.get_or_create(code="piece")
     store = Store.load()
     Branch.objects.get_or_create(code="MAIN", defaults={"store": store, "name": "Main branch"})
 

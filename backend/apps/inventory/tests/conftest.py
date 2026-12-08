@@ -37,7 +37,7 @@ def cashier_client(make_user: UserFactory) -> APIClient:  # noqa: F811
 def make_product(db: None) -> Callable[..., Product]:
     counter = iter(range(1, 10_000))
 
-    def make(unit: str = "pcs", **kwargs: object) -> Product:
+    def make(unit: str = "piece", **kwargs: object) -> Product:
         n = next(counter)
         defaults: dict[str, object] = {
             "sku": f"P{n}",
