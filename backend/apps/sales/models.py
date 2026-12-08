@@ -121,17 +121,23 @@ class SaleLine(models.Model):
     qty = models.DecimalField(**QTY)
     unit_price = models.DecimalField(**MONEY)
     unit_cost = models.DecimalField(**MONEY)
-    line_discount = models.DecimalField(**MONEY, default=0)
+    line_total = models.DecimalField(**MONEY, help_text="qty × unit price, before discounts.")
+    line_discount = models.DecimalField(**MONEY, default=0, help_text="This line's own discount.")
+    sale_discount_share = models.DecimalField(
+        **MONEY, default=0, help_text="This line's share of the sale discount."
+    )
     tax_category = models.CharField(max_length=20, choices=TaxCategory.choices)
     tax_rate = models.DecimalField(**RATE)
-    line_total = models.DecimalField(**MONEY)
 
     class Meta:
         ordering = ["sale_id", "line_no"]
         constraints = [
             models.UniqueConstraint(fields=["sale", "line_no"], name="saleline_no_unique"),
             models.CheckConstraint(
-                condition=Q(qty__gt=0) & Q(line_discount__gte=0) & Q(line_total__gte=0),
+                condition=Q(qty__gt=0)
+                & Q(line_discount__gte=0)
+                & Q(sale_discount_share__gte=0)
+                & Q(line_total__gte=F("line_discount") + F("sale_discount_share")),
                 name="saleline_amounts_valid",
             ),
         ]
@@ -146,3 +152,9 @@ class SaleLine(models.Model):
 
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         raise RuntimeError("Sale lines are immutable.")
+
+    @property
+    def net_total(self) -> Decimal:
+        """What the line costs after its own discount and its share of the sale discount."""
+        net: Decimal = self.line_total - self.line_discount - self.sale_discount_share
+        return net

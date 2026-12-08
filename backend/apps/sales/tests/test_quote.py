@@ -28,6 +28,7 @@ def test_spec_example_zanzibar_standard(cashier_client, make_product):
     body = resp.json()
     assert body["subtotal"] == "2300.00"
     assert body["discount_total"] == "0.00"
+    assert body["sale_discount"] == "0.00"
     assert body["total"] == "2300.00"
     assert body["vat_total"] == "300.00"
     assert body["vat"] == [
@@ -41,10 +42,14 @@ def test_spec_example_zanzibar_standard(cashier_client, make_product):
         "unit_code": "piece",
         "allows_fraction": False,
         "qty": "2.000",
+        "list_price": "1150.00",
         "unit_price": "1150.00",
         "tax_category": "standard",
         "tax_rate": "15.0000",
         "line_total": "2300.00",
+        "line_discount": "0.00",
+        "sale_discount_share": "0.00",
+        "net_total": "2300.00",
     }  # never cost
 
 
@@ -139,6 +144,7 @@ def test_empty_cart_quotes_zero(cashier_client):
     assert body == {
         "lines": [],
         "subtotal": "0.00",
+        "sale_discount": "0.00",
         "discount_total": "0.00",
         "vat": [],
         "vat_total": "0.00",

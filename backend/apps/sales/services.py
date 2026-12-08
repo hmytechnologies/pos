@@ -5,13 +5,16 @@ import hashlib
 import json
 from dataclasses import dataclass
 from decimal import Decimal
+from fractions import Fraction
 from typing import Any
 from uuid import UUID
 
 from django.db import IntegrityError, connection, transaction
 from rest_framework.exceptions import ValidationError
 
-from apps.accounts.models import User
+from apps.accounts import approvals
+from apps.accounts.models import Approval, ApprovalAction, User
+from apps.accounts.permissions import has_permission
 from apps.catalog.models import Product
 from apps.core.dates import today_eat
 from apps.fiscal import services as fiscal
@@ -23,36 +26,111 @@ from apps.payments import services as payments
 from apps.payments.models import Payment
 from apps.payments.services import PaymentInput
 from apps.registers.services import lock_open_session
+from apps.store import audit
 from apps.store.models import Store
 from apps.tax.services import rate_for
 
 from .models import Sale, SaleCounter, SaleLine
-from .pricing import CENT, TaxedAmount, Totals, line_total, totals
+from .pricing import (
+    CENT,
+    ZERO,
+    DiscountKind,
+    TaxedAmount,
+    Totals,
+    discount_amount,
+    discount_pct,
+    is_whole_tzs,
+    line_total,
+    spread,
+    stacked_pct,
+    totals,
+)
 
 MAX_LINES = 200
 MAX_MONEY = Decimal("999999999999.99")  # numeric(14,2)
 
 
 @dataclass(frozen=True)
+class DiscountInput:
+    kind: str  # DiscountKind
+    value: Decimal  # percent, or whole TZS
+    reason: str
+    approval: str = ""  # token from POST /api/approvals when the discount needs one
+
+
+@dataclass(frozen=True)
+class PriceOverrideInput:
+    unit_price: Decimal
+    reason: str
+    approval: str = ""
+
+
+@dataclass(frozen=True)
 class CartLineInput:
     product_id: int
     qty: Decimal
+    price_override: PriceOverrideInput | None = None
+    discount: DiscountInput | None = None
 
 
 @dataclass(frozen=True)
 class QuoteLine:
     product: Product
     qty: Decimal
-    unit_price: Decimal
+    list_price: Decimal  # the product's retail price
+    unit_price: Decimal  # the price charged: the list price unless overridden
     tax_category: str
     tax_rate: Decimal
-    line_total: Decimal
+    line_total: Decimal  # qty × unit price, before discounts
+    line_discount: Decimal  # this line's own discount
+    sale_discount_share: Decimal
+    price_override: PriceOverrideInput | None  # None if the price is the list price
+    discount: DiscountInput | None
+
+    @property
+    def net_total(self) -> Decimal:
+        return self.line_total - self.line_discount - self.sale_discount_share
+
+
+@dataclass(frozen=True)
+class Approved:
+    """A manager approval the cart needs, with the approval that covers it."""
+
+    action: str
+    line: int | None  # index into the cart lines; None for the sale discount
+    approval: Approval
 
 
 @dataclass(frozen=True)
 class Quote:
     lines: list[QuoteLine]
     totals: Totals
+    sale_discount: Decimal
+    sale_discount_input: DiscountInput | None
+    approvals: list[Approved]
+
+
+@dataclass(frozen=True)
+class NeededApproval:
+    action: str
+    line: int | None  # index into the cart lines; None for the sale discount
+    target: approvals.Target  # what to send to POST /api/approvals with the PIN
+
+
+class ApprovalRequiredError(Exception):
+    """A discount or price override needs a manager's approval the cart does not carry (403)."""
+
+    def __init__(self, needed: list[NeededApproval]) -> None:
+        super().__init__(approvals.approval_needed_message(n.action for n in needed))
+        self.needed = needed
+
+
+class ApprovalInvalidError(Exception):
+    """An approval token was refused: used, expired, or for something else (403)."""
+
+    def __init__(self, message: str, needed: NeededApproval) -> None:
+        super().__init__(message)
+        self.needed = [needed]
 
 
 def _line_errors(
@@ -62,6 +140,7 @@ def _line_errors(
     errors: dict[int, dict[str, list[str]]] = {}
     for index, line in enumerate(lines):
         product = products.get(line.product_id)
+        override = line.price_override
         if product is None:
             errors[index] = {"product": ["Product not found."]}
         elif not product.is_active:
@@ -70,14 +149,46 @@ def _line_errors(
             errors[index] = {"qty": ["Quantity must be greater than zero."]}
         elif problem := qty_problem(product, line.qty):
             errors[index] = {"qty": [problem]}
+        elif override is not None and override.unit_price <= 0:
+            errors[index] = {"price_override": ["The price must be greater than zero."]}
+        elif override is not None and not override.reason.strip():
+            errors[index] = {"price_override": ["Give a reason for the price change."]}
     return errors
 
 
-def quote(lines: list[CartLineInput]) -> Quote:
-    """Price the cart at today's retail prices and the store's VAT rates (D6, D8).
+def _discount_problem(base: Decimal, discount: DiscountInput, of: str) -> str | None:
+    """Why `discount` cannot be taken off `base` (the `of` total), or None."""
+    if discount.kind not in DiscountKind.values:
+        return "Choose a percent or an amount."
+    if discount.value <= 0:
+        return "A discount must be greater than zero."
+    if discount.kind == DiscountKind.PERCENT and discount.value > 100:
+        return "A discount cannot be more than 100%."
+    if discount.kind == DiscountKind.AMOUNT and not is_whole_tzs(discount.value):
+        return "Enter the discount in whole shillings."
+    if discount_amount(base, discount.kind, discount.value) > base:
+        return f"A discount larger than the {of} total is refused."
+    return None
+
+
+def quote(
+    actor: User,
+    lines: list[CartLineInput],
+    sale_discount: DiscountInput | None = None,
+    *,
+    lock_approvals: bool = False,
+) -> Quote:
+    """Price the cart for `actor` at today's prices and the store's VAT rates (D6, D8).
+
+    A price override replaces the retail price. Each line's own discount comes off
+    its total; the sale discount comes off what is left and is spread over the lines
+    pro rata. VAT is then taken from the discounted totals.
 
     Line errors come back under `lines`, keyed by line index, so the till can mark the
-    line at fault. A missing tax rate raises `NoTaxRateError`; it is never 0%.
+    line at fault. A discount above `actor`'s limit, or a price override they may not
+    make, raises `ApprovalRequiredError` unless it carries a manager's approval token;
+    a bad token raises `ApprovalInvalidError`. A missing tax rate raises
+    `NoTaxRateError`; it is never 0%.
     """
     if len(lines) > MAX_LINES:
         raise ValidationError({"lines": [f"A cart holds at most {MAX_LINES} lines."]})
@@ -86,30 +197,178 @@ def quote(lines: list[CartLineInput]) -> Quote:
     if errors:
         raise ValidationError({"lines": errors})
 
+    gross: list[Decimal] = []
+    own: list[Decimal] = []
+    for index, line in enumerate(lines):
+        product = products[line.product_id]
+        override = _effective_override(line, product)
+        amount = line_total(line.qty, override.unit_price if override else product.retail_price)
+        gross.append(amount)
+        own.append(ZERO)
+        if line.discount is not None:
+            if problem := _discount_problem(amount, line.discount, "line"):
+                errors[index] = {"discount": [problem]}
+            else:
+                own[index] = discount_amount(amount, line.discount.kind, line.discount.value)
+    if errors:
+        raise ValidationError({"lines": errors})
+
+    nets = [g - d for g, d in zip(gross, own, strict=True)]
+    sale_amount = ZERO
+    if sale_discount is not None:
+        if problem := _discount_problem(sum(nets, ZERO), sale_discount, "sale"):
+            raise ValidationError({"sale_discount": [problem]})
+        sale_amount = discount_amount(sum(nets, ZERO), sale_discount.kind, sale_discount.value)
+    shares = spread(sale_amount, nets)
+
     jurisdiction = Store.load().jurisdiction if lines else ""
     on = today_eat()
     rates: dict[str, Decimal] = {}
     priced: list[QuoteLine] = []
-    for line in lines:
+    for index, line in enumerate(lines):
         product = products[line.product_id]
         category = product.tax_category
         if category not in rates:
             rates[category] = rate_for(category, jurisdiction, on)
-        amount = line_total(line.qty, product.retail_price)
+        override = _effective_override(line, product)
         priced.append(
             QuoteLine(
                 product=product,
                 qty=line.qty,
-                unit_price=product.retail_price,
+                list_price=product.retail_price,
+                unit_price=override.unit_price if override else product.retail_price,
                 tax_category=category,
                 tax_rate=rates[category],
-                line_total=amount,
+                line_total=gross[index],
+                line_discount=own[index],
+                sale_discount_share=shares[index],
+                price_override=override,
+                discount=line.discount,
             )
         )
-    result = totals(TaxedAmount(p.tax_category, p.tax_rate, p.line_total) for p in priced)
+    result = totals(
+        TaxedAmount(
+            p.tax_category, p.tax_rate, p.line_total, p.line_discount + p.sale_discount_share
+        )
+        for p in priced
+    )
     if result.subtotal > MAX_MONEY:
         raise ValidationError({"lines": ["The cart total is too large."]})
-    return Quote(lines=priced, totals=result)
+    approved = _approvals(actor, priced, sale_discount, lock=lock_approvals)
+    return Quote(
+        lines=priced,
+        totals=result,
+        sale_discount=sale_amount,
+        sale_discount_input=sale_discount,
+        approvals=approved,
+    )
+
+
+REASON_ABOVE_LIMIT = "Give a reason for a discount above the usual limit."
+
+
+def _effective_override(line: CartLineInput, product: Product) -> PriceOverrideInput | None:
+    """The line's price override, or None if it asks for the list price anyway."""
+    override = line.price_override
+    if override is None or override.unit_price == product.retail_price:
+        return None
+    return override
+
+
+def _approvals(
+    actor: User, lines: list[QuoteLine], sale_discount: DiscountInput | None, *, lock: bool
+) -> list[Approved]:
+    """Check which approvals the cart needs and that it carries valid ones (D4).
+
+    Without `price_override`, any price override needs approval. A line discount is
+    above the limit if it is more than `actor.discount_limit_pct` of the line; so is a
+    sale discount that, on top of a line's own discount, takes more than the limit off
+    any line. Limits compare exact percentages, before rounding to whole TZS.
+
+    A discount above the limit needs a reason, and, without `discount_above_limit`,
+    an approval (whose request carries the reason). A discount within the limit needs
+    neither. A token sent for something that needs no approval is ignored.
+    """
+    limit = Fraction(actor.discount_limit_pct)
+    unlimited = has_permission(actor, "discount_above_limit")
+    needs: list[tuple[NeededApproval, str, dict[str, Any]]] = []
+    no_reason: dict[int, dict[str, list[str]]] = {}
+    own_pcts: list[Fraction] = []
+    for index, q in enumerate(lines):
+        override, discount = q.price_override, q.discount
+        target = approvals.Target(product=q.product.pk, qty=q.qty)
+        if override is not None and not has_permission(actor, "price_override"):
+            needs.append(
+                (
+                    NeededApproval(ApprovalAction.PRICE_OVERRIDE, index, target),
+                    override.approval,
+                    approvals.price_override_payload(target, override.unit_price, override.reason),
+                )
+            )
+        if discount is None:
+            own_pcts.append(Fraction(0))
+            continue
+        pct = discount_pct(q.line_total, discount.kind, discount.value)
+        own_pcts.append(pct)
+        if pct <= limit:
+            continue
+        if unlimited:
+            if not discount.reason.strip():
+                no_reason[index] = {"discount": [REASON_ABOVE_LIMIT]}
+        else:
+            needs.append(
+                (
+                    NeededApproval(ApprovalAction.DISCOUNT_ABOVE_LIMIT, index, target),
+                    discount.approval,
+                    approvals.discount_payload(
+                        target, discount.kind, discount.value, discount.reason
+                    ),
+                )
+            )
+    if no_reason:
+        raise ValidationError({"lines": no_reason})
+    if sale_discount is not None:
+        base = sum((q.line_total - q.line_discount for q in lines), ZERO)
+        sale_pct = discount_pct(base, sale_discount.kind, sale_discount.value)
+        worst = max(
+            (
+                stacked_pct(pct, sale_pct)
+                for pct, q in zip(own_pcts, lines, strict=True)
+                if q.line_total > q.line_discount  # a fully discounted line takes no share
+            ),
+            default=sale_pct,
+        )
+        if worst > limit and unlimited and not sale_discount.reason.strip():
+            raise ValidationError({"sale_discount": [REASON_ABOVE_LIMIT]})
+        if worst > limit and not unlimited:
+            sale_target = approvals.Target(sale_total=base)
+            needs.append(
+                (
+                    NeededApproval(ApprovalAction.DISCOUNT_ABOVE_LIMIT, None, sale_target),
+                    sale_discount.approval,
+                    approvals.discount_payload(
+                        sale_target, sale_discount.kind, sale_discount.value, sale_discount.reason
+                    ),
+                )
+            )
+
+    missing = [need for need, token, _ in needs if not token]
+    if missing:
+        raise ApprovalRequiredError(missing)
+    approved: list[Approved] = []
+    seen: set[str] = set()
+    for need, token, payload in needs:
+        if token in seen:
+            raise ApprovalInvalidError(
+                "This approval was already used. Ask a manager to approve again.", need
+            )
+        seen.add(token)
+        try:
+            approval = approvals.verify(actor, token, need.action, payload, lock=lock)
+        except approvals.ApprovalRefusedError as exc:
+            raise ApprovalInvalidError(str(exc), need) from exc
+        approved.append(Approved(action=need.action, line=need.line, approval=approval))
+    return approved
 
 
 class NoOpenSessionError(Exception):
@@ -130,6 +389,7 @@ class CheckoutInput:
     lines: list[CartLineInput]
     payments: list[PaymentInput]
     expected_total: Decimal  # the total of the quote the cashier saw
+    sale_discount: DiscountInput | None = None
 
 
 @dataclass(frozen=True)
@@ -138,11 +398,30 @@ class CheckoutResult:
     created: bool  # False: a retry of a request that already made this sale
 
 
+def _discount_key(d: DiscountInput | None) -> list[str] | None:
+    if d is None:
+        return None
+    return [d.kind, str(d.value.quantize(CENT)), d.reason.strip(), d.approval]
+
+
+def _override_key(o: PriceOverrideInput | None) -> list[str] | None:
+    return None if o is None else [str(o.unit_price.quantize(CENT)), o.reason.strip(), o.approval]
+
+
 def request_hash(actor: User, data: CheckoutInput) -> str:
     """Fingerprint of who sent what, with numbers normalised ("2" == "2.000")."""
     canonical = {
         "cashier": actor.pk,
-        "lines": [[line.product_id, str(line.qty.quantize(QTY_STEP))] for line in data.lines],
+        "lines": [
+            [
+                line.product_id,
+                str(line.qty.quantize(QTY_STEP)),
+                _override_key(line.price_override),
+                _discount_key(line.discount),
+            ]
+            for line in data.lines
+        ],
+        "sale_discount": _discount_key(data.sale_discount),
         "payments": [
             [p.method, str(p.tendered.quantize(CENT)), p.reference.strip()] for p in data.payments
         ],
@@ -194,7 +473,9 @@ def _checkout(actor: User, data: CheckoutInput, digest: str) -> CheckoutResult:
     if replay := _replay(data.idempotency_key, digest):
         return replay
 
-    priced = quote(data.lines)
+    # Approval rows are locked next. Only their requester can use them, and the
+    # requester's checkouts already queue on the session row, so no lock cycle forms.
+    priced = quote(actor, data.lines, data.sale_discount, lock_approvals=True)
     if priced.totals.total != data.expected_total:
         raise PriceChangedError(
             f"Prices changed since the cart was priced: the total is now "
@@ -252,6 +533,8 @@ def _checkout(actor: User, data: CheckoutInput, digest: str) -> CheckoutResult:
                 tax_category=p.tax_category,
                 tax_rate=p.tax_rate,
                 line_total=p.line_total,
+                line_discount=p.line_discount,
+                sale_discount_share=p.sale_discount_share,
             )
             for index, p in enumerate(priced.lines, start=1)
         ]
@@ -272,8 +555,68 @@ def _checkout(actor: User, data: CheckoutInput, digest: str) -> CheckoutResult:
                 {"lines": {line.line_no - 1: {"qty": [f"Not enough stock. {exc}"]}}}
             ) from exc
     paid = payments.record(sale, planned, actor)
+    for approved in priced.approvals:
+        approvals.consume(approved.approval, used_for_type="sale", used_for_id=sale.pk)
+    _audit_price_changes(actor, sale, lines, priced)
     fiscal.enqueue_sale(adapter, sale, _fiscal_payload(sale, lines, paid))
     return CheckoutResult(sale=sale, created=True)
+
+
+def _audit_price_changes(actor: User, sale: Sale, lines: list[SaleLine], priced: Quote) -> None:
+    """One audit row per price override and per discount, naming the approving manager
+    when one approved it. A seller using their own permission is the only user named."""
+    approver = {(a.action, a.line): a.approval.approver for a in priced.approvals}
+    for index, (line, q) in enumerate(zip(lines, priced.lines, strict=True)):
+        where = {"line_no": line.line_no, "sku": line.sku}
+        if q.price_override is not None:
+            audit.record(
+                actor=actor,
+                approver=approver.get((ApprovalAction.PRICE_OVERRIDE, index)),
+                action="sale.price_override",
+                object_type="sale",
+                object_id=sale.pk,
+                before={**where, "unit_price": str(q.list_price)},
+                after={
+                    **where,
+                    "unit_price": str(q.unit_price),
+                    "reason": q.price_override.reason.strip(),
+                },
+            )
+        if q.discount is not None:
+            audit.record(
+                actor=actor,
+                approver=approver.get((ApprovalAction.DISCOUNT_ABOVE_LIMIT, index)),
+                action="sale.discount",
+                object_type="sale",
+                object_id=sale.pk,
+                before={**where, "line_total": str(q.line_total)},
+                after={
+                    **where,
+                    "kind": q.discount.kind,
+                    "value": str(q.discount.value),
+                    "discount": str(q.line_discount),
+                    "line_total": str(q.line_total - q.line_discount),
+                    "reason": q.discount.reason.strip(),
+                },
+            )
+    d = priced.sale_discount_input
+    if d is not None:
+        before_total = sum((q.line_total - q.line_discount for q in priced.lines), ZERO)
+        audit.record(
+            actor=actor,
+            approver=approver.get((ApprovalAction.DISCOUNT_ABOVE_LIMIT, None)),
+            action="sale.discount",
+            object_type="sale",
+            object_id=sale.pk,
+            before={"total": str(before_total)},
+            after={
+                "kind": d.kind,
+                "value": str(d.value),
+                "discount": str(priced.sale_discount),
+                "total": str(before_total - priced.sale_discount),
+                "reason": d.reason.strip(),
+            },
+        )
 
 
 def _allow_lines_for(sale: Sale) -> None:
@@ -297,6 +640,8 @@ def _fiscal_payload(sale: Sale, lines: list[SaleLine], paid: list[Payment]) -> d
                 "qty": str(line.qty),
                 "unit_price": str(line.unit_price),
                 "discount": str(line.line_discount),
+                "sale_discount": str(line.sale_discount_share),
+                "net_total": str(line.net_total),
                 "tax_category": line.tax_category,
                 "tax_rate": str(line.tax_rate),
                 "line_total": str(line.line_total),

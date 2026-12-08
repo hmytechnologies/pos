@@ -1,22 +1,28 @@
+import math
 from typing import Any
 
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.middleware.csrf import get_token
+from django.utils import timezone
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
-from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.generics import get_object_or_404
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import services
+from . import approvals, services
 from .authentication import CsrfOnlyAuthentication
 from .drf_permissions import Public, SignedIn, require
-from .models import User
+from .models import ApprovalAction, User
 from .serializers import (
+    ApprovalRequestSerializer,
+    ApprovalSerializer,
+    ApproverSerializer,
     LoginSerializer,
     PasswordResetSerializer,
+    PinSetSerializer,
     SessionUserSerializer,
     UserCreateSerializer,
     UserSerializer,
@@ -158,6 +164,102 @@ class UserResetPasswordView(_UserActionView):
         if user.pk == actor.pk:
             update_session_auth_hash(request._request, user)  # keep the owner signed in
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class UserResetPinView(_UserActionView):
+    """Owner only: clear a user's PIN and lift a lockout; they then set a new one."""
+
+    @extend_schema(request=None, responses={204: None})
+    def post(self, request: Request, pk: int) -> Response:
+        services.reset_pin(_actor(request), self._user(pk))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class OwnPinView(APIView):
+    """Set your own approval PIN (4–6 digits). Needs your password."""
+
+    permission_classes = [require("approve")]
+
+    @extend_schema(request=PinSetSerializer, responses={204: None})
+    def post(self, request: Request) -> Response:
+        serializer = PinSetSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        approvals.set_own_pin(_actor(request), **serializer.validated_data)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ApproverListView(APIView):
+    """Who can approve at the till: active users with a PIN, for the PIN prompt."""
+
+    permission_classes = [SignedIn]
+
+    @extend_schema(responses=ApproverSerializer(many=True))
+    def get(self, request: Request) -> Response:
+        rows = [
+            {"id": u.pk, "username": u.username, "actions": actions}
+            for u, actions in approvals.approvers()
+        ]
+        return Response(ApproverSerializer(rows, many=True).data)
+
+
+class ApprovalCreateView(APIView):
+    """A manager approves one discount or price override with their PIN (D4).
+
+    Five wrong PINs within 5 minutes lock that manager's PIN for 15 minutes.
+    """
+
+    permission_classes = [SignedIn]
+
+    @extend_schema(
+        request=ApprovalRequestSerializer,
+        responses={
+            201: ApprovalSerializer,
+            403: OpenApiResponse(
+                description="Wrong PIN, no PIN set, or the user cannot approve this"
+            ),
+            429: OpenApiResponse(description="The approver's PIN is locked; see Retry-After"),
+        },
+    )
+    def post(self, request: Request) -> Response:
+        serializer = ApprovalRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        action = data["action"]
+        target = approvals.Target(
+            product=data.get("product"), qty=data.get("qty"), sale_total=data.get("sale_total")
+        )
+        if action == ApprovalAction.DISCOUNT_ABOVE_LIMIT:
+            d = data["discount"]
+            payload = approvals.discount_payload(target, d["kind"], d["value"], d["reason"])
+        else:
+            o = data["price_override"]
+            payload = approvals.price_override_payload(target, o["unit_price"], o["reason"])
+        try:
+            issued = approvals.grant(
+                _actor(request),
+                approver_id=data["approver"],
+                pin=data["pin"],
+                action=action,
+                payload=payload,
+            )
+        except approvals.ApprovalRefusedError as exc:
+            raise PermissionDenied(str(exc)) from exc
+        except approvals.PinLockedError as exc:
+            wait = max(1, math.ceil((exc.until - timezone.now()).total_seconds()))
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+                headers={"Retry-After": str(wait)},
+            )
+        approval = issued.approval
+        body = {
+            "token": issued.token,
+            "action": approval.action,
+            "approver": approval.approver.pk,
+            "approver_username": approval.approver.username,
+            "expires_at": approval.expires_at,
+        }
+        return Response(ApprovalSerializer(body).data, status=status.HTTP_201_CREATED)
 
 
 __all__: list[Any] = []

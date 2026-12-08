@@ -11,6 +11,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from apps.store import audit
 
+from .approvals import PIN_RESET
 from .models import User
 from .permissions import ROLE_DEFAULTS, Role, effective_permissions, has_permission
 
@@ -225,5 +226,29 @@ def reset_password(actor: User, user: User, password: str) -> User:
         object_id=user.pk,
         before={"password": "[hidden]"},
         after={"password": "[changed]"},
+    )
+    return user
+
+
+@transaction.atomic
+def reset_pin(actor: User, user: User) -> User:
+    """Owner only: clear a user's PIN and lift a lockout. The user then sets a new PIN
+    themselves, so the owner never knows it."""
+    current_actor = _locked_actor(_lock_active_users(), actor)
+    if current_actor is None or current_actor.role != Role.OWNER:
+        raise PermissionDenied("Only an owner can reset a PIN.")
+    user = User.objects.select_for_update().get(pk=user.pk)
+    locked = user.pin_locked_until is not None and user.pin_locked_until > timezone.now()
+    before = {"pin": "[set]" if user.pin_hash else "[none]", "locked": locked}
+    user.pin_hash = ""
+    user.pin_locked_until = None
+    user.save(update_fields=["pin_hash", "pin_locked_until"])
+    audit.record(
+        actor=actor,
+        action=PIN_RESET,
+        object_type="user",
+        object_id=user.pk,
+        before=before,
+        after={"pin": "[none]", "locked": False},
     )
     return user

@@ -3,6 +3,58 @@ info:
   title: Retail POS API
   version: 0.1.0
 paths:
+  /api/approvals:
+    post:
+      operationId: approvals_create
+      description: |-
+        A manager approves one discount or price override with their PIN (D4).
+
+        Five wrong PINs within 5 minutes lock that manager's PIN for 15 minutes.
+      tags:
+      - approvals
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovalRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ApprovalRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ApprovalRequest'
+        required: true
+      security:
+      - sessionAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Approval'
+          description: ''
+        '403':
+          description: Wrong PIN, no PIN set, or the user cannot approve this
+        '429':
+          description: The approver's PIN is locked; see Retry-After
+  /api/approvers:
+    get:
+      operationId: approvers_list
+      description: 'Who can approve at the till: active users with a PIN, for the
+        PIN prompt.'
+      tags:
+      - approvers
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Approver'
+          description: ''
   /api/auth/csrf:
     get:
       operationId: auth_csrf_retrieve
@@ -67,6 +119,29 @@ paths:
               schema:
                 $ref: '#/components/schemas/SessionUser'
           description: ''
+  /api/auth/pin:
+    post:
+      operationId: auth_pin_create
+      description: Set your own approval PIN (4–6 digits). Needs your password.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PinSet'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PinSet'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PinSet'
+        required: true
+      security:
+      - sessionAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/cart/quote:
     post:
       operationId: cart_quote_create
@@ -95,6 +170,14 @@ paths:
               schema:
                 $ref: '#/components/schemas/Quote'
           description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalProblem'
+          description: A discount or price override needs a manager's approval (ask
+            for one with POST /api/approvals and resend with its token), or the token
+            sent was refused
         '409':
           description: No tax rate is set for a product's tax category
   /api/categories:
@@ -694,6 +777,14 @@ paths:
               schema:
                 $ref: '#/components/schemas/Sale'
           description: 'Retry of a request that already completed: the original sale'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalProblem'
+          description: A discount or price override needs a manager's approval (ask
+            for one with POST /api/approvals and resend with its token), or the token
+            sent was refused
         '409':
           description: No open register session, the idempotency key was used for
             a different sale, prices changed since the quote (re-quote and retry),
@@ -1130,8 +1221,151 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/users/{id}/reset-pin:
+    post:
+      operationId: users_reset_pin_create
+      description: 'Owner only: clear a user''s PIN and lift a lockout; they then
+        set a new one.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - users
+      security:
+      - sessionAuth: []
+      responses:
+        '204':
+          description: No response body
 components:
   schemas:
+    Approval:
+      type: object
+      properties:
+        token:
+          type: string
+          description: Send it with the discount or price override it approves. Single
+            use; expires after 15 minutes.
+        action:
+          $ref: '#/components/schemas/ApprovalActionEnum'
+        approver:
+          type: integer
+        approver_username:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+      required:
+      - action
+      - approver
+      - approver_username
+      - expires_at
+      - token
+    ApprovalActionEnum:
+      enum:
+      - discount_above_limit
+      - price_override
+      type: string
+      description: |-
+        * `discount_above_limit` - Discount above limit
+        * `price_override` - Price override
+    ApprovalProblem:
+      type: object
+      description: 403 from the quote or checkout when a manager's approval is missing
+        or refused.
+      properties:
+        detail:
+          type: string
+          description: 'e.g. "Manager approval needed: discount above limit".'
+        code:
+          allOf:
+          - $ref: '#/components/schemas/ApprovalProblemCodeEnum'
+          description: |-
+            approval_required: ask a manager. approval_invalid: the token was refused.
+
+            * `approval_required` - approval_required
+            * `approval_invalid` - approval_invalid
+        approvals:
+          type: array
+          items:
+            $ref: '#/components/schemas/NeededApproval'
+          description: What needs approving.
+      required:
+      - approvals
+      - code
+      - detail
+    ApprovalProblemCodeEnum:
+      enum:
+      - approval_required
+      - approval_invalid
+      type: string
+      description: |-
+        * `approval_required` - approval_required
+        * `approval_invalid` - approval_invalid
+    ApprovalRequest:
+      type: object
+      description: |-
+        What the manager approves must match, value for value, what the till then sends
+        with the cart: the same product, discount or price, and reason.
+      properties:
+        pin:
+          type: string
+          pattern: ^[0-9]{4,6}$
+        approver:
+          type: integer
+          minimum: 1
+          description: User id from GET /api/approvers.
+        action:
+          $ref: '#/components/schemas/ApprovalActionEnum'
+        product:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: The cart line's product. Leave out for a discount on the whole
+            sale.
+        qty:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+          description: The cart line's qty, with `product`.
+        sale_total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          nullable: true
+          description: 'For a sale discount: the total before it, as the 403 from
+            the quote lists it.'
+        discount:
+          allOf:
+          - $ref: '#/components/schemas/DiscountSpec'
+          nullable: true
+        price_override:
+          allOf:
+          - $ref: '#/components/schemas/PriceOverrideSpec'
+          nullable: true
+      required:
+      - action
+      - approver
+      - pin
+    Approver:
+      type: object
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApprovalActionEnum'
+          description: What this user can approve.
+      required:
+      - actions
+      - id
+      - username
     AuthorityEnum:
       enum:
       - ZRA
@@ -1150,6 +1384,18 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        price_override:
+          allOf:
+          - $ref: '#/components/schemas/PriceOverrideIn'
+          nullable: true
+          description: Charge this unit price instead of the retail price. Needs the
+            price_override permission or an approval.
+        discount:
+          allOf:
+          - $ref: '#/components/schemas/DiscountIn'
+          nullable: true
+          description: This line's own discount. Above the seller's limit it needs
+            the discount_above_limit permission or an approval.
       required:
       - product
       - qty
@@ -1181,6 +1427,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PaymentIn'
+        sale_discount:
+          allOf:
+          - $ref: '#/components/schemas/DiscountIn'
+          nullable: true
+          description: As in the cart quote.
         expected_total:
           type: string
           format: decimal
@@ -1192,6 +1443,57 @@ components:
       - idempotency_key
       - lines
       - payments
+    DiscountIn:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/DiscountKindEnum'
+        value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: 'Percent: up to 100, 2 decimals. Amount: whole TZS.'
+        reason:
+          type: string
+          default: ''
+          description: Needed only above the seller's discount limit; then it must
+            match the approval's reason.
+          maxLength: 200
+        approval:
+          type: string
+          default: ''
+          description: Token from POST /api/approvals, when this needs a manager's
+            approval. The approval must name the same values.
+          maxLength: 100
+      required:
+      - kind
+      - value
+    DiscountKindEnum:
+      enum:
+      - percent
+      - amount
+      type: string
+      description: |-
+        * `percent` - Percent
+        * `amount` - Amount (TZS)
+    DiscountSpec:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/DiscountKindEnum'
+        value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: 'Percent: up to 100, 2 decimals. Amount: whole TZS.'
+        reason:
+          type: string
+          description: Free text; the till may offer presets such as "Damaged".
+          maxLength: 200
+      required:
+      - kind
+      - reason
+      - value
     FieldEnum:
       enum:
       - retail_price
@@ -1339,6 +1641,37 @@ components:
         * `sale` - Sale
         * `void` - Void
         * `adjustment` - Adjustment
+    NeededApproval:
+      type: object
+      properties:
+        action:
+          $ref: '#/components/schemas/ApprovalActionEnum'
+        line:
+          type: integer
+          nullable: true
+          description: Index of the cart line; null for the sale discount.
+        product:
+          type: integer
+          nullable: true
+          description: Send to POST /api/approvals.
+        qty:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+          description: Send to POST /api/approvals.
+        sale_total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          nullable: true
+          description: The total before the sale discount. Send to POST /api/approvals.
+      required:
+      - action
+      - line
+      - product
+      - qty
+      - sale_total
     OpeningStock:
       type: object
       properties:
@@ -1698,6 +2031,18 @@ components:
         * `view_reports` - view_reports
         * `approve` - approve
         * `resume_held` - resume_held
+    PinSet:
+      type: object
+      properties:
+        pin:
+          type: string
+          pattern: ^[0-9]{4,6}$
+        password:
+          type: string
+          description: Your current password.
+      required:
+      - password
+      - pin
     PriceHistory:
       type: object
       properties:
@@ -1732,6 +2077,38 @@ components:
       - new_value
       - old_value
       - username
+    PriceOverrideIn:
+      type: object
+      properties:
+        unit_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        reason:
+          type: string
+          maxLength: 200
+        approval:
+          type: string
+          default: ''
+          description: Token from POST /api/approvals, when this needs a manager's
+            approval. The approval must name the same values.
+          maxLength: 100
+      required:
+      - reason
+      - unit_price
+    PriceOverrideSpec:
+      type: object
+      properties:
+        unit_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        reason:
+          type: string
+          maxLength: 200
+      required:
+      - reason
+      - unit_price
     Product:
       type: object
       description: Management view. Includes cost, so it is only served to `manage_products`.
@@ -1912,10 +2289,17 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: Before discounts.
+        sale_discount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: The sale-level discount.
         discount_total:
           type: string
           format: decimal
           pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: Line discounts + sale discount.
         vat:
           type: array
           items:
@@ -1932,6 +2316,7 @@ components:
       required:
       - discount_total
       - lines
+      - sale_discount
       - subtotal
       - total
       - vat
@@ -1953,10 +2338,16 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        list_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: The product's retail price.
         unit_price:
           type: string
           format: decimal
           pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: 'The price charged: the list price unless overridden.'
         tax_category:
           $ref: '#/components/schemas/TaxCategoryEnum'
         tax_rate:
@@ -1967,12 +2358,32 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: qty × unit price, before discounts.
+        line_discount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: This line's own discount.
+        sale_discount_share:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: This line's share of the sale discount.
+        net_total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: After both discounts.
       required:
       - allows_fraction
+      - line_discount
       - line_total
+      - list_price
       - name
+      - net_total
       - product
       - qty
+      - sale_discount_share
       - sku
       - tax_category
       - tax_rate
@@ -1985,6 +2396,12 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CartLineIn'
+        sale_discount:
+          allOf:
+          - $ref: '#/components/schemas/DiscountIn'
+          nullable: true
+          description: A discount on the whole sale, after line discounts, spread
+            over the lines pro rata.
       required:
       - lines
     Receipt:
@@ -2288,7 +2705,25 @@ components:
           format: decimal
           pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
           readOnly: true
+        line_total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+          description: qty × unit price, before discounts.
         line_discount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+          description: This line's own discount.
+        sale_discount_share:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+          description: This line's share of the sale discount.
+        net_total:
           type: string
           format: decimal
           pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
@@ -2302,19 +2737,16 @@ components:
           format: decimal
           pattern: ^-?\d{0,2}(?:\.\d{0,4})?$
           readOnly: true
-        line_total:
-          type: string
-          format: decimal
-          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
-          readOnly: true
       required:
       - allows_fraction
       - line_discount
       - line_no
       - line_total
       - name
+      - net_total
       - product
       - qty
+      - sale_discount_share
       - sku
       - tax_category
       - tax_rate
@@ -2361,6 +2793,11 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        sale_discount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: Discount on the whole sale.
         discount_total:
           type: string
           format: decimal
@@ -2398,6 +2835,7 @@ components:
       - notice
       - payments
       - phone
+      - sale_discount
       - sale_number
       - status
       - store_name
@@ -2430,6 +2868,7 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: Before the line discount.
       required:
       - line_discount
       - line_total
@@ -2514,7 +2953,12 @@ components:
           items:
             type: string
           readOnly: true
+        has_pin:
+          type: boolean
+          readOnly: true
+          description: Whether an approval PIN is set.
       required:
+      - has_pin
       - id
       - permissions
       - username
@@ -2720,6 +3164,15 @@ components:
           items:
             type: string
           readOnly: true
+        has_pin:
+          type: boolean
+          readOnly: true
+          description: Whether an approval PIN is set.
+        pin_locked_until:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
         last_login:
           type: string
           format: date-time
@@ -2728,12 +3181,14 @@ components:
       required:
       - discount_limit_pct
       - effective_permissions
+      - has_pin
       - id
       - is_active
       - last_login
       - permission_grants
       - permission_revokes
       - phone
+      - pin_locked_until
       - role
       - username
     UserCreate:
