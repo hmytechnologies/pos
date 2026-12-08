@@ -35,6 +35,7 @@ class ReceiptPayment:
     tendered: Decimal
     change_given: Decimal
     reference: str
+    manually_recorded: bool
 
 
 @dataclass(frozen=True)
@@ -103,6 +104,7 @@ def build_receipt(sale: Sale, *, copy: bool = False) -> ReceiptDocument:
                 tendered=p.tendered,
                 change_given=p.change_given,
                 reference=p.reference,
+                manually_recorded=p.manually_recorded,
             )
             for p in sale.payments.all()
         ],

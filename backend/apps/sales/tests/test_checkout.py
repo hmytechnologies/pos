@@ -267,7 +267,7 @@ def test_tendered_below_total_is_refused(till_client, stocked):
     p = stocked()
     resp = pay(till_client, body((p, "2"), tendered="1999"))
     assert resp.status_code == 400
-    assert "less than the total" in resp.json()["payments"]["0"]["tendered"][0]
+    assert "less than the TZS 2,000 still due" in resp.json()["payments"]["0"]["tendered"][0]
     nothing_sold()
 
 
@@ -305,10 +305,10 @@ def test_closed_session_is_409(till_client, cashier, stocked):
     [
         [],
         [{"method": "cash", "tendered": "5000"}, {"method": "cash", "tendered": "5000"}],
-        [{"method": "mobile_money", "tendered": "5000"}],
+        [{"method": "mobile_money", "tendered": "5000"}],  # no reference
     ],
 )
-def test_only_one_cash_payment_is_accepted(till_client, stocked, payments):
+def test_bad_payment_lists_are_refused(till_client, stocked, payments):
     p = stocked()
     assert pay(till_client, body((p, "1"), payments=payments)).status_code == 400
     nothing_sold()

@@ -143,7 +143,9 @@ def request_hash(actor: User, data: CheckoutInput) -> str:
     canonical = {
         "cashier": actor.pk,
         "lines": [[line.product_id, str(line.qty.quantize(QTY_STEP))] for line in data.lines],
-        "payments": [[p.method, str(p.tendered.quantize(CENT))] for p in data.payments],
+        "payments": [
+            [p.method, str(p.tendered.quantize(CENT)), p.reference.strip()] for p in data.payments
+        ],
         "expected_total": str(data.expected_total.quantize(CENT)),
     }
     raw = json.dumps(canonical, sort_keys=True, separators=(",", ":"))
@@ -306,5 +308,13 @@ def _fiscal_payload(sale: Sale, lines: list[SaleLine], paid: list[Payment]) -> d
         "vat": sale.vat_breakdown,
         "vat_total": str(sale.vat_total),
         "total": str(sale.total),
-        "payments": [{"method": p.method.type, "amount": str(p.amount)} for p in paid],
+        "payments": [
+            {
+                "method": p.method.type,
+                "amount": str(p.amount),
+                "reference": p.reference,
+                "manually_recorded": p.manually_recorded,
+            }
+            for p in paid
+        ],
     }

@@ -52,7 +52,7 @@ class CartQuoteView(APIView):
 
 
 class CheckoutView(APIView):
-    """Complete a sale: lines, cash payment, stock and fiscal outbox in one transaction."""
+    """Complete a sale: lines, payments (cash, non-cash, split), stock and fiscal outbox."""
 
     permission_classes = [SignedIn]
 
@@ -83,7 +83,8 @@ class CheckoutView(APIView):
                 for line in data["lines"]
             ],
             payments=[
-                PaymentInput(method=p["method"], tendered=p["tendered"]) for p in data["payments"]
+                PaymentInput(method=p["method"], tendered=p["tendered"], reference=p["reference"])
+                for p in data["payments"]
             ],
             expected_total=data["expected_total"],
         )

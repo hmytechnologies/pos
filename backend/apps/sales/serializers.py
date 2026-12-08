@@ -52,7 +52,17 @@ class QuoteSerializer(serializers.Serializer[Quote]):
 class PaymentInSerializer(serializers.Serializer[dict[str, Any]]):
     method = serializers.ChoiceField(choices=PaymentMethod.Type.choices)
     tendered = serializers.DecimalField(
-        **MONEY, min_value=0, help_text="Cash handed over by the customer."
+        **MONEY,
+        min_value=0,
+        help_text="Cash: what the customer handed over; cash covers whatever the other "
+        "payments leave, and the rest is change. Non-cash: the amount that method covers.",
+    )
+    reference = serializers.CharField(
+        max_length=100,
+        required=False,
+        allow_blank=True,
+        default="",
+        help_text="Required for mobile money, card and bank transfer; not allowed for cash.",
     )
 
 
@@ -151,6 +161,9 @@ class SaleReceiptPaymentSerializer(serializers.Serializer[dict[str, Any]]):
     tendered = serializers.DecimalField(**MONEY)
     change_given = serializers.DecimalField(**MONEY)
     reference = serializers.CharField()
+    manually_recorded = serializers.BooleanField(
+        help_text='Print "manually recorded" next to this line (BR-009).'
+    )
 
 
 class SaleReceiptSerializer(serializers.Serializer[ReceiptDocument]):
