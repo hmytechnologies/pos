@@ -24,6 +24,8 @@ const paths = {
   arrow: <path d="M4 12h16M14 6l6 6-6 6" />,
   chevron: <path d="m7 10 5 5 5-5" />,
   check: <path d="m5 12 4 4L19 6" />,
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  close: <path d="m6 6 12 12M18 6 6 18" />,
 } satisfies Record<string, ReactNode>
 
 export type IconName = keyof typeof paths

@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, Outlet, getRouteApi } from '@tanstack/react-router'
 import { Icon } from '../../components/Icon'
@@ -25,24 +25,41 @@ export function AppShell() {
   const logout = useLogout()
   const expire = useCallback(() => location.assign(`/login?redirect=${encodeURIComponent(location.pathname)}`), [])
   const { warning } = useIdleWarning(expire)
+  const [menuOpen, setMenuOpen] = useState(false)
 
   return (
     <div className="grid min-h-dvh grid-cols-1 grid-rows-[auto_1fr] sm:grid-cols-[90px_minmax(0,1fr)] sm:grid-rows-1">
       <a href="#main-content" className="sr-only z-10 rounded-control bg-surface px-4 py-3 font-bold focus:not-sr-only focus:absolute focus:top-3 focus:left-3">
         Skip to content
       </a>
-      <aside className="flex items-center justify-between gap-5 bg-nav px-4 py-3 text-white sm:flex-col sm:justify-start sm:gap-0 sm:px-2.5 sm:pt-[25px] sm:pb-[18px]" aria-label="Main navigation">
+      <aside className="flex flex-wrap items-center justify-between bg-nav px-4 py-3 text-white sm:flex-col sm:flex-nowrap sm:justify-start sm:px-2.5 sm:pt-[25px] sm:pb-[18px]" aria-label="Main navigation">
         <Link to="/" className="flex shrink-0 items-center gap-2 sm:mb-[35px] sm:grid sm:justify-items-center sm:gap-2" aria-label="Retail POS home">
           <Icon name="store" className="size-7 sm:size-[30px]" />
           <span className="text-sm font-extrabold tracking-[-0.3px] sm:text-[11px] sm:tracking-normal">Retail POS</span>
         </Link>
-        <nav className="flex gap-2 sm:grid sm:w-full sm:gap-2.5" aria-label="Store">
+        {/* Below the sm breakpoint the rail collapses into a hamburger menu. */}
+        <button
+          type="button"
+          className="grid size-11 place-items-center rounded-control hover:bg-[#24506e] sm:hidden"
+          aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+          aria-expanded={menuOpen}
+          aria-controls="main-menu"
+          onClick={() => setMenuOpen((open) => !open)}
+        >
+          <Icon name={menuOpen ? 'close' : 'menu'} className="size-6" />
+        </button>
+        <nav
+          id="main-menu"
+          className={`${menuOpen ? 'grid' : 'hidden'} w-full gap-1 pt-3 sm:grid sm:gap-2.5 sm:pt-0`}
+          aria-label="Store"
+          onClick={() => setMenuOpen(false)}
+        >
           {visibleNav(user.permissions).map((item) => (
             <Link
               key={item.to}
               to={item.to}
               activeOptions={{ exact: item.to === '/' }}
-              className="flex min-h-11 flex-col items-center justify-center gap-1 rounded-control px-3 py-2 text-xs font-semibold text-nav-muted hover:bg-[#24506e] hover:text-white aria-[current=page]:bg-white aria-[current=page]:text-accent-ink sm:min-h-[68px] sm:w-full sm:gap-[7px] sm:px-1 sm:py-2.5"
+              className="flex min-h-11 items-center gap-3 rounded-control px-3 py-2 text-[13px] font-semibold sm:flex-col sm:justify-center sm:text-xs text-nav-muted hover:bg-[#24506e] hover:text-white aria-[current=page]:bg-white aria-[current=page]:text-accent-ink sm:min-h-[68px] sm:w-full sm:gap-[7px] sm:px-1 sm:py-2.5"
             >
               <Icon name={item.icon} className="size-[19px] sm:size-[23px]" />
               {item.label}

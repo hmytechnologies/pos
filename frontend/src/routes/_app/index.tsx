@@ -5,5 +5,5 @@ export const Route = createFileRoute('/_app/')({ component: Home })
 
 function Home() {
   const { user } = Route.useRouteContext()
-  return <PageHeading title={`Welcome, ${user.username}`} subtitle="Choose a section from the menu on the left." />
+  return <PageHeading title={`Welcome, ${user.username}`} subtitle="Choose a section from the menu." />
 }
