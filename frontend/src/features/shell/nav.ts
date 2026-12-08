@@ -6,6 +6,7 @@ export type NavItem = { to: string; label: string; icon: IconName; permission?: 
 // Later milestones add Sell, Sales, Stock and Reports here.
 export const NAV_ITEMS: NavItem[] = [
   { to: '/', label: 'Home', icon: 'grid' },
+  { to: '/products', label: 'Products', icon: 'box', permission: 'manage_products' },
   { to: '/users', label: 'Users', icon: 'users', permission: 'manage_users' },
   { to: '/settings', label: 'Settings', icon: 'settings', permission: 'manage_settings' },
 ]
