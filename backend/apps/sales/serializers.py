@@ -6,7 +6,8 @@ from apps.payments.models import Payment
 from apps.store.models import PaymentMethod
 from apps.tax.models import TaxCategory
 
-from .models import MONEY, QTY, RATE, Sale, SaleLine
+from .models import MONEY, QTY, RATE, Sale, SaleLine, SaleStatus
+from .receipt import ReceiptDocument
 from .services import MAX_LINES, Quote
 
 
@@ -133,3 +134,46 @@ class SaleSerializer(serializers.ModelSerializer[Sale]):
             "fiscal_status",
         ]
         read_only_fields = fields
+
+
+class SaleReceiptLineSerializer(serializers.Serializer[dict[str, Any]]):
+    name = serializers.CharField()
+    qty = serializers.DecimalField(**QTY)
+    unit_code = serializers.CharField()
+    unit_price = serializers.DecimalField(**MONEY)
+    line_discount = serializers.DecimalField(**MONEY)
+    line_total = serializers.DecimalField(**MONEY)
+
+
+class SaleReceiptPaymentSerializer(serializers.Serializer[dict[str, Any]]):
+    method = serializers.ChoiceField(choices=PaymentMethod.Type.choices)
+    amount = serializers.DecimalField(**MONEY)
+    tendered = serializers.DecimalField(**MONEY)
+    change_given = serializers.DecimalField(**MONEY)
+    reference = serializers.CharField()
+
+
+class SaleReceiptSerializer(serializers.Serializer[ReceiptDocument]):
+    """Internal receipt for 80mm paper. Has no fiscal fields (BR-010)."""
+
+    notice = serializers.CharField(help_text="Print at the top and the bottom.")
+    copy_label = serializers.CharField(help_text='"COPY" on a reprint, otherwise empty.')
+    store_name = serializers.CharField()
+    address = serializers.CharField()
+    phone = serializers.CharField()
+    tin = serializers.CharField()
+    vrn = serializers.CharField()
+    header = serializers.CharField()
+    footer = serializers.CharField()
+    sale_number = serializers.CharField()
+    status = serializers.ChoiceField(choices=SaleStatus.choices)
+    issued_at = serializers.CharField(help_text="DD/MM/YYYY HH:mm, EAT.")
+    cashier = serializers.CharField()
+    lines = SaleReceiptLineSerializer(many=True)
+    subtotal = serializers.DecimalField(**MONEY)
+    discount_total = serializers.DecimalField(**MONEY)
+    vat = VatGroupSerializer(many=True)
+    vat_total = serializers.DecimalField(**MONEY)
+    total = serializers.DecimalField(**MONEY)
+    payments = SaleReceiptPaymentSerializer(many=True)
+    change_due = serializers.DecimalField(**MONEY)

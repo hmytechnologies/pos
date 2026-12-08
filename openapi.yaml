@@ -613,6 +613,53 @@ paths:
                 items:
                   $ref: '#/components/schemas/Register'
           description: ''
+  /api/sales/{id}/receipt:
+    get:
+      operationId: sales_receipt_retrieve
+      description: The receipt of a sale, for the print view that opens after checkout.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - sales
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaleReceipt'
+          description: ''
+        '404':
+          description: No such sale
+  /api/sales/{id}/receipt/reprint:
+    post:
+      operationId: sales_receipt_reprint_create
+      description: 'A reprint: the same receipt marked COPY, recorded in the audit
+        log.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - sales
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaleReceipt'
+          description: ''
+        '404':
+          description: No such sale
   /api/sales/checkout:
     post:
       operationId: sales_checkout_create
@@ -2265,6 +2312,148 @@ components:
       - tax_rate
       - unit_code
       - unit_price
+    SaleReceipt:
+      type: object
+      description: Internal receipt for 80mm paper. Has no fiscal fields (BR-010).
+      properties:
+        notice:
+          type: string
+          description: Print at the top and the bottom.
+        copy_label:
+          type: string
+          description: '"COPY" on a reprint, otherwise empty.'
+        store_name:
+          type: string
+        address:
+          type: string
+        phone:
+          type: string
+        tin:
+          type: string
+        vrn:
+          type: string
+        header:
+          type: string
+        footer:
+          type: string
+        sale_number:
+          type: string
+        status:
+          $ref: '#/components/schemas/SaleStatusEnum'
+        issued_at:
+          type: string
+          description: DD/MM/YYYY HH:mm, EAT.
+        cashier:
+          type: string
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/SaleReceiptLine'
+        subtotal:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        discount_total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        vat:
+          type: array
+          items:
+            $ref: '#/components/schemas/VatGroup'
+        vat_total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        payments:
+          type: array
+          items:
+            $ref: '#/components/schemas/SaleReceiptPayment'
+        change_due:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+      required:
+      - address
+      - cashier
+      - change_due
+      - copy_label
+      - discount_total
+      - footer
+      - header
+      - issued_at
+      - lines
+      - notice
+      - payments
+      - phone
+      - sale_number
+      - status
+      - store_name
+      - subtotal
+      - tin
+      - total
+      - vat
+      - vat_total
+      - vrn
+    SaleReceiptLine:
+      type: object
+      properties:
+        name:
+          type: string
+        qty:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        unit_code:
+          type: string
+        unit_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        line_discount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        line_total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+      required:
+      - line_discount
+      - line_total
+      - name
+      - qty
+      - unit_code
+      - unit_price
+    SaleReceiptPayment:
+      type: object
+      properties:
+        method:
+          $ref: '#/components/schemas/PaymentMethodTypeEnum'
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        tendered:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        change_given:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        reference:
+          type: string
+      required:
+      - amount
+      - change_given
+      - method
+      - reference
+      - tendered
     SaleStatusEnum:
       enum:
       - completed

@@ -1,3 +1,5 @@
+from django.db import transaction
+from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.request import Request
@@ -8,14 +10,17 @@ from apps.accounts.drf_permissions import SignedIn
 from apps.accounts.models import User
 from apps.core.exceptions import Conflict
 from apps.payments.services import PaymentInput
+from apps.store import audit
 from apps.tax.services import NoTaxRateError
 
 from . import services
 from .models import Sale
+from .receipt import build_receipt
 from .serializers import (
     CheckoutRequestSerializer,
     QuoteRequestSerializer,
     QuoteSerializer,
+    SaleReceiptSerializer,
     SaleSerializer,
 )
 
@@ -99,3 +104,45 @@ class CheckoutView(APIView):
         )
         code = status.HTTP_201_CREATED if result.created else status.HTTP_200_OK
         return Response(SaleSerializer(sale).data, status=code)
+
+
+def _sale_for_receipt(pk: int) -> Sale:
+    return get_object_or_404(
+        Sale.objects.select_related("cashier").prefetch_related("lines", "payments__method"),
+        pk=pk,
+    )
+
+
+class ReceiptView(APIView):
+    """The receipt of a sale, for the print view that opens after checkout."""
+
+    permission_classes = [SignedIn]
+
+    @extend_schema(
+        responses={200: SaleReceiptSerializer, 404: OpenApiResponse(description="No such sale")}
+    )
+    def get(self, request: Request, pk: int) -> Response:
+        return Response(SaleReceiptSerializer(build_receipt(_sale_for_receipt(pk))).data)
+
+
+class ReceiptReprintView(APIView):
+    """A reprint: the same receipt marked COPY, recorded in the audit log."""
+
+    permission_classes = [SignedIn]
+
+    @extend_schema(
+        request=None,
+        responses={200: SaleReceiptSerializer, 404: OpenApiResponse(description="No such sale")},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        assert isinstance(request.user, User)
+        sale = _sale_for_receipt(pk)
+        with transaction.atomic():
+            audit.record(
+                actor=request.user,
+                action="sale.reprint",
+                object_type="sale",
+                object_id=sale.pk,
+                after={"number": sale.number},
+            )
+        return Response(SaleReceiptSerializer(build_receipt(sale, copy=True)).data)
