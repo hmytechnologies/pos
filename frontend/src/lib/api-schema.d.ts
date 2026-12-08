@@ -4,6 +4,44 @@
  */
 
 export interface paths {
+    "/api/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description A manager approves one discount, price override or void with their PIN (D4).
+         *
+         *     Five wrong PINs within 5 minutes lock that manager's PIN for 15 minutes.
+         */
+        post: operations["approvals_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/approvers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Who can approve at the till: active users with a PIN, for the PIN prompt. */
+        get: operations["approvers_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/csrf": {
         parameters: {
             query?: never;
@@ -64,6 +102,23 @@ export interface paths {
         get: operations["auth_me_retrieve"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Set your own approval PIN (4–6 digits). Needs your password. */
+        post: operations["auth_pin_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -363,6 +418,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Sales history (FR-038), newest first. Cashiers see only their own sales; users with
+         *     view_reports or void_sale see everyone's.
+         */
+        get: operations["sales_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sales/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description One sale with its lines, payments and reversals, buyer details and void. */
+        get: operations["sales_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sales/{id}/receipt": {
         parameters: {
             query?: never;
@@ -391,6 +483,26 @@ export interface paths {
         put?: never;
         /** @description A reprint: the same receipt marked COPY, recorded in the audit log. */
         post: operations["sales_receipt_reprint_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sales/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Void a sale from today (FR-037): stock returns, payments are reversed and the sale
+         *     stays visible as voided. Users without void_sale need a manager's approval.
+         */
+        post: operations["sales_void_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -624,20 +736,121 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/users/{id}/reset-pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Owner only: clear a user's PIN and lift a lockout; they then set a new one. */
+        post: operations["users_reset_pin_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Approval: {
+            /** @description Send it with the discount, price override or void it approves. Single use; expires after 15 minutes. */
+            token: string;
+            action: components["schemas"]["ApprovalActionEnum"];
+            approver: number;
+            approver_username: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        /**
+         * @description * `discount_above_limit` - Discount above limit
+         *     * `price_override` - Price override
+         *     * `void_sale` - Void sale
+         * @enum {string}
+         */
+        ApprovalActionEnum: "discount_above_limit" | "price_override" | "void_sale";
+        /** @description 403 from the quote or checkout when a manager's approval is missing or refused. */
+        ApprovalProblem: {
+            /** @description e.g. "Manager approval needed: discount above limit". */
+            detail: string;
+            /**
+             * @description approval_required: ask a manager. approval_invalid: the token was refused.
+             *
+             *     * `approval_required` - approval_required
+             *     * `approval_invalid` - approval_invalid
+             */
+            code: components["schemas"]["ApprovalProblemCodeEnum"];
+            /** @description What needs approving. */
+            approvals: components["schemas"]["NeededApproval"][];
+        };
+        /**
+         * @description * `approval_required` - approval_required
+         *     * `approval_invalid` - approval_invalid
+         * @enum {string}
+         */
+        ApprovalProblemCodeEnum: "approval_required" | "approval_invalid";
+        /**
+         * @description What the manager approves must match, value for value, what the till then sends
+         *     with the cart or the void: the same product, discount, price or sale, and reason.
+         */
+        ApprovalRequest: {
+            pin: string;
+            /** @description User id from GET /api/approvers. */
+            approver: number;
+            action: components["schemas"]["ApprovalActionEnum"];
+            /** @description The cart line's product. Leave out for a discount on the whole sale. */
+            product?: number | null;
+            /**
+             * Format: decimal
+             * @description The cart line's qty, with `product`.
+             */
+            qty?: string | null;
+            /**
+             * Format: decimal
+             * @description For a sale discount: the total before it, as the 403 from the quote lists it.
+             */
+            sale_total?: string | null;
+            discount?: components["schemas"]["DiscountSpec"] | null;
+            price_override?: components["schemas"]["PriceOverrideSpec"] | null;
+            /** @description For a void_sale approval: the sale and the reason, as the void request sends them. Nothing else is given with it. */
+            void?: components["schemas"]["VoidSpec"] | null;
+        };
+        Approver: {
+            id: number;
+            username: string;
+            /** @description What this user can approve. */
+            actions: components["schemas"]["ApprovalActionEnum"][];
+        };
         /**
          * @description * `ZRA` - Zanzibar Revenue Authority
          *     * `TRA` - Tanzania Revenue Authority
          * @enum {string}
          */
         AuthorityEnum: "ZRA" | "TRA";
+        /** @enum {unknown} */
+        BlankEnum: "";
+        /**
+         * @description * `tin` - TIN
+         *     * `vrn` - VRN
+         *     * `national_id` - National ID
+         *     * `passport` - Passport
+         *     * `driving_licence` - Driving licence
+         *     * `voters_id` - Voter's ID
+         * @enum {string}
+         */
+        BuyerIdTypeEnum: "tin" | "vrn" | "national_id" | "passport" | "driving_licence" | "voters_id";
         CartLineIn: {
             product: number;
             /** Format: decimal */
             qty: string;
+            /** @description Charge this unit price instead of the retail price. Needs the price_override permission or an approval. */
+            price_override?: components["schemas"]["PriceOverrideIn"] | null;
+            /** @description This line's own discount. Above the seller's limit it needs the discount_above_limit permission or an approval. */
+            discount?: components["schemas"]["DiscountIn"] | null;
         };
         Category: {
             readonly id: number;
@@ -651,11 +864,69 @@ export interface components {
             idempotency_key: string;
             lines: components["schemas"]["CartLineIn"][];
             payments: components["schemas"]["PaymentIn"][];
+            /** @description As in the cart quote. */
+            sale_discount?: components["schemas"]["DiscountIn"] | null;
             /**
              * Format: decimal
              * @description `total` from the last cart quote. If prices changed since, checkout returns 409 and saves nothing.
              */
             expected_total: string;
+            /**
+             * @description Optional, for business customers.
+             * @default
+             */
+            buyer_name: string;
+            /**
+             * @description Optional; what `buyer_id_number` is. Give both or neither.
+             *
+             *     * `tin` - TIN
+             *     * `vrn` - VRN
+             *     * `national_id` - National ID
+             *     * `passport` - Passport
+             *     * `driving_licence` - Driving licence
+             *     * `voters_id` - Voter's ID
+             * @default
+             */
+            buyer_id_type: components["schemas"]["BuyerIdTypeEnum"] | components["schemas"]["BlankEnum"];
+            /**
+             * @description Optional: the buyer's TIN, VRN or other ID number.
+             * @default
+             */
+            buyer_id_number: string;
+        };
+        DiscountIn: {
+            kind: components["schemas"]["DiscountKindEnum"];
+            /**
+             * Format: decimal
+             * @description Percent: up to 100, 2 decimals. Amount: whole TZS.
+             */
+            value: string;
+            /**
+             * @description Needed only above the seller's discount limit; then it must match the approval's reason.
+             * @default
+             */
+            reason: string;
+            /**
+             * @description Token from POST /api/approvals, when this needs a manager's approval. The approval must name the same values.
+             * @default
+             */
+            approval: string;
+        };
+        /**
+         * @description * `percent` - Percent
+         *     * `amount` - Amount (TZS)
+         * @enum {string}
+         */
+        DiscountKindEnum: "percent" | "amount";
+        DiscountSpec: {
+            kind: components["schemas"]["DiscountKindEnum"];
+            /**
+             * Format: decimal
+             * @description Percent: up to 100, 2 decimals. Amount: whole TZS.
+             */
+            value: string;
+            /** @description Free text; the till may offer presets such as "Damaged". */
+            reason: string;
         };
         /**
          * @description * `retail_price` - Retail price
@@ -722,6 +993,23 @@ export interface components {
          * @enum {string}
          */
         MovementTypeEnum: "opening" | "receipt" | "sale" | "void" | "adjustment";
+        NeededApproval: {
+            action: components["schemas"]["ApprovalActionEnum"];
+            /** @description Index of the cart line; null for the sale discount. */
+            line: number | null;
+            /** @description Send to POST /api/approvals. */
+            product: number | null;
+            /**
+             * Format: decimal
+             * @description Send to POST /api/approvals.
+             */
+            qty: string | null;
+            /**
+             * Format: decimal
+             * @description The total before the sale discount. Send to POST /api/approvals.
+             */
+            sale_total: string | null;
+        };
         OpeningStock: {
             product: number;
             /** Format: decimal */
@@ -741,6 +1029,12 @@ export interface components {
         };
         PaginatedReceiptList: {
             results: components["schemas"]["Receipt"][];
+            count: number;
+            next: string | null;
+            previous: string | null;
+        };
+        PaginatedSaleList: {
+            results: components["schemas"]["SaleSummary"][];
             count: number;
             next: string | null;
             previous: string | null;
@@ -825,6 +1119,7 @@ export interface components {
             readonly change_given: string;
             readonly reference: string;
             readonly manually_recorded: boolean;
+            readonly is_reversal: boolean;
         };
         PaymentIn: {
             method: components["schemas"]["PaymentMethodTypeEnum"];
@@ -870,6 +1165,11 @@ export interface components {
          * @enum {string}
          */
         PermissionCodeEnum: "price_override" | "discount_above_limit" | "void_sale" | "stock_adjust" | "register_reopen" | "view_cost_profit" | "manage_users" | "manage_settings" | "manage_products" | "receive_stock" | "view_reports" | "approve" | "resume_held";
+        PinSet: {
+            pin: string;
+            /** @description Your current password. */
+            password: string;
+        };
         PriceHistory: {
             readonly id: number;
             readonly field: components["schemas"]["FieldEnum"];
@@ -880,6 +1180,21 @@ export interface components {
             readonly username: string;
             /** Format: date-time */
             readonly created_at: string;
+        };
+        PriceOverrideIn: {
+            /** Format: decimal */
+            unit_price: string;
+            reason: string;
+            /**
+             * @description Token from POST /api/approvals, when this needs a manager's approval. The approval must name the same values.
+             * @default
+             */
+            approval: string;
+        };
+        PriceOverrideSpec: {
+            /** Format: decimal */
+            unit_price: string;
+            reason: string;
         };
         /** @description Management view. Includes cost, so it is only served to `manage_products`. */
         Product: {
@@ -942,9 +1257,20 @@ export interface components {
         ProviderEnum: "not_configured";
         Quote: {
             lines: components["schemas"]["QuoteLine"][];
-            /** Format: decimal */
+            /**
+             * Format: decimal
+             * @description Before discounts.
+             */
             subtotal: string;
-            /** Format: decimal */
+            /**
+             * Format: decimal
+             * @description The sale-level discount.
+             */
+            sale_discount: string;
+            /**
+             * Format: decimal
+             * @description Line discounts + sale discount.
+             */
             discount_total: string;
             vat: components["schemas"]["VatGroup"][];
             /** Format: decimal */
@@ -963,16 +1289,44 @@ export interface components {
             allows_fraction: boolean;
             /** Format: decimal */
             qty: string;
-            /** Format: decimal */
+            /**
+             * Format: decimal
+             * @description The product's retail price.
+             */
+            list_price: string;
+            /**
+             * Format: decimal
+             * @description The price charged: the list price unless overridden.
+             */
             unit_price: string;
             tax_category: components["schemas"]["TaxCategoryEnum"];
             /** Format: decimal */
             tax_rate: string;
-            /** Format: decimal */
+            /**
+             * Format: decimal
+             * @description qty × unit price, before discounts.
+             */
             line_total: string;
+            /**
+             * Format: decimal
+             * @description This line's own discount.
+             */
+            line_discount: string;
+            /**
+             * Format: decimal
+             * @description This line's share of the sale discount.
+             */
+            sale_discount_share: string;
+            /**
+             * Format: decimal
+             * @description After both discounts.
+             */
+            net_total: string;
         };
         QuoteRequest: {
             lines: components["schemas"]["CartLineIn"][];
+            /** @description A discount on the whole sale, after line discounts, spread over the lines pro rata. */
+            sale_discount?: components["schemas"]["DiscountIn"] | null;
         };
         Receipt: {
             readonly id: number;
@@ -1048,6 +1402,9 @@ export interface components {
             readonly register_session: number;
             readonly cashier: number;
             readonly cashier_username: string;
+            readonly buyer_name: string;
+            readonly buyer_id_type: components["schemas"]["BuyerIdTypeEnum"];
+            readonly buyer_id_number: string;
             readonly lines: components["schemas"]["SaleLine"][];
             /** Format: decimal */
             readonly subtotal: string;
@@ -1058,10 +1415,13 @@ export interface components {
             readonly vat_total: string;
             /** Format: decimal */
             readonly total: string;
+            /** @description What was paid; after a void, also one reversal (is_reversal) per payment. */
             readonly payments: components["schemas"]["Payment"][];
             /** Format: decimal */
             readonly change_due: string;
             readonly fiscal_status: components["schemas"]["FiscalStatusEnum"];
+            /** @description Null unless voided. */
+            readonly void: components["schemas"]["Void"] | null;
         };
         SaleLine: {
             readonly line_no: number;
@@ -1074,13 +1434,26 @@ export interface components {
             readonly qty: string;
             /** Format: decimal */
             readonly unit_price: string;
-            /** Format: decimal */
+            /**
+             * Format: decimal
+             * @description qty × unit price, before discounts.
+             */
+            readonly line_total: string;
+            /**
+             * Format: decimal
+             * @description This line's own discount.
+             */
             readonly line_discount: string;
+            /**
+             * Format: decimal
+             * @description This line's share of the sale discount.
+             */
+            readonly sale_discount_share: string;
+            /** Format: decimal */
+            readonly net_total: string;
             readonly tax_category: components["schemas"]["TaxCategoryEnum"];
             /** Format: decimal */
             readonly tax_rate: string;
-            /** Format: decimal */
-            readonly line_total: string;
         };
         /** @description Internal receipt for 80mm paper. Has no fiscal fields (BR-010). */
         SaleReceipt: {
@@ -1100,9 +1473,28 @@ export interface components {
             /** @description DD/MM/YYYY HH:mm, EAT. */
             issued_at: string;
             cashier: string;
+            /** @description Empty when not given. */
+            buyer_name: string;
+            /**
+             * @description Empty when not given.
+             *
+             *     * `tin` - TIN
+             *     * `vrn` - VRN
+             *     * `national_id` - National ID
+             *     * `passport` - Passport
+             *     * `driving_licence` - Driving licence
+             *     * `voters_id` - Voter's ID
+             */
+            buyer_id_type: components["schemas"]["BuyerIdTypeEnum"] | components["schemas"]["BlankEnum"];
+            buyer_id_number: string;
             lines: components["schemas"]["SaleReceiptLine"][];
             /** Format: decimal */
             subtotal: string;
+            /**
+             * Format: decimal
+             * @description Discount on the whole sale.
+             */
+            sale_discount: string;
             /** Format: decimal */
             discount_total: string;
             vat: components["schemas"]["VatGroup"][];
@@ -1123,7 +1515,10 @@ export interface components {
             unit_price: string;
             /** Format: decimal */
             line_discount: string;
-            /** Format: decimal */
+            /**
+             * Format: decimal
+             * @description Before the line discount.
+             */
             line_total: string;
         };
         SaleReceiptPayment: {
@@ -1144,6 +1539,21 @@ export interface components {
          * @enum {string}
          */
         SaleStatusEnum: "completed" | "voided";
+        /** @description A row of the sales history. */
+        SaleSummary: {
+            readonly id: number;
+            readonly number: string;
+            readonly status: components["schemas"]["SaleStatusEnum"];
+            /** Format: date-time */
+            readonly created_at: string;
+            readonly cashier: number;
+            readonly cashier_username: string;
+            readonly register_session: number;
+            readonly buyer_name: string;
+            /** Format: decimal */
+            readonly total: string;
+            readonly fiscal_status: components["schemas"]["FiscalStatusEnum"];
+        };
         SessionOpen: {
             register: number;
             /** Format: decimal */
@@ -1161,6 +1571,8 @@ export interface components {
             username: string;
             role?: components["schemas"]["RoleEnum"];
             readonly permissions: string[];
+            /** @description Whether an approval PIN is set. */
+            readonly has_pin: boolean;
         };
         Setting: {
             receipt_header?: string;
@@ -1248,6 +1660,10 @@ export interface components {
             /** Format: decimal */
             readonly discount_limit_pct: string;
             readonly effective_permissions: string[];
+            /** @description Whether an approval PIN is set. */
+            readonly has_pin: boolean;
+            /** Format: date-time */
+            readonly pin_locked_until: string | null;
             /** Format: date-time */
             readonly last_login: string | null;
         };
@@ -1273,6 +1689,32 @@ export interface components {
             /** Format: decimal */
             vat: string;
         };
+        Void: {
+            readonly reason: string;
+            /** @description Who voided the sale. */
+            readonly user: number;
+            readonly user_username: string;
+            /** @description Who authorised it: the approving manager, or the user themselves when they hold void_sale. */
+            readonly manager: number;
+            readonly manager_username: string;
+            /** @description The voider's session; the cash paid back counts against it. */
+            readonly register_session: number;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        VoidRequest: {
+            reason: string;
+            /**
+             * @description Without the void_sale permission: token from POST /api/approvals for this sale and the same reason.
+             * @default
+             */
+            approval: string;
+        };
+        VoidSpec: {
+            /** @description Id of the sale to void. */
+            sale: number;
+            reason: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -1282,6 +1724,64 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    approvals_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ApprovalRequest"];
+                "multipart/form-data": components["schemas"]["ApprovalRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Approval"];
+                };
+            };
+            /** @description Wrong PIN, no PIN set, or the user cannot approve this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The approver's PIN is locked; see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    approvers_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Approver"][];
+                };
+            };
+        };
+    };
     auth_csrf_retrieve: {
         parameters: {
             query?: never;
@@ -1369,6 +1869,30 @@ export interface operations {
             };
         };
     };
+    auth_pin_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PinSet"];
+                "application/x-www-form-urlencoded": components["schemas"]["PinSet"];
+                "multipart/form-data": components["schemas"]["PinSet"];
+            };
+        };
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     cart_quote_create: {
         parameters: {
             query?: never;
@@ -1390,6 +1914,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Quote"];
+                };
+            };
+            /** @description A discount or price override needs a manager's approval (ask for one with POST /api/approvals and resend with its token), or the token sent was refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalProblem"];
                 };
             };
             /** @description No tax rate is set for a product's tax category */
@@ -1913,6 +2446,69 @@ export interface operations {
             };
         };
     };
+    sales_list: {
+        parameters: {
+            query?: {
+                /** @description User id. Users who see only their own sales get nothing for anyone else. */
+                cashier?: number;
+                /** @description First EAT day, inclusive. */
+                date_from?: string;
+                /** @description Last EAT day, inclusive. */
+                date_to?: string;
+                max_total?: string;
+                min_total?: string;
+                /** @description All or part of the sale number. */
+                number?: string;
+                /**
+                 * @description * `completed` - Completed
+                 *     * `voided` - Voided
+                 */
+                status?: "completed" | "voided";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedSaleList"];
+                };
+            };
+        };
+    };
+    sales_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sale"];
+                };
+            };
+            /** @description No such sale, or not one of yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     sales_receipt_retrieve: {
         parameters: {
             query?: never;
@@ -1932,7 +2528,7 @@ export interface operations {
                     "application/json": components["schemas"]["SaleReceipt"];
                 };
             };
-            /** @description No such sale */
+            /** @description No such sale, or not one of yours */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1960,8 +2556,58 @@ export interface operations {
                     "application/json": components["schemas"]["SaleReceipt"];
                 };
             };
-            /** @description No such sale */
+            /** @description No such sale, or not one of yours */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sales_void_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["VoidRequest"];
+                "multipart/form-data": components["schemas"]["VoidRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sale"];
+                };
+            };
+            /** @description A manager's approval is needed (ask for a void_sale approval with POST /api/approvals and resend with its token), or the token was refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalProblem"];
+                };
+            };
+            /** @description No such sale, or not one of yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already voided, not from today, made in another branch, or no open register session */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1999,6 +2645,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Sale"];
+                };
+            };
+            /** @description A discount or price override needs a manager's approval (ask for one with POST /api/approvals and resend with its token), or the token sent was refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalProblem"];
                 };
             };
             /** @description No open register session, the idempotency key was used for a different sale, prices changed since the quote (re-quote and retry), or a tax rate is missing */
@@ -2437,6 +3092,26 @@ export interface operations {
                 "multipart/form-data": components["schemas"]["PasswordReset"];
             };
         };
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    users_reset_pin_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description No response body */
             204: {

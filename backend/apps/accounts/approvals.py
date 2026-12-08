@@ -105,6 +105,11 @@ def price_override_payload(target: Target, unit_price: Decimal, reason: str) -> 
     }
 
 
+def void_payload(sale: int, reason: str) -> dict[str, Any]:
+    """A void approval covers that one sale, for that reason."""
+    return {"sale": sale, "reason": reason.strip()}
+
+
 def payload_hash(action: str, payload: dict[str, Any]) -> str:
     raw = json.dumps({"action": action, "payload": payload}, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(raw.encode()).hexdigest()

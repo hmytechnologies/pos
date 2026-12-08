@@ -8,7 +8,7 @@ from apps.payments.models import Payment
 from apps.store.models import PaymentMethod
 from apps.tax.models import TaxCategory
 
-from .models import MONEY, QTY, RATE, Sale, SaleLine, SaleStatus
+from .models import MONEY, QTY, RATE, BuyerIdType, Sale, SaleLine, SaleStatus, Void
 from .receipt import ReceiptDocument
 from .services import MAX_LINES, Quote
 
@@ -139,6 +139,33 @@ class CheckoutRequestSerializer(serializers.Serializer[dict[str, Any]]):
         help_text="`total` from the last cart quote. If prices changed since, checkout "
         "returns 409 and saves nothing.",
     )
+    buyer_name = serializers.CharField(
+        max_length=200,
+        required=False,
+        allow_blank=True,
+        default="",
+        help_text="Optional, for business customers.",
+    )
+    buyer_id_type = serializers.ChoiceField(
+        choices=BuyerIdType.choices,
+        required=False,
+        allow_blank=True,
+        default="",
+        help_text="Optional; what `buyer_id_number` is. Give both or neither.",
+    )
+    buyer_id_number = serializers.CharField(
+        max_length=50,
+        required=False,
+        allow_blank=True,
+        default="",
+        help_text="Optional: the buyer's TIN, VRN or other ID number.",
+    )
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if bool(attrs["buyer_id_type"]) != bool(attrs["buyer_id_number"]):
+            field = "buyer_id_type" if attrs["buyer_id_number"] else "buyer_id_number"
+            raise serializers.ValidationError({field: ["Give the ID type and number together."]})
+        return attrs
 
 
 APPROVAL_PROBLEM_CODES = ("approval_required", "approval_invalid")
@@ -207,16 +234,50 @@ class PaymentSerializer(serializers.ModelSerializer[Payment]):
             "change_given",
             "reference",
             "manually_recorded",
+            "is_reversal",
         ]
         read_only_fields = fields
+
+
+class VoidSerializer(serializers.ModelSerializer[Void]):
+    user_username = serializers.CharField(source="user.username", read_only=True)
+    manager_username = serializers.CharField(source="manager.username", read_only=True)
+
+    class Meta:
+        model = Void
+        fields = [
+            "reason",
+            "user",
+            "user_username",
+            "manager",
+            "manager_username",
+            "register_session",
+            "created_at",
+        ]
+        read_only_fields = fields
+        extra_kwargs = {
+            "user": {"help_text": "Who voided the sale."},
+            "manager": {
+                "help_text": "Who authorised it: the approving manager, or the user "
+                "themselves when they hold void_sale."
+            },
+            "register_session": {
+                "help_text": "The voider's session; the cash paid back counts against it."
+            },
+        }
 
 
 class SaleSerializer(serializers.ModelSerializer[Sale]):
     cashier_username = serializers.CharField(source="cashier.username", read_only=True)
     lines = SaleLineSerializer(many=True, read_only=True)
     vat = VatGroupSerializer(many=True, source="vat_breakdown", read_only=True)
-    payments = PaymentSerializer(many=True, read_only=True)
+    payments = PaymentSerializer(
+        many=True,
+        read_only=True,
+        help_text="What was paid; after a void, also one reversal (is_reversal) per payment.",
+    )
     change_due = serializers.DecimalField(**MONEY, read_only=True)
+    void = VoidSerializer(read_only=True, allow_null=True, help_text="Null unless voided.")
 
     class Meta:
         model = Sale
@@ -228,6 +289,9 @@ class SaleSerializer(serializers.ModelSerializer[Sale]):
             "register_session",
             "cashier",
             "cashier_username",
+            "buyer_name",
+            "buyer_id_type",
+            "buyer_id_number",
             "lines",
             "subtotal",
             "discount_total",
@@ -237,8 +301,70 @@ class SaleSerializer(serializers.ModelSerializer[Sale]):
             "payments",
             "change_due",
             "fiscal_status",
+            "void",
         ]
         read_only_fields = fields
+
+
+class SaleSummarySerializer(serializers.ModelSerializer[Sale]):
+    """A row of the sales history."""
+
+    cashier_username = serializers.CharField(source="cashier.username", read_only=True)
+
+    class Meta:
+        model = Sale
+        fields = [
+            "id",
+            "number",
+            "status",
+            "created_at",
+            "cashier",
+            "cashier_username",
+            "register_session",
+            "buyer_name",
+            "total",
+            "fiscal_status",
+        ]
+        read_only_fields = fields
+
+
+class SaleQuerySerializer(serializers.Serializer[dict[str, Any]]):
+    """Sales history filters. All are optional and combine with AND."""
+
+    date_from = serializers.DateField(required=False, help_text="First EAT day, inclusive.")
+    date_to = serializers.DateField(required=False, help_text="Last EAT day, inclusive.")
+    cashier = serializers.IntegerField(
+        min_value=1,
+        required=False,
+        help_text="User id. Users who see only their own sales get nothing for anyone else.",
+    )
+    number = serializers.CharField(
+        max_length=30, required=False, help_text="All or part of the sale number."
+    )
+    status = serializers.ChoiceField(choices=SaleStatus.choices, required=False)
+    min_total = serializers.DecimalField(**MONEY, min_value=0, required=False)
+    max_total = serializers.DecimalField(**MONEY, min_value=0, required=False)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        first, last = attrs.get("date_from"), attrs.get("date_to")
+        if first and last and last < first:
+            raise serializers.ValidationError({"date_to": ["Must not be before date_from."]})
+        low, high = attrs.get("min_total"), attrs.get("max_total")
+        if low is not None and high is not None and high < low:
+            raise serializers.ValidationError({"max_total": ["Must not be below min_total."]})
+        return attrs
+
+
+class VoidRequestSerializer(serializers.Serializer[dict[str, Any]]):
+    reason = serializers.CharField(max_length=200)
+    approval = serializers.CharField(
+        max_length=100,
+        required=False,
+        allow_blank=True,
+        default="",
+        help_text="Without the void_sale permission: token from POST /api/approvals for "
+        "this sale and the same reason.",
+    )
 
 
 class SaleReceiptLineSerializer(serializers.Serializer[dict[str, Any]]):
@@ -277,6 +403,11 @@ class SaleReceiptSerializer(serializers.Serializer[ReceiptDocument]):
     status = serializers.ChoiceField(choices=SaleStatus.choices)
     issued_at = serializers.CharField(help_text="DD/MM/YYYY HH:mm, EAT.")
     cashier = serializers.CharField()
+    buyer_name = serializers.CharField(help_text="Empty when not given.")
+    buyer_id_type = serializers.ChoiceField(
+        choices=BuyerIdType.choices, allow_blank=True, help_text="Empty when not given."
+    )
+    buyer_id_number = serializers.CharField()
     lines = SaleReceiptLineSerializer(many=True)
     subtotal = serializers.DecimalField(**MONEY)
     sale_discount = serializers.DecimalField(**MONEY, help_text="Discount on the whole sale.")

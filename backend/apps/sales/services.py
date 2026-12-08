@@ -1,5 +1,5 @@
-"""Cart quote (D8) and checkout: the only places line totals, VAT and the total are
-worked out, and the only place a sale is written."""
+"""Cart quote (D8), checkout and void: the only places line totals, VAT and the total
+are worked out, and the only places a sale is written."""
 
 import hashlib
 import json
@@ -10,13 +10,14 @@ from typing import Any
 from uuid import UUID
 
 from django.db import IntegrityError, connection, transaction
+from django.db.models import QuerySet
 from rest_framework.exceptions import ValidationError
 
 from apps.accounts import approvals
 from apps.accounts.models import Approval, ApprovalAction, User
 from apps.accounts.permissions import has_permission
 from apps.catalog.models import Product
-from apps.core.dates import today_eat
+from apps.core.dates import EAT, today_eat
 from apps.fiscal import services as fiscal
 from apps.fiscal.adapters import get_adapter
 from apps.inventory import services as inventory
@@ -30,7 +31,7 @@ from apps.store import audit
 from apps.store.models import Store
 from apps.tax.services import rate_for
 
-from .models import Sale, SaleCounter, SaleLine
+from .models import Sale, SaleCounter, SaleLine, SaleStatus, Void
 from .pricing import (
     CENT,
     ZERO,
@@ -384,12 +385,25 @@ class PriceChangedError(Exception):
 
 
 @dataclass(frozen=True)
+class BuyerInput:
+    """Optional buyer details (FR-036). The ID type and number come together or not at all."""
+
+    name: str = ""
+    id_type: str = ""  # BuyerIdType
+    id_number: str = ""
+
+    def __bool__(self) -> bool:
+        return bool(self.name or self.id_type or self.id_number)
+
+
+@dataclass(frozen=True)
 class CheckoutInput:
     idempotency_key: UUID
     lines: list[CartLineInput]
     payments: list[PaymentInput]
     expected_total: Decimal  # the total of the quote the cashier saw
     sale_discount: DiscountInput | None = None
+    buyer: BuyerInput = BuyerInput()
 
 
 @dataclass(frozen=True)
@@ -427,6 +441,9 @@ def request_hash(actor: User, data: CheckoutInput) -> str:
         ],
         "expected_total": str(data.expected_total.quantize(CENT)),
     }
+    if data.buyer:  # left out when empty, so sales made before buyer details keep their hash
+        b = data.buyer
+        canonical["buyer"] = [b.name.strip(), b.id_type, b.id_number.strip()]
     raw = json.dumps(canonical, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(raw.encode()).hexdigest()
 
@@ -454,6 +471,8 @@ def checkout(actor: User, data: CheckoutInput) -> CheckoutResult:
         return replay
     if not data.lines:
         raise ValidationError({"lines": ["The cart is empty."]})
+    if bool(data.buyer.id_type) != bool(data.buyer.id_number.strip()):
+        raise ValidationError({"buyer_id_number": ["Give the ID type and number together."]})
     try:
         return _checkout(actor, data, digest)
     except IntegrityError:
@@ -514,6 +533,9 @@ def _checkout(actor: User, data: CheckoutInput, digest: str) -> CheckoutResult:
         ],
         vat_total=t.vat_total,
         total=t.total,
+        buyer_name=data.buyer.name.strip(),
+        buyer_id_type=data.buyer.id_type,
+        buyer_id_number=data.buyer.id_number.strip(),
         fiscal_status=adapter.outbox_status,
     )
     _allow_lines_for(sale)
@@ -633,6 +655,11 @@ def _fiscal_payload(sale: Sale, lines: list[SaleLine], paid: list[Payment]) -> d
         "number": sale.number,
         "branch": sale.branch.code,
         "created_at": sale.created_at.isoformat(),
+        "buyer": {
+            "name": sale.buyer_name,
+            "id_type": sale.buyer_id_type,
+            "id_number": sale.buyer_id_number,
+        },
         "lines": [
             {
                 "sku": line.sku,
@@ -663,3 +690,129 @@ def _fiscal_payload(sale: Sale, lines: list[SaleLine], paid: list[Payment]) -> d
             for p in paid
         ],
     }
+
+
+def sees_all_sales(user: User) -> bool:
+    """Owners and managers see every sale; anyone else, cashiers included, only their own.
+    Whoever may void any sale must be able to find it."""
+    return has_permission(user, "view_reports") or has_permission(user, "void_sale")
+
+
+def visible_sales(user: User) -> QuerySet[Sale]:
+    """The sales `user` may look up: in history, as a receipt, or to void."""
+    sales = Sale.objects.all()
+    return sales if sees_all_sales(user) else sales.filter(cashier=user)
+
+
+class SaleNotFoundError(Exception):
+    """No such sale, or not one the user may see (404)."""
+
+
+class AlreadyVoidedError(Exception):
+    """The sale was already voided (409)."""
+
+
+class VoidRefusedError(Exception):
+    """The sale cannot be voided here or now: not today's, or another branch's (409)."""
+
+
+@transaction.atomic
+def void_sale(actor: User, sale_id: int, reason: str, approval: str = "") -> Sale:
+    """Void a completed sale from today, in one transaction (FR-037, BR-004).
+
+    Writes the Void, one `void` stock movement per line so the stock returns, and one
+    reversal per payment; the sale becomes voided and a fiscal outbox row is queued.
+    The void counts against `actor`'s open register session, which it needs.
+
+    Without `void_sale`, `actor` needs a manager's approval of this sale and reason
+    (`ApprovalRequiredError`, or `ApprovalInvalidError` for a refused token).
+    """
+    reason = reason.strip()
+    if not reason:
+        raise ValidationError({"reason": ["Give a reason for the void."]})
+    # Lock order (D5): the voider's register session, the sale, then stock balances
+    # by product_id. A second void of the same sale waits on the sale row, then
+    # finds it voided.
+    session = lock_open_session(actor)
+    if session is None:
+        raise NoOpenSessionError("Open the register before voiding a sale.")
+    sale = visible_sales(actor).select_for_update().filter(pk=sale_id).first()
+    if sale is None:
+        raise SaleNotFoundError("No such sale.")
+    if sale.status == SaleStatus.VOIDED:
+        raise AlreadyVoidedError(f"Sale {sale.number} is already voided.")
+    sold_on = sale.created_at.astimezone(EAT).date()
+    if sold_on != today_eat():
+        raise VoidRefusedError(
+            f"Sale {sale.number} was made on {sold_on:%d/%m/%Y}. Only today's sales can be voided."
+        )
+    if sale.branch_id != session.register.branch_id:
+        raise VoidRefusedError(f"Void sale {sale.number} at a till in the branch that made it.")
+
+    approved: Approval | None = None
+    if not has_permission(actor, "void_sale"):
+        need = NeededApproval(ApprovalAction.VOID_SALE, None, approvals.Target())
+        if not approval:
+            raise ApprovalRequiredError([need])
+        try:
+            approved = approvals.verify(
+                actor,
+                approval,
+                ApprovalAction.VOID_SALE,
+                approvals.void_payload(sale.pk, reason),
+                lock=True,
+            )
+        except approvals.ApprovalRefusedError as exc:
+            raise ApprovalInvalidError(str(exc), need) from exc
+
+    lines = list(sale.lines.select_related("product__unit").order_by("product_id", "line_no"))
+    inventory.lock_balances(sale.branch, [line.product_id for line in lines])
+    void = Void.objects.create(
+        sale=sale,
+        reason=reason,
+        user=actor,
+        manager=approved.approver if approved else actor,
+        approval=approved,
+        register_session=session,
+    )
+    for line in lines:
+        inventory.apply_movement(
+            product=line.product,
+            branch=sale.branch,
+            type=MovementType.VOID,
+            delta=line.qty,
+            user=actor,
+            reference_type="Void",
+            reference_id=void.pk,
+            allows_fraction=line.allows_fraction,  # the unit as sold
+        )
+    reversals = payments.reverse(sale, actor)
+    sale.status = SaleStatus.VOIDED
+    sale.save(update_fields=["status"])
+    if approved is not None:
+        approvals.consume(approved, used_for_type="void", used_for_id=void.pk)
+    audit.record(
+        actor=actor,
+        approver=approved.approver if approved else None,
+        action="sale.void",
+        object_type="sale",
+        object_id=sale.pk,
+        before={"number": sale.number, "status": SaleStatus.COMPLETED, "total": str(sale.total)},
+        after={"number": sale.number, "status": SaleStatus.VOIDED, "reason": reason},
+    )
+    fiscal.enqueue_void(
+        get_adapter(),
+        sale,
+        {
+            "number": sale.number,
+            "branch": sale.branch.code,
+            "voided_at": void.created_at.isoformat(),
+            "reason": reason,
+            "total": str(sale.total),
+            "payments": [
+                {"method": p.method.type, "amount": str(p.amount), "reference": p.reference}
+                for p in reversals
+            ],
+        },
+    )
+    return sale

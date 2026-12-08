@@ -35,6 +35,7 @@ class ApprovalAction(models.TextChoices):
 
     DISCOUNT_ABOVE_LIMIT = "discount_above_limit", "Discount above limit"
     PRICE_OVERRIDE = "price_override", "Price override"
+    VOID_SALE = "void_sale", "Void sale"
 
 
 class Approval(models.Model):

@@ -7,7 +7,7 @@ paths:
     post:
       operationId: approvals_create
       description: |-
-        A manager approves one discount or price override with their PIN (D4).
+        A manager approves one discount, price override or void with their PIN (D4).
 
         Five wrong PINs within 5 minutes lock that manager's PIN for 15 minutes.
       tags:
@@ -696,6 +696,97 @@ paths:
                 items:
                   $ref: '#/components/schemas/Register'
           description: ''
+  /api/sales:
+    get:
+      operationId: sales_list
+      description: |-
+        Sales history (FR-038), newest first. Cashiers see only their own sales; users with
+        view_reports or void_sale see everyone's.
+      parameters:
+      - in: query
+        name: cashier
+        schema:
+          type: integer
+          minimum: 1
+        description: User id. Users who see only their own sales get nothing for anyone
+          else.
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+        description: First EAT day, inclusive.
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+        description: Last EAT day, inclusive.
+      - in: query
+        name: max_total
+        schema:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+      - in: query
+        name: min_total
+        schema:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+      - in: query
+        name: number
+        schema:
+          type: string
+          maxLength: 30
+          minLength: 1
+        description: All or part of the sale number.
+      - in: query
+        name: status
+        schema:
+          enum:
+          - completed
+          - voided
+          type: string
+          minLength: 1
+        description: |-
+          * `completed` - Completed
+          * `voided` - Voided
+      tags:
+      - sales
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedSaleList'
+          description: ''
+  /api/sales/{id}:
+    get:
+      operationId: sales_retrieve
+      description: One sale with its lines, payments and reversals, buyer details
+        and void.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - sales
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sale'
+          description: ''
+        '404':
+          description: No such sale, or not one of yours
   /api/sales/{id}/receipt:
     get:
       operationId: sales_receipt_retrieve
@@ -718,7 +809,7 @@ paths:
                 $ref: '#/components/schemas/SaleReceipt'
           description: ''
         '404':
-          description: No such sale
+          description: No such sale, or not one of yours
   /api/sales/{id}/receipt/reprint:
     post:
       operationId: sales_receipt_reprint_create
@@ -742,7 +833,55 @@ paths:
                 $ref: '#/components/schemas/SaleReceipt'
           description: ''
         '404':
-          description: No such sale
+          description: No such sale, or not one of yours
+  /api/sales/{id}/void:
+    post:
+      operationId: sales_void_create
+      description: |-
+        Void a sale from today (FR-037): stock returns, payments are reversed and the sale
+        stays visible as voided. Users without void_sale need a manager's approval.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - sales
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoidRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/VoidRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VoidRequest'
+        required: true
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sale'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalProblem'
+          description: A manager's approval is needed (ask for a void_sale approval
+            with POST /api/approvals and resend with its token), or the token was
+            refused
+        '404':
+          description: No such sale, or not one of yours
+        '409':
+          description: Already voided, not from today, made in another branch, or
+            no open register session
   /api/sales/checkout:
     post:
       operationId: sales_checkout_create
@@ -1246,8 +1385,8 @@ components:
       properties:
         token:
           type: string
-          description: Send it with the discount or price override it approves. Single
-            use; expires after 15 minutes.
+          description: Send it with the discount, price override or void it approves.
+            Single use; expires after 15 minutes.
         action:
           $ref: '#/components/schemas/ApprovalActionEnum'
         approver:
@@ -1267,10 +1406,12 @@ components:
       enum:
       - discount_above_limit
       - price_override
+      - void_sale
       type: string
       description: |-
         * `discount_above_limit` - Discount above limit
         * `price_override` - Price override
+        * `void_sale` - Void sale
     ApprovalProblem:
       type: object
       description: 403 from the quote or checkout when a manager's approval is missing
@@ -1308,7 +1449,7 @@ components:
       type: object
       description: |-
         What the manager approves must match, value for value, what the till then sends
-        with the cart: the same product, discount or price, and reason.
+        with the cart or the void: the same product, discount, price or sale, and reason.
       properties:
         pin:
           type: string
@@ -1346,6 +1487,12 @@ components:
           allOf:
           - $ref: '#/components/schemas/PriceOverrideSpec'
           nullable: true
+        void:
+          allOf:
+          - $ref: '#/components/schemas/VoidSpec'
+          nullable: true
+          description: 'For a void_sale approval: the sale and the reason, as the
+            void request sends them. Nothing else is given with it.'
       required:
       - action
       - approver
@@ -1374,6 +1521,25 @@ components:
       description: |-
         * `ZRA` - Zanzibar Revenue Authority
         * `TRA` - Tanzania Revenue Authority
+    BlankEnum:
+      enum:
+      - ''
+    BuyerIdTypeEnum:
+      enum:
+      - tin
+      - vrn
+      - national_id
+      - passport
+      - driving_licence
+      - voters_id
+      type: string
+      description: |-
+        * `tin` - TIN
+        * `vrn` - VRN
+        * `national_id` - National ID
+        * `passport` - Passport
+        * `driving_licence` - Driving licence
+        * `voters_id` - Voter's ID
     CartLineIn:
       type: object
       properties:
@@ -1438,6 +1604,30 @@ components:
           pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
           description: '`total` from the last cart quote. If prices changed since,
             checkout returns 409 and saves nothing.'
+        buyer_name:
+          type: string
+          default: ''
+          description: Optional, for business customers.
+          maxLength: 200
+        buyer_id_type:
+          default: ''
+          description: |-
+            Optional; what `buyer_id_number` is. Give both or neither.
+
+            * `tin` - TIN
+            * `vrn` - VRN
+            * `national_id` - National ID
+            * `passport` - Passport
+            * `driving_licence` - Driving licence
+            * `voters_id` - Voter's ID
+          oneOf:
+          - $ref: '#/components/schemas/BuyerIdTypeEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        buyer_id_number:
+          type: string
+          default: ''
+          description: 'Optional: the buyer''s TIN, VRN or other ID number.'
+          maxLength: 50
       required:
       - expected_total
       - idempotency_key
@@ -1744,6 +1934,26 @@ components:
       - next
       - previous
       - results
+    PaginatedSaleList:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SaleSummary'
+        count:
+          type: integer
+        next:
+          type: string
+          nullable: true
+        previous:
+          type: string
+          nullable: true
+      required:
+      - count
+      - next
+      - previous
+      - results
     PaginatedStockList:
       type: object
       properties:
@@ -1942,9 +2152,13 @@ components:
         manually_recorded:
           type: boolean
           readOnly: true
+        is_reversal:
+          type: boolean
+          readOnly: true
       required:
       - amount
       - change_given
+      - is_reversal
       - manually_recorded
       - method
       - reference
@@ -2613,6 +2827,16 @@ components:
         cashier_username:
           type: string
           readOnly: true
+        buyer_name:
+          type: string
+          readOnly: true
+        buyer_id_type:
+          allOf:
+          - $ref: '#/components/schemas/BuyerIdTypeEnum'
+          readOnly: true
+        buyer_id_number:
+          type: string
+          readOnly: true
         lines:
           type: array
           items:
@@ -2648,6 +2872,8 @@ components:
           items:
             $ref: '#/components/schemas/Payment'
           readOnly: true
+          description: What was paid; after a void, also one reversal (is_reversal)
+            per payment.
         change_due:
           type: string
           format: decimal
@@ -2657,7 +2883,16 @@ components:
           allOf:
           - $ref: '#/components/schemas/FiscalStatusEnum'
           readOnly: true
+        void:
+          allOf:
+          - $ref: '#/components/schemas/Void'
+          readOnly: true
+          nullable: true
+          description: Null unless voided.
       required:
+      - buyer_id_number
+      - buyer_id_type
+      - buyer_name
       - cashier
       - cashier_username
       - change_due
@@ -2674,6 +2909,7 @@ components:
       - total
       - vat
       - vat_total
+      - void
     SaleLine:
       type: object
       properties:
@@ -2785,6 +3021,24 @@ components:
           description: DD/MM/YYYY HH:mm, EAT.
         cashier:
           type: string
+        buyer_name:
+          type: string
+          description: Empty when not given.
+        buyer_id_type:
+          description: |-
+            Empty when not given.
+
+            * `tin` - TIN
+            * `vrn` - VRN
+            * `national_id` - National ID
+            * `passport` - Passport
+            * `driving_licence` - Driving licence
+            * `voters_id` - Voter's ID
+          oneOf:
+          - $ref: '#/components/schemas/BuyerIdTypeEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        buyer_id_number:
+          type: string
         lines:
           type: array
           items:
@@ -2824,6 +3078,9 @@ components:
           pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
       required:
       - address
+      - buyer_id_number
+      - buyer_id_type
+      - buyer_name
       - cashier
       - change_due
       - copy_label
@@ -2913,6 +3170,56 @@ components:
       description: |-
         * `completed` - Completed
         * `voided` - Voided
+    SaleSummary:
+      type: object
+      description: A row of the sales history.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        number:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/SaleStatusEnum'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        cashier:
+          type: integer
+          readOnly: true
+        cashier_username:
+          type: string
+          readOnly: true
+        register_session:
+          type: integer
+          readOnly: true
+        buyer_name:
+          type: string
+          readOnly: true
+        total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        fiscal_status:
+          allOf:
+          - $ref: '#/components/schemas/FiscalStatusEnum'
+          readOnly: true
+      required:
+      - buyer_name
+      - cashier
+      - cashier_username
+      - created_at
+      - fiscal_status
+      - id
+      - number
+      - register_session
+      - status
+      - total
     SessionOpen:
       type: object
       properties:
@@ -3246,6 +3553,70 @@ components:
       - rate
       - tax_category
       - vat
+    Void:
+      type: object
+      properties:
+        reason:
+          type: string
+          readOnly: true
+        user:
+          type: integer
+          readOnly: true
+          description: Who voided the sale.
+        user_username:
+          type: string
+          readOnly: true
+        manager:
+          type: integer
+          readOnly: true
+          description: 'Who authorised it: the approving manager, or the user themselves
+            when they hold void_sale.'
+        manager_username:
+          type: string
+          readOnly: true
+        register_session:
+          type: integer
+          readOnly: true
+          description: The voider's session; the cash paid back counts against it.
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - manager
+      - manager_username
+      - reason
+      - register_session
+      - user
+      - user_username
+    VoidRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 200
+        approval:
+          type: string
+          default: ''
+          description: 'Without the void_sale permission: token from POST /api/approvals
+            for this sale and the same reason.'
+          maxLength: 100
+      required:
+      - reason
+    VoidSpec:
+      type: object
+      properties:
+        sale:
+          type: integer
+          minimum: 1
+          description: Id of the sale to void.
+        reason:
+          type: string
+          maxLength: 200
+      required:
+      - reason
+      - sale
   securitySchemes:
     csrfOnly:
       type: apiKey

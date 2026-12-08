@@ -20,9 +20,10 @@ from apps.accounts.models import User
 from apps.accounts.tests.conftest import login_client
 from apps.catalog.models import Product, Unit
 from apps.inventory.models import StockBalance
-from apps.inventory.services import apply_movement
+from apps.inventory.services import apply_movement, reconcile
+from apps.payments.models import Payment
 from apps.registers.models import Register
-from apps.sales.models import Sale, SaleCounter, SaleLine
+from apps.sales.models import Sale, SaleCounter, SaleLine, Void
 from apps.store.models import Branch, PaymentMethod, Store
 from apps.tax.models import TaxRate
 
@@ -238,3 +239,63 @@ def test_committed_sale_never_gains_lines(two_tills, owner, make_product):
             line_total=Decimal(1),
         )
     assert SaleLine.objects.filter(sale=sale).count() == 1
+
+
+# --- voids (M10) ---
+
+
+def void_call(sale_id: int) -> Call:
+    return lambda c: (
+        c.post(f"/api/sales/{sale_id}/void", {"reason": "Wrong item"}, format="json").status_code
+    )
+
+
+@concurrent
+def test_two_managers_voiding_one_sale_exactly_one_succeeds(
+    two_tills, owner, make_user, make_product
+):
+    a, _ = two_tills
+    p: Product = make_product()
+    stock(owner, p, "5")
+    resp = pay(login_client(a), body((p, "2")))
+    assert resp.status_code == 201, resp.content
+    sale_id = resp.json()["id"]
+    m1, m2 = make_user("manager"), make_user("manager")
+    seller(m1, "TILL3")
+    seller(m2, "TILL4")
+
+    codes = race([(m1, void_call(sale_id)), (m2, void_call(sale_id))])
+
+    assert codes == [200, 409]
+    assert Void.objects.count() == 1
+    assert Payment.objects.filter(is_reversal=True).count() == 1
+    assert StockBalance.objects.get(product=p).qty == 5
+    assert reconcile() == []
+
+
+@concurrent
+def test_voids_and_sales_on_the_same_products_do_not_deadlock(
+    two_tills, owner, make_user, make_product
+):
+    a, b = two_tills
+    x: Product = make_product()
+    y: Product = make_product()
+    stock(owner, x, "100")
+    stock(owner, y, "100")
+    sold = []
+    for _ in range(10):
+        resp = pay(login_client(a), body((y, "1"), (x, "1")))
+        assert resp.status_code == 201, resp.content
+        sold.append(resp.json()["id"])
+    manager = make_user("manager")
+    seller(manager, "TILL3")
+
+    calls: list[tuple[User, Call]] = [(manager, void_call(s)) for s in sold]
+    calls += [(b, sell(body((x, "1"), (y, "1")))) for _ in range(10)]
+    codes = race(calls)
+
+    assert codes == [200] * 10 + [201] * 10
+    assert Sale.objects.filter(status="voided").count() == 10
+    assert StockBalance.objects.get(product=x).qty == 90
+    assert StockBalance.objects.get(product=y).qty == 90
+    assert reconcile() == []

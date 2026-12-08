@@ -227,10 +227,63 @@ def test_approval_request_must_describe_what_is_approved(cashier_client, manager
 def test_approvers_lists_users_with_a_pin_and_what_they_approve(cashier_client, owner, manager):
     with_pin(owner)
     rows = cashier_client.get("/api/approvers").json()
+    every = ["discount_above_limit", "price_override", "void_sale"]
     assert {r["username"]: r["actions"] for r in rows} == {
-        owner.username: ["discount_above_limit", "price_override"],
-        manager.username: ["discount_above_limit", "price_override"],
+        owner.username: every,
+        manager.username: every,
     }
+
+
+def void_request(approver: User, **overrides: Any) -> dict[str, Any]:
+    body: dict[str, Any] = {
+        "approver": approver.pk,
+        "pin": PIN,
+        "action": "void_sale",
+        "void": {"sale": 12, "reason": " Wrong item "},
+    }
+    body.update(overrides)
+    return body
+
+
+@pytest.mark.django_db
+def test_void_approval_names_the_sale_and_reason(cashier_client, cashier, manager):
+    resp = cashier_client.post(APPROVALS, void_request(manager), format="json")
+    assert resp.status_code == 201, resp.content
+    assert resp.json()["action"] == "void_sale"
+    approval = Approval.objects.get()
+    assert (approval.requester, approval.approver) == (cashier, manager)
+    assert approval.payload == {"sale": 12, "reason": "Wrong item"}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"void": None},
+        {"void": {"sale": 12, "reason": ""}},
+        {"void": {"reason": "x"}},
+        {"product": 7, "qty": "1"},
+        {"sale_total": "5000"},
+        {"discount": {"kind": "percent", "value": "10", "reason": "x"}},
+        {
+            "action": "discount_above_limit",
+            "sale_total": "5000",
+            "discount": {"kind": "percent", "value": "10", "reason": "x"},
+        },  # void with a discount
+    ],
+)
+def test_void_approval_request_must_describe_only_the_void(cashier_client, manager, overrides):
+    resp = cashier_client.post(APPROVALS, void_request(manager, **overrides), format="json")
+    assert resp.status_code == 400, resp.content
+    assert not Approval.objects.exists()
+
+
+@pytest.mark.django_db
+def test_void_approver_needs_void_sale(cashier_client, make_user):
+    approver = with_pin(make_user("manager", permission_revokes=["void_sale"]))
+    resp = cashier_client.post(APPROVALS, void_request(approver), format="json")
+    assert resp.status_code == 403
+    assert resp.json()["detail"] == f"{approver.username} cannot approve a void sale."
 
 
 # Lockout

@@ -203,7 +203,7 @@ class ApproverListView(APIView):
 
 
 class ApprovalCreateView(APIView):
-    """A manager approves one discount or price override with their PIN (D4).
+    """A manager approves one discount, price override or void with their PIN (D4).
 
     Five wrong PINs within 5 minutes lock that manager's PIN for 15 minutes.
     """
@@ -228,7 +228,10 @@ class ApprovalCreateView(APIView):
         target = approvals.Target(
             product=data.get("product"), qty=data.get("qty"), sale_total=data.get("sale_total")
         )
-        if action == ApprovalAction.DISCOUNT_ABOVE_LIMIT:
+        if action == ApprovalAction.VOID_SALE:
+            v = data["void"]
+            payload = approvals.void_payload(v["sale"], v["reason"])
+        elif action == ApprovalAction.DISCOUNT_ABOVE_LIMIT:
             d = data["discount"]
             payload = approvals.discount_payload(target, d["kind"], d["value"], d["reason"])
         else:

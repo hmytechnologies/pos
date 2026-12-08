@@ -41,6 +41,7 @@ def test_mobile_money_alone_is_saved_manually_recorded(till_client, cashier, sto
             "change_given": "0.00",
             "reference": "MP123",
             "manually_recorded": True,
+            "is_reversal": False,
         }
     ]
     assert out["change_due"] == "0.00"

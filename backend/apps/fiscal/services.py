@@ -19,3 +19,15 @@ def enqueue_sale(adapter: FiscalAdapter, sale: "Sale", payload: dict[str, Any]) 
         status=adapter.outbox_status,
         payload=payload,
     )
+
+
+def enqueue_void(adapter: FiscalAdapter, sale: "Sale", payload: dict[str, Any]) -> FiscalSubmission:
+    """Write the void's outbox row. Must run in the void's own transaction (D9)."""
+    assert connection.in_atomic_block, "enqueue_void must run inside the void transaction"
+    return FiscalSubmission.objects.create(
+        kind=SubmissionKind.VOID,
+        sale=sale,
+        adapter=adapter.code,
+        status=adapter.outbox_status,
+        payload=payload,
+    )

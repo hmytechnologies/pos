@@ -144,3 +144,30 @@ def record(sale: "Sale", planned: list[PlannedPayment], user: User) -> list[Paym
         )
         for p in planned
     ]
+
+
+def reverse(sale: "Sale", user: User) -> list[Payment]:
+    """Write one reversal per payment of `sale` (FR-037). Must run in the void's transaction.
+
+    A reversal pays back what the payment applied to the sale: for cash that is the
+    amount kept, not what was tendered, since the change was already handed back.
+    Non-cash reversals keep the reference and stay manually recorded: the store pays
+    them back by hand (BR-009). Which register session the cash comes from is the
+    void's, through `sale.void`.
+    """
+    assert connection.in_atomic_block, "payments are reversed inside the void transaction"
+    originals = list(sale.payments.select_related("method").filter(is_reversal=False))
+    return [
+        Payment.objects.create(
+            sale=sale,
+            method=p.method,
+            amount=p.amount,
+            tendered=p.amount,
+            change_given=Decimal("0.00"),
+            reference=p.reference,
+            manually_recorded=p.manually_recorded,
+            is_reversal=True,
+            user=user,
+        )
+        for p in originals
+    ]

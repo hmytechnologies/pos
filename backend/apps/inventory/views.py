@@ -2,10 +2,9 @@ from decimal import Decimal
 
 from django.db.models import DecimalField, OuterRef, QuerySet, Subquery, Value
 from django.db.models.functions import Coalesce
-from drf_spectacular.utils import extend_schema, inline_serializer
-from rest_framework import serializers, status
+from drf_spectacular.utils import extend_schema
+from rest_framework import status
 from rest_framework.generics import get_object_or_404
-from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -17,6 +16,7 @@ from apps.catalog import services as catalog_services
 from apps.catalog.models import Product
 from apps.core.dates import eat_day_bounds
 from apps.core.exceptions import Conflict
+from apps.core.pagination import Pagination, paginated
 from apps.store.services import default_branch
 
 from . import services
@@ -30,23 +30,6 @@ from .serializers import (
     StockQuerySerializer,
     StockRowSerializer,
 )
-
-
-class Pagination(LimitOffsetPagination):
-    default_limit = 50
-    max_limit = 200
-
-
-def _paginated(name: str, item: serializers.BaseSerializer) -> object:  # type: ignore[type-arg]
-    return inline_serializer(
-        name,
-        {
-            "count": serializers.IntegerField(),
-            "next": serializers.CharField(allow_null=True),
-            "previous": serializers.CharField(allow_null=True),
-            "results": item,
-        },
-    )
 
 
 def _actor(request: Request) -> User:
@@ -77,7 +60,7 @@ class ReceiptListCreateView(APIView):
 
     @extend_schema(
         operation_id="receipts_list",
-        responses=_paginated("PaginatedReceiptList", ReceiptSerializer(many=True)),
+        responses=paginated("PaginatedReceiptList", ReceiptSerializer(many=True)),
     )
     def get(self, request: Request) -> Response:
         paginator = Pagination()
@@ -126,7 +109,7 @@ class StockOnHandView(APIView):
 
     @extend_schema(
         parameters=[StockQuerySerializer],
-        responses=_paginated("PaginatedStockList", StockRowSerializer(many=True)),
+        responses=paginated("PaginatedStockList", StockRowSerializer(many=True)),
     )
     def get(self, request: Request) -> Response:
         query = StockQuerySerializer(data=request.query_params)
@@ -158,7 +141,7 @@ class MovementListView(APIView):
 
     @extend_schema(
         parameters=[MovementQuerySerializer],
-        responses=_paginated("PaginatedMovementList", MovementSerializer(many=True)),
+        responses=paginated("PaginatedMovementList", MovementSerializer(many=True)),
     )
     def get(self, request: Request) -> Response:
         query = MovementQuerySerializer(data=request.query_params)

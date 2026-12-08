@@ -179,9 +179,14 @@ class PriceOverrideSpecSerializer(serializers.Serializer[Any]):
     reason = serializers.CharField(max_length=200)
 
 
+class VoidSpecSerializer(serializers.Serializer[Any]):
+    sale = serializers.IntegerField(min_value=1, help_text="Id of the sale to void.")
+    reason = serializers.CharField(max_length=200)
+
+
 class ApprovalRequestSerializer(serializers.Serializer[Any]):
     """What the manager approves must match, value for value, what the till then sends
-    with the cart: the same product, discount or price, and reason."""
+    with the cart or the void: the same product, discount, price or sale, and reason."""
 
     approver = serializers.IntegerField(min_value=1, help_text="User id from GET /api/approvers.")
     pin = PIN_FIELD
@@ -207,8 +212,25 @@ class ApprovalRequestSerializer(serializers.Serializer[Any]):
     )
     discount = DiscountSpecSerializer(required=False, allow_null=True)
     price_override = PriceOverrideSpecSerializer(required=False, allow_null=True)
+    void = VoidSpecSerializer(
+        required=False,
+        allow_null=True,
+        help_text="For a void_sale approval: the sale and the reason, as the void request "
+        "sends them. Nothing else is given with it.",
+    )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if attrs["action"] == ApprovalAction.VOID_SALE:
+            if attrs.get("void") is None:
+                raise serializers.ValidationError({"void": ["Give the sale and the reason."]})
+            for name in ("product", "qty", "sale_total", "discount", "price_override"):
+                if attrs.get(name) is not None:
+                    raise serializers.ValidationError(
+                        {name: ["A void approval names only the sale and the reason."]}
+                    )
+            return attrs
+        if attrs.get("void") is not None:
+            raise serializers.ValidationError({"void": ["Only a void approval names a sale."]})
         discount, override = attrs.get("discount"), attrs.get("price_override")
         if attrs.get("product") is not None:
             if attrs.get("qty") is None:
@@ -242,7 +264,7 @@ class ApprovalRequestSerializer(serializers.Serializer[Any]):
 
 class ApprovalSerializer(serializers.Serializer[Any]):
     token = serializers.CharField(
-        help_text="Send it with the discount or price override it approves. Single use; "
+        help_text="Send it with the discount, price override or void it approves. Single use; "
         f"expires after {APPROVAL_TTL.seconds // 60} minutes."
     )
     action = serializers.ChoiceField(choices=ApprovalAction.choices)

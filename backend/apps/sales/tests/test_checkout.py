@@ -59,6 +59,7 @@ def test_cash_sale_saves_sale_lines_payment_and_movements(till_client, cashier, 
             "change_given": "2200.00",
             "reference": "",
             "manually_recorded": False,
+            "is_reversal": False,
         }
     ]
     assert out["change_due"] == "2200.00"

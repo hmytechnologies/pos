@@ -85,3 +85,9 @@ Each entry: decision, why, alternatives rejected, date.
 - **Why:** Stock keepers type the cost in and need to see it to correct mistakes.
 - **Rejected:** Hiding cost from everyone without `view_cost_profit` (keepers could not check or fix what they entered).
 - **Date:** 2026-12-08
+
+## D15. Who sees which sales, and how a void is recorded
+- **Decision:** Users with `view_reports` or `void_sale` (owner, manager) see every sale in history, sale detail and receipts; everyone else sees only sales they made, and gets 404 for the rest. A void needs the voider's open register session; it writes a `Void` row (immutable, one per sale) that names the voider, the authorising manager and that session. Each payment gets a reversal `Payment` (`is_reversal`) of the amount it applied, so cash paid back is the cash kept, not the cash tendered. The session a reversal counts against is read through `sale.void.register_session`. Void approvals are bound to the sale id and the reason.
+- **Why:** PRD: cashiers see their own sales history. Whoever may void any sale must be able to find it. Linking reversals through the void keeps the spec's payment model unchanged.
+- **Rejected:** A `register_session` column on every payment (it would duplicate the sale's session on every normal payment); hiding receipts only in the history list (sale ids are guessable).
+- **Date:** 2026-12-08 (M10).
