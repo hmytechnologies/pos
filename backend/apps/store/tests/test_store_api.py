@@ -43,7 +43,9 @@ def test_profile_unchanged_patch_writes_no_audit(owner_client: APIClient):
     assert AuditLog.objects.filter(action="store.update").count() == 1
 
 
-@pytest.mark.parametrize("tin", ["12345678", "1234567890", "12345678a", "123 45678"])
+@pytest.mark.parametrize(
+    "tin", ["12345678", "1234567890", "12345678a", "123 45678", "１２３４５６７８９", "١٢٣٤٥٦٧٨٩"]
+)
 @pytest.mark.django_db
 def test_malformed_tin_rejected(owner_client: APIClient, tin: str):
     resp = owner_client.patch("/api/store/profile", {"tin": tin}, format="json")
@@ -189,3 +191,23 @@ def test_anonymous_gets_401(client: APIClient):
 def test_manager_with_manage_settings_grant_can_use_it(make_user: UserFactory):
     user = make_user("manager", permission_grants=["manage_settings"])
     assert login_client(user).get("/api/store/settings").status_code == 200
+
+
+@pytest.mark.django_db
+def test_vrn_rule_checked_on_the_locked_row(owner):
+    """Two tabs: one sets vat_registered, the other clears vrn. The second must fail."""
+    from rest_framework.exceptions import ValidationError
+
+    from apps.store import services
+
+    store = Store.load()
+    Store.objects.filter(pk=1).update(vrn="40-1")
+    stale = Store.load()  # tab B loaded vrn="40-1", vat_registered=False
+    services.update_row(
+        owner, store, {"vat_registered": True}, action="store.update", check=services.check_vrn
+    )
+    with pytest.raises(ValidationError):
+        services.update_row(
+            owner, stale, {"vrn": ""}, action="store.update", check=services.check_vrn
+        )
+    assert Store.load().vrn == "40-1"

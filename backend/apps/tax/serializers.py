@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 
 from apps.store.models import Jurisdiction
@@ -23,3 +25,7 @@ class FiscalTaxCodeSerializer(serializers.ModelSerializer[FiscalTaxCodeMap]):
     class Meta:
         model = FiscalTaxCodeMap
         fields = ["authority", "category", "code"]
+
+
+class TaxRateUpdateSerializer(serializers.Serializer[dict[str, Decimal]]):
+    rate = serializers.DecimalField(max_digits=6, decimal_places=4, min_value=0, max_value=100)

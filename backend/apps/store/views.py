@@ -34,7 +34,9 @@ class StoreProfileView(APIView):
         serializer = StoreProfileSerializer(store, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         changes = {k: v for k, v in serializer.validated_data.items()}
-        updated = services.update_row(_actor(request), store, changes, action="store.update")
+        updated = services.update_row(
+            _actor(request), store, changes, action="store.update", check=services.check_vrn
+        )
         return self._data(updated)
 
 

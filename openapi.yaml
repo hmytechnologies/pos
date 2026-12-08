@@ -703,6 +703,54 @@ paths:
               schema:
                 $ref: '#/components/schemas/TaxRate'
           description: ''
+  /api/tax/rates/{id}:
+    patch:
+      operationId: tax_rates_partial_update
+      description: Correct or remove a rate that has not started yet.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - tax
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedTaxRateUpdate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedTaxRateUpdate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedTaxRateUpdate'
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaxRate'
+          description: ''
+    delete:
+      operationId: tax_rates_destroy
+      description: Correct or remove a rate that has not started yet.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - tax
+      security:
+      - sessionAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/units:
     get:
       operationId: units_list
@@ -1233,7 +1281,7 @@ components:
         tin:
           oneOf:
           - type: string
-            pattern: ^\d{9}$
+            pattern: ^[0-9]{9}$
             maxLength: 9
           - type: string
             maxLength: 0
@@ -1251,6 +1299,13 @@ components:
           allOf:
           - $ref: '#/components/schemas/FiscalProvider'
           readOnly: true
+    PatchedTaxRateUpdate:
+      type: object
+      properties:
+        rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,4})?$
     PatchedUserUpdate:
       type: object
       properties:
@@ -1749,7 +1804,7 @@ components:
         tin:
           oneOf:
           - type: string
-            pattern: ^\d{9}$
+            pattern: ^[0-9]{9}$
             maxLength: 9
           - type: string
             maxLength: 0

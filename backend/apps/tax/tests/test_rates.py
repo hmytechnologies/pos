@@ -80,12 +80,121 @@ def test_new_future_rate_closes_previous_the_day_before(today, owner):
 
 
 @pytest.mark.django_db
-def test_rate_starting_today_is_allowed(today, owner):
+def test_rate_starting_today_rejected(today, owner):
+    """A rate change mid-day would mix two rates on one EAT date; the spec says future."""
+    from rest_framework.exceptions import ValidationError
+
+    with pytest.raises(ValidationError):
+        services.add_rate(
+            owner, jurisdiction=MAIN, category="special", rate=Decimal("20"), effective_from=today
+        )
+    tomorrow = today + dt.timedelta(days=1)
     services.add_rate(
-        owner, jurisdiction=MAIN, category="special", rate=Decimal("20"), effective_from=today
+        owner, jurisdiction=MAIN, category="special", rate=Decimal("20"), effective_from=tomorrow
     )
-    assert rate_for("special", MAIN, today) == Decimal("20")
-    assert rate_for("special", MAIN, today - dt.timedelta(days=1)) == Decimal("18")
+    assert rate_for("special", MAIN, today) == Decimal("18")
+    assert rate_for("special", MAIN, tomorrow) == Decimal("20")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("category", ["zero_rated", "exempt", "non_vat"])
+def test_zero_categories_only_take_zero(today, owner, category: str):
+    from rest_framework.exceptions import ValidationError
+
+    start = D(2027, 1, 1)
+    with pytest.raises(ValidationError):
+        services.add_rate(
+            owner, jurisdiction=ZNZ, category=category, rate=Decimal("18"), effective_from=start
+        )
+    row = services.add_rate(
+        owner, jurisdiction=ZNZ, category=category, rate=Decimal("0"), effective_from=start
+    )
+    with pytest.raises(ValidationError):
+        services.update_rate(owner, row.pk, Decimal("5"))
+
+
+@pytest.mark.django_db
+def test_future_rate_can_be_corrected(today, owner):
+    start = D(2027, 7, 1)
+    row = services.add_rate(
+        owner, jurisdiction=ZNZ, category="standard", rate=Decimal("1.5"), effective_from=start
+    )
+    services.update_rate(owner, row.pk, Decimal("15.5"))
+    assert rate_for("standard", ZNZ, start) == Decimal("15.5")
+    assert AuditLog.objects.filter(action="tax_rate.update").exists()
+
+
+@pytest.mark.django_db
+def test_started_rate_cannot_change(today, owner):
+    from rest_framework.exceptions import ValidationError
+
+    seeded = TaxRate.objects.get(
+        jurisdiction=ZNZ, category="standard", effective_from=D(2020, 1, 1)
+    )
+    with pytest.raises(ValidationError):
+        services.update_rate(owner, seeded.pk, Decimal("16"))
+    with pytest.raises(ValidationError):
+        services.delete_rate(owner, seeded.pk)
+    assert TaxRate.objects.get(pk=seeded.pk).rate == Decimal("15")
+
+
+@pytest.mark.django_db
+def test_deleting_latest_future_rate_reopens_previous(today, owner):
+    row = services.add_rate(
+        owner,
+        jurisdiction=ZNZ,
+        category="standard",
+        rate=Decimal("1.5"),
+        effective_from=D(2027, 7, 1),
+    )
+    services.delete_rate(owner, row.pk)
+    old = TaxRate.objects.get(jurisdiction=ZNZ, category="standard")
+    assert old.effective_to is None
+    assert rate_for("standard", ZNZ, D(2027, 7, 1)) == Decimal("15")
+    # the fix can now start on the intended day
+    services.add_rate(
+        owner,
+        jurisdiction=ZNZ,
+        category="standard",
+        rate=Decimal("16"),
+        effective_from=D(2027, 7, 1),
+    )
+    assert rate_for("standard", ZNZ, D(2027, 7, 1)) == Decimal("16")
+    actions = set(AuditLog.objects.values_list("action", flat=True))
+    assert {"tax_rate.delete", "tax_rate.reopen"} <= actions
+
+
+@pytest.mark.django_db
+def test_deleting_middle_rate_extends_previous_to_next(today, owner):
+    add = lambda start, r: services.add_rate(  # noqa: E731
+        owner, jurisdiction=ZNZ, category="standard", rate=Decimal(r), effective_from=start
+    )
+    middle = add(D(2027, 1, 1), "16")
+    add(D(2027, 7, 1), "17")
+    services.delete_rate(owner, middle.pk)
+    assert rate_for("standard", ZNZ, D(2027, 3, 1)) == Decimal("15")
+    assert rate_for("standard", ZNZ, D(2027, 6, 30)) == Decimal("15")
+    assert rate_for("standard", ZNZ, D(2027, 7, 1)) == Decimal("17")
+
+
+@pytest.mark.django_db
+def test_api_patch_and_delete_rate(today, owner_client: APIClient):
+    created = owner_client.post(
+        "/api/tax/rates",
+        {
+            "jurisdiction": ZNZ,
+            "category": "standard",
+            "rate": "1.5",
+            "effective_from": "2027-07-01",
+        },
+        format="json",
+    ).json()
+    r = owner_client.patch(f"/api/tax/rates/{created['id']}", {"rate": "15.5"}, format="json")
+    assert r.status_code == 200 and r.json()["rate"] == "15.5000"
+    assert owner_client.delete(f"/api/tax/rates/{created['id']}").status_code == 204
+    assert owner_client.delete(f"/api/tax/rates/{created['id']}").status_code == 404
+    seeded = TaxRate.objects.get(jurisdiction=ZNZ, category="standard")
+    assert owner_client.delete(f"/api/tax/rates/{seeded.pk}").status_code == 400
 
 
 @pytest.mark.django_db

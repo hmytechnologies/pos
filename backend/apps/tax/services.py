@@ -11,7 +11,7 @@ from apps.core.dates import today_eat
 from apps.store import audit
 from apps.store.models import Store
 
-from .models import TaxRate
+from .models import TaxCategory, TaxRate
 
 
 class NoTaxRateError(LookupError):
@@ -48,6 +48,87 @@ def _snapshot(rate: TaxRate) -> dict[str, str | None]:
     }
 
 
+ZERO_CATEGORIES = frozenset({TaxCategory.ZERO_RATED, TaxCategory.EXEMPT, TaxCategory.NON_VAT})
+
+
+def _check_zero_category(category: str, rate: Decimal) -> None:
+    if category in ZERO_CATEGORIES and rate != 0:
+        raise ValidationError({"rate": [f"The {category} category always carries 0% VAT."]})
+
+
+def _lock_rates() -> None:
+    Store.objects.select_for_update().get_or_create(pk=1)  # serialise rate changes
+
+
+def _locked_future_rate(rate_id: int) -> TaxRate:
+    _lock_rates()
+    row = TaxRate.objects.select_for_update().get(pk=rate_id)
+    if row.effective_from <= today_eat():
+        raise ValidationError(
+            {"effective_from": ["This rate is already in effect and can no longer change."]}
+        )
+    return row
+
+
+@transaction.atomic
+def update_rate(actor: User, rate_id: int, rate: Decimal) -> TaxRate:
+    """Correct the percentage of a rate that has not started yet."""
+    row = _locked_future_rate(rate_id)
+    _check_zero_category(row.category, rate)
+    if row.rate == rate:
+        return row
+    before = _snapshot(row)
+    row.rate = rate
+    row.save(update_fields=["rate"])
+    audit.record(
+        actor=actor,
+        action="tax_rate.update",
+        object_type="TaxRate",
+        object_id=row.pk,
+        before=before,
+        after=_snapshot(row),
+    )
+    return row
+
+
+@transaction.atomic
+def delete_rate(actor: User, rate_id: int) -> None:
+    """Remove a rate that has not started; the rate before it runs on until the next one."""
+    row = _locked_future_rate(rate_id)
+    siblings = TaxRate.objects.select_for_update().filter(
+        jurisdiction=row.jurisdiction, category=row.category
+    )
+    previous = (
+        siblings.filter(effective_from__lt=row.effective_from).order_by("-effective_from").first()
+    )
+    following = (
+        siblings.filter(effective_from__gt=row.effective_from).order_by("effective_from").first()
+    )
+    before = _snapshot(row)
+    row.delete()
+    if previous is not None:
+        prev_before = _snapshot(previous)
+        previous.effective_to = (
+            following.effective_from - dt.timedelta(days=1) if following else None
+        )
+        previous.save(update_fields=["effective_to"])
+        audit.record(
+            actor=actor,
+            action="tax_rate.reopen",
+            object_type="TaxRate",
+            object_id=previous.pk,
+            before=prev_before,
+            after=_snapshot(previous),
+        )
+    audit.record(
+        actor=actor,
+        action="tax_rate.delete",
+        object_type="TaxRate",
+        object_id=rate_id,
+        before=before,
+    )
+
+
 @transaction.atomic
 def add_rate(
     actor: User,
@@ -59,11 +140,14 @@ def add_rate(
 ) -> TaxRate:
     """Add an open-ended rate and close the previous open one the day before.
 
-    Rates are never edited or deleted, so earlier dates keep resolving as they did.
+    A rate starts tomorrow at the earliest, so one EAT day never mixes two rates.
+    Only rates that have not started can be corrected or removed, so earlier dates
+    keep resolving as they did.
     """
-    if effective_from < today_eat():
-        raise ValidationError({"effective_from": ["A new rate cannot start in the past."]})
-    Store.objects.select_for_update().get_or_create(pk=1)  # serialise rate changes
+    if effective_from <= today_eat():
+        raise ValidationError({"effective_from": ["A new rate must start after today."]})
+    _check_zero_category(category, rate)
+    _lock_rates()
     existing = list(
         TaxRate.objects.filter(jurisdiction=jurisdiction, category=category).order_by(
             "effective_from"

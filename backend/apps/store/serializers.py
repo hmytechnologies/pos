@@ -19,7 +19,7 @@ class StoreProfileSerializer(serializers.ModelSerializer[Store]):
         max_length=9,
         allow_blank=True,
         required=False,
-        validators=[RegexValidator(r"^\d{9}$", "TIN must be exactly 9 digits.")],
+        validators=[RegexValidator(r"^[0-9]{9}$", "TIN must be exactly 9 digits.")],
     )
     fiscal_provider = FiscalProviderSerializer(read_only=True)
 

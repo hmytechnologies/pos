@@ -1,13 +1,15 @@
 """Store profile, settings and payment-method changes, each committed with its audit row."""
 
+from collections.abc import Callable
 from typing import Any
 
 from django.db import models, transaction
+from rest_framework.exceptions import ValidationError
 
 from apps.accounts.models import User
 
 from . import audit
-from .models import PaymentMethod
+from .models import PaymentMethod, Store
 
 
 def snapshot(obj: models.Model, fields: list[str]) -> dict[str, Any]:
@@ -19,13 +21,26 @@ def snapshot(obj: models.Model, fields: list[str]) -> dict[str, Any]:
 
 
 @transaction.atomic
-def update_row[M: models.Model](actor: User, obj: M, changes: dict[str, Any], *, action: str) -> M:
-    """Apply `changes` to a locked row and audit before/after. No change, no audit row."""
+def update_row[M: models.Model](
+    actor: User,
+    obj: M,
+    changes: dict[str, Any],
+    *,
+    action: str,
+    check: Callable[[M], None] | None = None,
+) -> M:
+    """Apply `changes` to a locked row and audit before/after. No change, no audit row.
+
+    `check` sees the locked row with the changes applied, so rules spanning several
+    fields hold even when two requests each change one of them.
+    """
     fields = list(changes)
     locked = type(obj)._default_manager.select_for_update().get(pk=obj.pk)
     before = snapshot(locked, fields)
     for name, value in changes.items():
         setattr(locked, name, value)
+    if check is not None:
+        check(locked)
     after = snapshot(locked, fields)
     if before != after:
         locked.save(update_fields=fields)
@@ -44,3 +59,8 @@ def set_payment_method_active(actor: User, method: PaymentMethod, active: bool) 
     updated = update_row(actor, method, {"is_active": active}, action="payment_method.update")
     assert isinstance(updated, PaymentMethod)
     return updated
+
+
+def check_vrn(store: Store) -> None:
+    if store.vat_registered and not store.vrn.strip():
+        raise ValidationError({"vrn": ["VRN is required when VAT registered."]})

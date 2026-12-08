@@ -1,5 +1,6 @@
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
+from rest_framework.generics import get_object_or_404
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -9,7 +10,12 @@ from apps.accounts.models import User
 
 from . import services
 from .models import FiscalTaxCodeMap, TaxRate
-from .serializers import FiscalTaxCodeSerializer, TaxRateQuerySerializer, TaxRateSerializer
+from .serializers import (
+    FiscalTaxCodeSerializer,
+    TaxRateQuerySerializer,
+    TaxRateSerializer,
+    TaxRateUpdateSerializer,
+)
 
 
 class TaxRateListCreateView(APIView):
@@ -29,6 +35,28 @@ class TaxRateListCreateView(APIView):
         assert isinstance(request.user, User)
         rate = services.add_rate(request.user, **serializer.validated_data)
         return Response(TaxRateSerializer(rate).data, status=status.HTTP_201_CREATED)
+
+
+class TaxRateDetailView(APIView):
+    """Correct or remove a rate that has not started yet."""
+
+    permission_classes = [require("manage_settings")]
+
+    @extend_schema(request=TaxRateUpdateSerializer, responses=TaxRateSerializer)
+    def patch(self, request: Request, pk: int) -> Response:
+        get_object_or_404(TaxRate, pk=pk)
+        serializer = TaxRateUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        assert isinstance(request.user, User)
+        rate = services.update_rate(request.user, pk, serializer.validated_data["rate"])
+        return Response(TaxRateSerializer(rate).data)
+
+    @extend_schema(responses={204: None})
+    def delete(self, request: Request, pk: int) -> Response:
+        get_object_or_404(TaxRate, pk=pk)
+        assert isinstance(request.user, User)
+        services.delete_rate(request.user, pk)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class FiscalTaxCodeListView(APIView):
