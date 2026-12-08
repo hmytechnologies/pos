@@ -12,6 +12,12 @@ it('hides Users from a cashier and shows it to an owner', () => {
   expect(visibleNav(['manage_users']).map((i) => i.label)).toEqual(['Home', 'Users'])
 })
 
+it('shows Stock after Products only with receive_stock', () => {
+  expect(visibleNav(['manage_products']).map((item) => item.label)).not.toContain('Stock')
+  expect(visibleNav(['receive_stock']).map((item) => item.label)).toEqual(['Home', 'Stock'])
+  expect(visibleNav(['manage_products', 'receive_stock', 'manage_users']).map((item) => item.label)).toEqual(['Home', 'Products', 'Stock', 'Users'])
+})
+
 it('only shows Settings with manage_settings', () => {
   expect(visibleNav(['manage_users']).map((item) => item.label)).not.toContain('Settings')
   expect(visibleNav(['manage_users', 'manage_settings']).map((item) => item.label)).toEqual(['Home', 'Users', 'Settings'])
