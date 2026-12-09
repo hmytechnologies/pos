@@ -9,7 +9,8 @@ import { Receipt } from '../receipts/Receipt'
 import { saleReceiptQuery } from '../receipts/api'
 import { paymentMethodsQuery } from '../settings/api'
 import { useCheckout } from './api'
-import type { CartLine } from './cart'
+import { cartLines, type CartLine } from './cart'
+import { approvalProblem } from './approvals'
 import { checkoutRequest, clearPendingCheckout, prepareCheckout, type PendingCheckout } from './pendingCheckout'
 import { PAYMENT_LABELS, remainingBalance } from './payments'
 
@@ -25,9 +26,10 @@ function checkoutError(error: unknown, cart: CartLine[]) {
   return errors.message ?? (Object.values(errors.fields).join(' ') || 'Could not complete the sale. Try again.')
 }
 
-export function Checkout({ session, cart, total, refreshing, quoteReady, recovery, onCancel, onComplete, onNewSale, onRequote }: {
+export function Checkout({ session, cart, saleDiscount, total, refreshing, quoteReady, recovery, onCancel, onComplete, onNewSale, onRequote, onApproval }: {
   session: number
   cart: CartLine[]
+  saleDiscount?: Schemas['DiscountIn'] | null
   total: string
   refreshing: boolean
   quoteReady: boolean
@@ -36,6 +38,7 @@ export function Checkout({ session, cart, total, refreshing, quoteReady, recover
   onComplete: () => void
   onNewSale: () => void
   onRequote: () => Promise<unknown>
+  onApproval: (problem: Schemas['ApprovalProblem'], attempt: PendingCheckout) => Promise<void>
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const amountInput = useRef<HTMLInputElement>(null)
@@ -126,8 +129,8 @@ export function Checkout({ session, cart, total, refreshing, quoteReady, recover
     }
     let attempt: PendingCheckout
     try {
-      attempt = pending ?? prepareCheckout(session, recovery?.lines ?? cart.map(({ product, qty }) => ({ product, qty })),
-        payments.map((payment) => ({ ...payment, tendered: payment.tendered.trim(), reference: payment.reference.trim() })), total)
+      attempt = pending ?? prepareCheckout(session, recovery?.lines ?? cartLines(cart),
+        payments.map((payment) => ({ ...payment, tendered: payment.tendered.trim(), reference: payment.reference.trim() })), total, saleDiscount)
     } catch {
       setError('Payment could not be saved safely on this till. Enable session storage and try again.')
       return
@@ -142,6 +145,16 @@ export function Checkout({ session, cart, total, refreshing, quoteReady, recover
       setSale(completed)
       onComplete()
     } catch (failure) {
+      const approval = approvalProblem(failure)
+      if (approval) {
+        try {
+          await onApproval(approval, attempt)
+          clearPendingCheckout()
+        } catch (restoreError) {
+          setError(apiErrors(restoreError).message ?? 'Could not restore the sale for approval. Retry when connected.')
+        }
+        return
+      }
       const noResponse = isAxiosError(failure) && !failure.response
       const unknownResult = noResponse || !isAxiosError(failure) || (failure.response?.status ?? 500) >= 500
       setUncertain(unknownResult)

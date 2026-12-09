@@ -25,4 +25,14 @@ describe('apiErrors', () => {
   it('explains a lost connection', () => {
     expect(apiErrors(new AxiosError('Network Error')).message).toMatch(/reach the server/)
   })
+  it('preserves nested line and sale adjustment field errors without object coercion', () => {
+    expect(apiErrors(httpError(400, {
+      lines: { 0: { discount: { value: ['Discount exceeds the line total.'], reason: ['Required.'] } } },
+      sale_discount: { value: ['Discount exceeds the sale total.'] },
+    })).fields).toEqual({
+      'lines.0.discount.value': 'Discount exceeds the line total.',
+      'lines.0.discount.reason': 'Required.',
+      'sale_discount.value': 'Discount exceeds the sale total.',
+    })
+  })
 })

@@ -1,5 +1,6 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api, type Schemas } from '../../lib/api'
+import { meQuery } from '../auth/api'
 
 export type User = Schemas['User']
 export type Role = Schemas['RoleEnum']
@@ -35,3 +36,15 @@ export const useSetActive = (id: number) =>
 
 export const useResetPassword = (id: number) =>
   useUserMutation((body: Schemas['PasswordReset']) => api.post(`/users/${id}/reset-password`, body))
+
+export function useResetPin() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => api.post(`/users/${id}/reset-pin`),
+    onSuccess: () => Promise.all([
+      client.invalidateQueries({ queryKey: ['users'] }),
+      client.invalidateQueries({ queryKey: meQuery.queryKey }),
+      client.invalidateQueries({ queryKey: ['approvers'] }),
+    ]),
+  })
+}

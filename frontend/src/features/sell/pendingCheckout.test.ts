@@ -42,6 +42,20 @@ it('keeps an interrupted legacy cash payment and its idempotency key after upgra
   expect(readPendingCheckout(1)).toEqual({ key, session: 1, lines, payments: cash, expected_total: '2300.00' })
 })
 
+it('carries exact line and sale adjustments and approval tokens through recovery and idempotent retries', () => {
+  const discount: Schemas['DiscountIn'] = { kind: 'percent', value: '10', reason: 'Damaged packaging', approval: 'line-token' }
+  const price_override: Schemas['PriceOverrideIn'] = { unit_price: '9000', reason: 'Price match', approval: 'price-token' }
+  const sale_discount: Schemas['DiscountIn'] = { kind: 'amount', value: '500', reason: 'Loyal customer', approval: 'sale-token' }
+  const adjusted = [{ product: 1, qty: '2', discount, price_override }]
+  const first = prepareCheckout(1, adjusted, cash, '15700.00', sale_discount)
+  expect(prepareCheckout(1, adjusted, cash, '15700.00', sale_discount).key).toBe(first.key)
+  expect(readPendingCheckout(1)).toEqual(first)
+  expect(checkoutRequest(first)).toEqual({ idempotency_key: first.key, lines: adjusted, payments: cash, expected_total: '15700.00', sale_discount })
+  expect(prepareCheckout(1, adjusted, cash, '15700.00', { ...sale_discount, approval: 'replacement' }).key).not.toBe(first.key)
+  const changed = prepareCheckout(1, [{ ...adjusted[0], discount: { ...discount, value: '11' } }], cash, '15700.00', sale_discount)
+  expect(changed.key).not.toBe(first.key)
+})
+
 it('does not expose another register session payment or trust corrupt stored data', () => {
   prepareCheckout(1, lines, cash, '2300.00')
   expect(readPendingCheckout(2)).toBeNull()
@@ -52,5 +66,17 @@ it('does not expose another register session payment or trust corrupt stored dat
     expect(readPendingCheckout(1)).toBeNull()
   }
   sessionStorage.setItem('pos.checkout', JSON.stringify({ session: 1, key: 'x'.repeat(36), lines, payments: cash, expected_total: '2300.00' }))
+  expect(readPendingCheckout(1)).toBeNull()
+})
+
+it('does not restore malformed discounts, overrides or approval tokens from browser storage', () => {
+  const base = { key: crypto.randomUUID(), session: 1, lines, payments: cash, expected_total: '2300.00' }
+  for (const discount of ['bad', { kind: 'percent', value: 10 }, { kind: 'unknown', value: '10' }, { kind: 'amount', value: '50', approval: 7 }]) {
+    sessionStorage.setItem('pos.checkout', JSON.stringify({ ...base, sale_discount: discount }))
+    expect(readPendingCheckout(1)).toBeNull()
+    sessionStorage.setItem('pos.checkout', JSON.stringify({ ...base, lines: [{ ...lines[0], discount }] }))
+    expect(readPendingCheckout(1)).toBeNull()
+  }
+  sessionStorage.setItem('pos.checkout', JSON.stringify({ ...base, lines: [{ ...lines[0], price_override: { unit_price: '900' } }] }))
   expect(readPendingCheckout(1)).toBeNull()
 })

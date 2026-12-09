@@ -5,6 +5,7 @@ import { Icon } from '../../components/Icon'
 import { buttonClass, primaryButtonClass } from '../../components/ui'
 import { api } from '../../lib/api'
 import { useLogout } from '../auth/api'
+import { PinSetup } from '../auth/PinSetup'
 import { useIdleWarning } from '../auth/useIdleWarning'
 import { healthQuery } from '../health/api'
 import { HealthBadge } from '../health/HealthBadge'
@@ -26,6 +27,7 @@ export function AppShell() {
   const expire = useCallback(() => location.assign(`/login?redirect=${encodeURIComponent(location.pathname)}`), [])
   const { warning } = useIdleWarning(expire)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [pinSetup, setPinSetup] = useState(false)
 
   return (
     <div className="app-shell grid min-h-dvh grid-cols-1 grid-rows-[auto_1fr] sm:grid-cols-[90px_minmax(0,1fr)] sm:grid-rows-1">
@@ -81,6 +83,7 @@ export function AppShell() {
                 <strong className="block max-w-40 truncate text-xs" title={user.username}>{user.username}</strong>
                 <small className="block text-[11px] text-muted">{ROLE_LABEL[user.role ?? ''] ?? user.role}</small>
               </span>
+              {(user.role === 'owner' || user.role === 'manager') && <button type="button" className={buttonClass} onClick={() => setPinSetup(true)}>Set my PIN</button>}
               <button type="button" className={`${buttonClass} ml-2`} onClick={() => logout.mutate()} disabled={logout.isPending}>
                 Sign out
               </button>
@@ -98,6 +101,7 @@ export function AppShell() {
           </div>
         )}
 
+        {pinSetup && <PinSetup onClose={() => setPinSetup(false)} />}
         <main id="main-content" tabIndex={-1} className="px-5 py-6 sm:p-7">
           <div className="mx-auto max-w-[1320px]">
             <Outlet />
