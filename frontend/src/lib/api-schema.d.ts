@@ -396,6 +396,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/products/import/columns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What each template column means, for the import screen. */
+        get: operations["products_import_columns_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/products/import/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Import the valid rows of a CSV file. Send the same file the preview checked; it is
+         *     checked again, and rows that have errors now are skipped and listed.
+         */
+        post: operations["products_import_confirm_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/products/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Check a CSV file and show what would be imported. Saves nothing. */
+        post: operations["products_import_preview_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/products/import/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The CSV template: the header row and two example rows to replace. */
+        get: operations["products_import_template_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/products/search": {
         parameters: {
             query?: never;
@@ -1197,6 +1268,75 @@ export interface components {
         Health: {
             status: string;
             database: string;
+        };
+        ImportColumn: {
+            name: string;
+            required: boolean;
+            description: string;
+            example: string;
+        };
+        ImportError: {
+            /** @description Spreadsheet row number; the header is row 1. */
+            row: number;
+            /** @description Column name; blank when it is about the whole row. */
+            column: string;
+            message: string;
+        };
+        ImportPreview: {
+            /** @description Non-blank data rows in the file. */
+            total_rows: number;
+            valid_count: number;
+            /** @description Rows with at least one error. */
+            skipped_count: number;
+            /** @description Categories the import would create. */
+            new_categories: string[];
+            /** @description The valid rows, as they would be saved. */
+            rows: components["schemas"]["ImportRow"][];
+            errors: components["schemas"]["ImportError"][];
+        };
+        ImportResult: {
+            total_rows: number;
+            created_count: number;
+            skipped_count: number;
+            opening_movements: number;
+            new_categories: string[];
+            products: components["schemas"]["ImportedProduct"][];
+            /** @description Why each skipped row was skipped. */
+            errors: components["schemas"]["ImportError"][];
+        };
+        ImportRow: {
+            row: number;
+            sku: string;
+            name: string;
+            barcodes: string[];
+            category: string | null;
+            unit: string;
+            /** Format: decimal */
+            retail_price: string;
+            /** Format: decimal */
+            cost: string;
+            tax_category: components["schemas"]["TaxCategoryEnum"];
+            /** Format: decimal */
+            min_stock: string;
+            /** Format: decimal */
+            opening_qty: string | null;
+        };
+        ImportUpload: {
+            /**
+             * Format: uri
+             * @description The CSV file, UTF-8, comma-separated.
+             */
+            file: string;
+            /**
+             * @description Import rows whose retail_price is 0.
+             * @default false
+             */
+            confirm_zero_price: boolean;
+        };
+        ImportedProduct: {
+            row: number;
+            id: number;
+            sku: string;
         };
         /**
          * @description * `ZNZ` - Zanzibar
@@ -2878,6 +3018,97 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    products_import_columns_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportColumn"][];
+                };
+            };
+        };
+    };
+    products_import_confirm_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ImportUpload"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResult"];
+                };
+            };
+            /** @description Another request took a SKU or barcode; retry. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    products_import_preview_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ImportUpload"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportPreview"];
+                };
+            };
+        };
+    };
+    products_import_template_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
             };
         };
     };

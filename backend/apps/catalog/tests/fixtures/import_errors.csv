@@ -1,0 +1,18 @@
+sku,name,barcodes,category,unit,retail_price,cost,tax_category,min_stock,opening_qty
+OK-1,Good row,7001,,piece,1000,800,standard,1,10
+DUP-SKU,First copy,,,piece,1000,,standard,,
+dup-sku,Second copy,,,piece,1000,,standard,,
+BC-A,Barcode A,7002,,piece,1000,,standard,,
+BC-B,Barcode B,7002,,piece,1000,,standard,,
+OLD-SKU,Clashes with an existing SKU,,,piece,1000,,standard,,
+NEW-BC,Clashes with an existing barcode,8000000000001,,piece,1000,,standard,,
+BAD-TAX,Bad tax,,,piece,1000,,vat16,,
+BAD-UNIT,Bad unit,,,dozen,1000,,standard,,
+BAD-PRICE,Bad price,,,piece,"12,500",abc,standard,,
+FRACTION,Fraction of a piece,,,piece,1000,,standard,,1.5
+NEG,Negative price,,,piece,-5,,standard,,
+,Missing SKU,,,piece,1000,,,,
+EXCEL,Excel barcode,6.00123E+12,,piece,1000,,standard,,
+ZERO,Zero price,,,piece,0,,standard,,
+EXAMPLE-SUG-1KG,Sugar 1kg,,,piece,2500,,standard,,
+EXTRA,Too many values,,,piece,1000,,standard,,,surplus

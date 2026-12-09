@@ -169,6 +169,46 @@ def record_opening_stock(actor: User, product: Product, qty: Decimal) -> StockMo
     )
 
 
+def record_opening_stock_for_new_products(
+    actor: User, items: list[tuple[Product, Decimal]], *, reference_type: str = ""
+) -> int:
+    """Opening stock for products created in the caller's transaction (CSV import), in
+    bulk: one balance row and one `opening` movement each. No other transaction can see
+    these products yet, so no balance rows exist and nothing needs locking. Returns the
+    number of movements written."""
+    assert connection.in_atomic_block, "must run inside the transaction that made the products"
+    for product, qty in items:
+        if qty <= 0:
+            raise ValueError("Opening stock must be positive.")
+        check_qty(product, qty)
+    if not items:
+        return 0
+    ids = [p.pk for p, _ in items]
+    if StockBalance.objects.filter(product_id__in=ids).exists():
+        raise ValueError("Bulk opening stock is only for products with no stock history.")
+    branch = default_branch()
+    StockBalance.objects.bulk_create(
+        [StockBalance(product=p, branch=branch, qty=qty) for p, qty in items], batch_size=1000
+    )
+    StockMovement.objects.bulk_create(
+        [
+            StockMovement(
+                product=p,
+                branch=branch,
+                type=MovementType.OPENING,
+                qty_delta=qty,
+                qty_before=Decimal(0),
+                qty_after=qty,
+                reference_type=reference_type,
+                user=actor,
+            )
+            for p, qty in items
+        ],
+        batch_size=1000,
+    )
+    return len(items)
+
+
 @transaction.atomic
 def create_receipt(
     actor: User, supplier_name: str, reference: str, lines: list[ReceiptLineInput]

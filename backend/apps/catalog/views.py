@@ -1,4 +1,8 @@
+from dataclasses import asdict
+
 from django.db.models import QuerySet
+from django.http import HttpResponse
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
     OpenApiParameter,
     OpenApiResponse,
@@ -9,6 +13,7 @@ from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound
 from rest_framework.generics import get_object_or_404
 from rest_framework.pagination import LimitOffsetPagination
+from rest_framework.parsers import MultiPartParser
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -16,11 +21,15 @@ from rest_framework.views import APIView
 from apps.accounts.drf_permissions import SignedIn, require
 from apps.accounts.models import User
 
-from . import services
+from . import csv_import, services
 from .models import Category, PriceHistory, Product, Unit
 from .serializers import (
     BarcodeQuerySerializer,
     CategorySerializer,
+    ImportColumnSerializer,
+    ImportPreviewSerializer,
+    ImportResultSerializer,
+    ImportUploadSerializer,
     PriceHistorySerializer,
     ProductListQuerySerializer,
     ProductSearchQuerySerializer,
@@ -200,3 +209,102 @@ class ProductBarcodeView(APIView):
         if product is None:
             raise NotFound("Not found.")
         return Response(ProductSearchResultSerializer(product).data)
+
+
+class ProductImportTemplateView(APIView):
+    permission_classes = [require("manage_products")]
+
+    @extend_schema(
+        description="The CSV template: the header row and two example rows to replace.",
+        responses={(200, "text/csv"): OpenApiTypes.STR},
+    )
+    def get(self, request: Request) -> HttpResponse:
+        response = HttpResponse(csv_import.template_csv(), content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = 'attachment; filename="product-import-template.csv"'
+        return response
+
+
+class ProductImportColumnsView(APIView):
+    """What each template column means, for the import screen."""
+
+    permission_classes = [require("manage_products")]
+
+    @extend_schema(responses=ImportColumnSerializer(many=True))
+    def get(self, request: Request) -> Response:
+        return Response(
+            ImportColumnSerializer([asdict(c) for c in csv_import.COLUMNS], many=True).data
+        )
+
+
+def _upload(request: Request) -> tuple[bytes, bool]:
+    serializer = ImportUploadSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    upload = serializer.validated_data["file"]
+    if upload.size > csv_import.MAX_BYTES:
+        raise csv_import.ImportFileError(
+            {"file": [f"The file is over {csv_import.MAX_BYTES // (1024 * 1024)} MB."]}
+        )
+    return upload.read(), serializer.validated_data["confirm_zero_price"]
+
+
+class ProductImportPreviewView(APIView):
+    """Check a CSV file and show what would be imported. Saves nothing."""
+
+    permission_classes = [require("manage_products")]
+    parser_classes = [MultiPartParser]
+
+    @extend_schema(
+        request={"multipart/form-data": ImportUploadSerializer},
+        responses={200: ImportPreviewSerializer},
+    )
+    def post(self, request: Request) -> Response:
+        data, confirm = _upload(request)
+        checked = csv_import.check_file(data, _actor(request), confirm_zero_price=confirm)
+        return Response(
+            ImportPreviewSerializer(
+                {
+                    "total_rows": checked.total_rows,
+                    "valid_count": len(checked.rows),
+                    "skipped_count": checked.skipped_rows,
+                    "new_categories": checked.new_categories,
+                    "rows": [r.as_dict() for r in checked.rows],
+                    "errors": [asdict(e) for e in checked.errors],
+                }
+            ).data
+        )
+
+
+class ProductImportConfirmView(APIView):
+    """Import the valid rows of a CSV file. Send the same file the preview checked; it is
+    checked again, and rows that have errors now are skipped and listed."""
+
+    permission_classes = [require("manage_products")]
+    parser_classes = [MultiPartParser]
+
+    @extend_schema(
+        request={"multipart/form-data": ImportUploadSerializer},
+        responses={
+            201: ImportResultSerializer,
+            409: OpenApiResponse(description="Another request took a SKU or barcode; retry."),
+        },
+    )
+    def post(self, request: Request) -> Response:
+        data, confirm = _upload(request)
+        result = csv_import.import_products(_actor(request), data, confirm_zero_price=confirm)
+        checked = result.checked
+        return Response(
+            ImportResultSerializer(
+                {
+                    "total_rows": checked.total_rows,
+                    "created_count": len(result.products),
+                    "skipped_count": checked.skipped_rows,
+                    "opening_movements": result.opening_movements,
+                    "new_categories": checked.new_categories,
+                    "products": [
+                        {"row": row, "id": p.pk, "sku": p.sku} for row, p in result.products
+                    ],
+                    "errors": [asdict(e) for e in checked.errors],
+                }
+            ).data,
+            status=status.HTTP_201_CREATED,
+        )
