@@ -126,6 +126,7 @@ def test_cashier_discount_above_limit_needs_manager_approval(
                 "product": p.pk,
                 "qty": "1.000",
                 "sale_total": None,
+                "price_tier": "retail",
             }
         ],
     }

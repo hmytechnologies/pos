@@ -42,6 +42,8 @@ def test_spec_example_zanzibar_standard(cashier_client, make_product):
         "unit_code": "piece",
         "allows_fraction": False,
         "qty": "2.000",
+        "price_tier": "retail",
+        "falls_back": False,
         "list_price": "1150.00",
         "unit_price": "1150.00",
         "tax_category": "standard",
@@ -142,6 +144,7 @@ def test_kg_takes_three_decimals(cashier_client, make_product):
 def test_empty_cart_quotes_zero(cashier_client):
     body = cashier_client.post(URL, {"lines": []}, format="json").json()
     assert body == {
+        "price_tier": "retail",
         "lines": [],
         "subtotal": "0.00",
         "sale_discount": "0.00",

@@ -80,6 +80,7 @@ def test_history_row_and_page(till_client, cashier, stocked):
             "cashier_username": cashier.username,
             "register_session": sale["register_session"],
             "buyer_name": "",
+            "price_tier": "retail",
             "total": "3000.00",
             "fiscal_status": "not_configured",
         }

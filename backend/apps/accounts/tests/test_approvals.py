@@ -137,6 +137,7 @@ def test_valid_pin_issues_a_single_use_token(cashier_client, cashier, manager):
         "product": 7,
         "qty": "2.000",
         "sale_total": None,
+        "price_tier": "retail",
         "kind": "percent",
         "value": "10.00",
         "reason": "Damaged box",

@@ -205,7 +205,14 @@ def test_cashier_needs_a_manager_pin_to_void(till_client, cashier, manager, stoc
         "detail": "Manager approval needed: void sale",
         "code": "approval_required",
         "approvals": [
-            {"action": "void_sale", "line": None, "product": None, "qty": None, "sale_total": None}
+            {
+                "action": "void_sale",
+                "line": None,
+                "product": None,
+                "qty": None,
+                "sale_total": None,
+                "price_tier": None,
+            }
         ],
     }
     nothing_voided(sale["id"])

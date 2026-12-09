@@ -88,6 +88,7 @@ def _approval_problem(
                 "product": n.target.product,
                 "qty": n.target.qty,
                 "sale_total": n.target.sale_total,
+                "price_tier": n.target.price_tier,
             }
             for n in exc.needed
         ],
@@ -122,7 +123,10 @@ class CartQuoteView(APIView):
         data = serializer.validated_data
         try:
             result = services.quote(
-                request.user, _cart_lines(data), _discount(data.get("sale_discount"))
+                request.user,
+                _cart_lines(data),
+                _discount(data.get("sale_discount")),
+                price_tier=data["price_tier"],
             )
         except (services.ApprovalRequiredError, services.ApprovalInvalidError) as exc:
             return _approval_problem(exc)
@@ -171,6 +175,7 @@ class CheckoutView(APIView):
                 id_type=data["buyer_id_type"],
                 id_number=data["buyer_id_number"],
             ),
+            price_tier=data["price_tier"],
         )
         try:
             result = services.checkout(request.user, checkout_input)
@@ -359,7 +364,9 @@ class HeldCartListView(APIView):
             for line in serializer.validated_data["lines"]
         ]
         try:
-            held = services.hold_cart(_actor(request), lines)
+            held = services.hold_cart(
+                _actor(request), lines, serializer.validated_data["price_tier"]
+            )
         except NoTaxRateError as exc:
             raise Conflict(f"{exc} Ask the owner to set it.") from exc
         return Response(HeldCartSerializer(held).data, status=status.HTTP_201_CREATED)
@@ -367,8 +374,8 @@ class HeldCartListView(APIView):
 
 class HeldCartResumeView(APIView):
     """Resume a held cart, once: concurrent resumes give one winner. The lines come back
-    re-quoted at current prices and rates; lines for deactivated products are dropped and
-    listed with a reason."""
+    re-quoted at the cart's price tier and current prices and rates; lines for
+    deactivated products are dropped and listed with a reason."""
 
     permission_classes = [SignedIn]
 

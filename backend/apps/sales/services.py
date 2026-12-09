@@ -17,7 +17,7 @@ from rest_framework.exceptions import ValidationError
 from apps.accounts import approvals
 from apps.accounts.models import Approval, ApprovalAction, User
 from apps.accounts.permissions import has_permission
-from apps.catalog.models import Product
+from apps.catalog.models import PriceTier, Product, tier_price
 from apps.core.dates import EAT, today_eat
 from apps.fiscal import services as fiscal
 from apps.fiscal.adapters import get_adapter
@@ -79,7 +79,9 @@ class CartLineInput:
 class QuoteLine:
     product: Product
     qty: Decimal
-    list_price: Decimal  # the product's retail price
+    price_tier: str  # the tier whose price is the list price: retail on a fallback
+    falls_back: bool  # a wholesale sale, but the product has no wholesale price
+    list_price: Decimal  # the product's price in `price_tier`
     unit_price: Decimal  # the price charged: the list price unless overridden
     tax_category: str
     tax_rate: Decimal
@@ -105,6 +107,7 @@ class Approved:
 
 @dataclass(frozen=True)
 class Quote:
+    price_tier: str
     lines: list[QuoteLine]
     totals: Totals
     sale_discount: Decimal
@@ -178,11 +181,14 @@ def quote(
     lines: list[CartLineInput],
     sale_discount: DiscountInput | None = None,
     *,
+    price_tier: str = PriceTier.RETAIL,
     lock_approvals: bool = False,
 ) -> Quote:
     """Price the cart for `actor` at today's prices and the store's VAT rates (D6, D8).
 
-    A price override replaces the retail price. Each line's own discount comes off
+    Each line's list price is the product's price in `price_tier`; a product without a
+    wholesale price falls back to retail in a wholesale sale (FR-016). A price override
+    replaces the list price. Each line's own discount comes off
     its total; the sale discount comes off what is left and is spread over the lines
     pro rata. VAT is then taken from the discounted totals.
 
@@ -194,17 +200,20 @@ def quote(
     """
     if len(lines) > MAX_LINES:
         raise ValidationError({"lines": [f"A cart holds at most {MAX_LINES} lines."]})
+    if price_tier not in PriceTier.values:
+        raise ValidationError({"price_tier": ["Choose retail or wholesale."]})
     products = Product.objects.select_related("unit").in_bulk({line.product_id for line in lines})
     errors = _line_errors(lines, products)
     if errors:
         raise ValidationError({"lines": errors})
 
+    listed = [tier_price(products[line.product_id], price_tier) for line in lines]
     gross: list[Decimal] = []
     own: list[Decimal] = []
     for index, line in enumerate(lines):
-        product = products[line.product_id]
-        override = _effective_override(line, product)
-        amount = line_total(line.qty, override.unit_price if override else product.retail_price)
+        list_price = listed[index][0]
+        override = _effective_override(line, list_price)
+        amount = line_total(line.qty, override.unit_price if override else list_price)
         gross.append(amount)
         own.append(ZERO)
         if line.discount is not None:
@@ -232,13 +241,16 @@ def quote(
         category = product.tax_category
         if category not in rates:
             rates[category] = rate_for(category, jurisdiction, on)
-        override = _effective_override(line, product)
+        list_price, used_tier = listed[index]
+        override = _effective_override(line, list_price)
         priced.append(
             QuoteLine(
                 product=product,
                 qty=line.qty,
-                list_price=product.retail_price,
-                unit_price=override.unit_price if override else product.retail_price,
+                price_tier=used_tier,
+                falls_back=used_tier != price_tier,
+                list_price=list_price,
+                unit_price=override.unit_price if override else list_price,
                 tax_category=category,
                 tax_rate=rates[category],
                 line_total=gross[index],
@@ -256,8 +268,9 @@ def quote(
     )
     if result.subtotal > MAX_MONEY:
         raise ValidationError({"lines": ["The cart total is too large."]})
-    approved = _approvals(actor, priced, sale_discount, lock=lock_approvals)
+    approved = _approvals(actor, priced, sale_discount, price_tier, lock=lock_approvals)
     return Quote(
+        price_tier=price_tier,
         lines=priced,
         totals=result,
         sale_discount=sale_amount,
@@ -269,16 +282,21 @@ def quote(
 REASON_ABOVE_LIMIT = "Give a reason for a discount above the usual limit."
 
 
-def _effective_override(line: CartLineInput, product: Product) -> PriceOverrideInput | None:
+def _effective_override(line: CartLineInput, list_price: Decimal) -> PriceOverrideInput | None:
     """The line's price override, or None if it asks for the list price anyway."""
     override = line.price_override
-    if override is None or override.unit_price == product.retail_price:
+    if override is None or override.unit_price == list_price:
         return None
     return override
 
 
 def _approvals(
-    actor: User, lines: list[QuoteLine], sale_discount: DiscountInput | None, *, lock: bool
+    actor: User,
+    lines: list[QuoteLine],
+    sale_discount: DiscountInput | None,
+    price_tier: str,
+    *,
+    lock: bool,
 ) -> list[Approved]:
     """Check which approvals the cart needs and that it carries valid ones (D4).
 
@@ -290,6 +308,10 @@ def _approvals(
     A discount above the limit needs a reason, and, without `discount_above_limit`,
     an approval (whose request carries the reason). A discount within the limit needs
     neither. A token sent for something that needs no approval is ignored.
+
+    Line approvals are bound to the sale's price tier and the sale discount's to the
+    total before it, so switching tiers re-checks every discount against the new
+    prices, and an approval given at one tier does not cover the other.
     """
     limit = Fraction(actor.discount_limit_pct)
     unlimited = has_permission(actor, "discount_above_limit")
@@ -298,7 +320,7 @@ def _approvals(
     own_pcts: list[Fraction] = []
     for index, q in enumerate(lines):
         override, discount = q.price_override, q.discount
-        target = approvals.Target(product=q.product.pk, qty=q.qty)
+        target = approvals.Target(product=q.product.pk, qty=q.qty, price_tier=price_tier)
         if override is not None and not has_permission(actor, "price_override"):
             needs.append(
                 (
@@ -405,6 +427,7 @@ class CheckoutInput:
     expected_total: Decimal  # the total of the quote the cashier saw
     sale_discount: DiscountInput | None = None
     buyer: BuyerInput = BuyerInput()
+    price_tier: str = PriceTier.RETAIL
 
 
 @dataclass(frozen=True)
@@ -445,6 +468,8 @@ def request_hash(actor: User, data: CheckoutInput) -> str:
     if data.buyer:  # left out when empty, so sales made before buyer details keep their hash
         b = data.buyer
         canonical["buyer"] = [b.name.strip(), b.id_type, b.id_number.strip()]
+    if data.price_tier != PriceTier.RETAIL:  # left out for retail, as for the buyer
+        canonical["price_tier"] = data.price_tier
     raw = json.dumps(canonical, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(raw.encode()).hexdigest()
 
@@ -495,7 +520,9 @@ def _checkout(actor: User, data: CheckoutInput, digest: str) -> CheckoutResult:
 
     # Approval rows are locked next. Only their requester can use them, and the
     # requester's checkouts already queue on the session row, so no lock cycle forms.
-    priced = quote(actor, data.lines, data.sale_discount, lock_approvals=True)
+    priced = quote(
+        actor, data.lines, data.sale_discount, price_tier=data.price_tier, lock_approvals=True
+    )
     if priced.totals.total != data.expected_total:
         raise PriceChangedError(
             f"Prices changed since the cart was priced: the total is now "
@@ -521,6 +548,7 @@ def _checkout(actor: User, data: CheckoutInput, digest: str) -> CheckoutResult:
         cashier=actor,
         idempotency_key=data.idempotency_key,
         request_hash=digest,
+        price_tier=priced.price_tier,
         subtotal=t.subtotal,
         discount_total=t.discount_total,
         vat_breakdown=[
@@ -551,6 +579,7 @@ def _checkout(actor: User, data: CheckoutInput, digest: str) -> CheckoutResult:
                 unit_code=p.product.unit.code,
                 allows_fraction=p.product.unit.allows_fraction,
                 qty=p.qty,
+                price_tier=p.price_tier,
                 unit_price=p.unit_price,
                 unit_cost=p.product.last_cost,
                 tax_category=p.tax_category,
@@ -862,14 +891,18 @@ def visible_held_carts(user: User) -> QuerySet[HeldCart]:
     return carts if resumes_any_held(user) else carts.filter(user=user)
 
 
-def hold_cart(actor: User, lines: list[CartLineInput]) -> HeldCart:
-    """Park the cart. It is quoted first, so a cart that could not be sold now (unknown or
-    inactive product, bad quantity, missing tax rate) is refused rather than held."""
+def hold_cart(
+    actor: User, lines: list[CartLineInput], price_tier: str = PriceTier.RETAIL
+) -> HeldCart:
+    """Park the cart with its price tier. It is quoted first, so a cart that could not be
+    sold now (unknown or inactive product, bad quantity, missing tax rate) is refused
+    rather than held."""
     if not lines:
         raise ValidationError({"lines": ["The cart is empty."]})
     plain = [CartLineInput(product_id=line.product_id, qty=line.qty) for line in lines]
-    priced = quote(actor, plain)
+    priced = quote(actor, plain, price_tier=price_tier)
     cart = {
+        "price_tier": priced.price_tier,
         "lines": [
             {
                 "product": p.product.pk,
@@ -878,11 +911,17 @@ def hold_cart(actor: User, lines: list[CartLineInput]) -> HeldCart:
                 "qty": str(p.qty),
             }
             for p in priced.lines
-        ]
+        ],
     }
     return HeldCart.objects.create(
         user=actor, cart=cart, item_count=len(priced.lines), total=priced.totals.total
     )
+
+
+def held_tier(held: HeldCart) -> str:
+    """The price tier a cart was held at; carts held before tiers existed are retail."""
+    tier: str = held.cart.get("price_tier", PriceTier.RETAIL)
+    return tier
 
 
 def _lock_waiting(actor: User, held_id: int) -> HeldCart:
@@ -899,8 +938,8 @@ def _lock_waiting(actor: User, held_id: int) -> HeldCart:
 def resume_held_cart(actor: User, held_id: int) -> Resumed:
     """Take the cart back to the till, once. Lines whose product was removed or deactivated,
     or whose quantity no longer suits the product's unit, are dropped with a reason; the
-    rest are quoted at today's prices and rates. Needs an open register session. If the
-    quote fails nothing changes, so the cart stays held."""
+    rest are quoted at the cart's price tier and today's prices and rates. Needs an open
+    register session. If the quote fails nothing changes, so the cart stays held."""
     with transaction.atomic():
         # D5: the session row first. A cart resumed away from an open till would leave
         # the held list with nowhere to be sold.
@@ -935,7 +974,7 @@ def resume_held_cart(actor: User, held_id: int) -> Resumed:
                 )
             else:
                 kept.append(CartLineInput(product_id=int(line["product"]), qty=qty))
-        priced = quote(actor, kept)
+        priced = quote(actor, kept, price_tier=held_tier(held))
         held.resumed_at = timezone.now()
         held.resumed_by = actor
         held.save(update_fields=["resumed_at", "resumed_by"])

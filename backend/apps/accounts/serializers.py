@@ -4,6 +4,7 @@ from typing import Any
 
 from rest_framework import serializers
 
+from apps.catalog.models import PriceTier
 from apps.inventory.models import AdjustmentReason
 from apps.sales.pricing import DiscountKind, is_whole_tzs
 
@@ -252,6 +253,13 @@ class ApprovalRequestSerializer(serializers.Serializer[Any]):
         allow_null=True,
         help_text="For a sale discount: the total before it, as the 403 from the quote lists it.",
     )
+    price_tier = serializers.ChoiceField(
+        choices=PriceTier.choices,
+        required=False,
+        allow_null=True,
+        help_text="The sale's price tier, with `product`, as the 403 from the quote lists it. "
+        "Left out: retail.",
+    )
     discount = DiscountSpecSerializer(required=False, allow_null=True)
     price_override = PriceOverrideSpecSerializer(required=False, allow_null=True)
     void = VoidSpecSerializer(
@@ -284,6 +292,7 @@ class ApprovalRequestSerializer(serializers.Serializer[Any]):
         "product",
         "qty",
         "sale_total",
+        "price_tier",
         "discount",
         "price_override",
         "void",
@@ -319,6 +328,10 @@ class ApprovalRequestSerializer(serializers.Serializer[Any]):
         elif attrs.get("sale_total") is None:
             raise serializers.ValidationError(
                 {"product": ["Give the product and qty, or the sale total."]}
+            )
+        elif attrs.get("price_tier") is not None:
+            raise serializers.ValidationError(
+                {"price_tier": ["Only a cart line approval has a price tier."]}
             )
         if attrs["action"] == ApprovalAction.DISCOUNT_ABOVE_LIMIT:
             if discount is None:

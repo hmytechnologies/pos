@@ -12,6 +12,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.catalog.models import PriceTier
 from apps.registers.services import variance_approval_payload
 
 from . import approvals, services
@@ -228,8 +229,12 @@ class ApprovalCreateView(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         action = data["action"]
+        product = data.get("product")
         target = approvals.Target(
-            product=data.get("product"), qty=data.get("qty"), sale_total=data.get("sale_total")
+            product=product,
+            qty=data.get("qty"),
+            sale_total=data.get("sale_total"),
+            price_tier=(data.get("price_tier") or PriceTier.RETAIL) if product else None,
         )
         if action == ApprovalAction.VOID_SALE:
             v = data["void"]
