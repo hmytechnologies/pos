@@ -1,3 +1,97 @@
+.stock-help {
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.stock-current-inline {
+  display: none;
+}
+
+.stock-adjustment-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 330px);
+  gap: 28px;
+}
+
+.stock-adjustment-review {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+  padding-left: 28px;
+  border-left: 1px solid var(--color-line);
+}
+
+.stock-adjustment-modes label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-right: 20px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.stock-adjustment-modes input {
+  width: 16px;
+  height: 16px;
+}
+
+.stock-adjustment-totals {
+  display: grid;
+  gap: 16px;
+  font-size: 12px;
+}
+
+.stock-adjustment-totals > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.stock-adjustment-totals dt {
+  color: var(--color-muted);
+}
+
+.stock-adjustment-totals dd {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.stock-adjustment-totals .stock-adjustment-result {
+  padding-top: 16px;
+  border-top: 1px solid var(--color-line);
+}
+
+.stock-adjustment-result dd {
+  font-size: 18px;
+}
+
+.stock-adjustment-note {
+  min-height: 88px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+  resize: vertical;
+}
+
+@media (max-width: 1050px) {
+  .stock-current-inline {
+    display: block;
+  }
+
+  .stock-adjustment-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stock-adjustment-review {
+    padding-top: 24px;
+    padding-left: 0;
+    border-top: 1px solid var(--color-line);
+    border-left: 0;
+  }
+}
+
 @media (max-width: 759px) {
   .stock-filters > div {
     flex-basis: 100%;
@@ -11,5 +105,18 @@
 
   .movement-table .product-name {
     grid-row: 1;
+  }
+
+  .low-stock-table .product-name,
+  .adjustment-history .product-name {
+    padding-right: 0;
+  }
+
+  .adjustment-history .product-name {
+    grid-row: 1;
+  }
+
+  .low-stock-action {
+    grid-column: 1 / -1;
   }
 }

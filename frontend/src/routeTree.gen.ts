@@ -34,6 +34,8 @@ import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/ind
 import { Route as AppSettingsReceiptRouteImport } from './routes/_app/settings/receipt'
 import { Route as AppSettingsTaxRouteImport } from './routes/_app/settings/tax'
 import { Route as AppStockIndexRouteImport } from './routes/_app/stock/index'
+import { Route as AppStockAdjustmentsRouteImport } from './routes/_app/stock/adjustments'
+import { Route as AppStockLowStockRouteImport } from './routes/_app/stock/low-stock'
 import { Route as AppStockMovementsRouteImport } from './routes/_app/stock/movements'
 import { Route as AppStockOpeningRouteImport } from './routes/_app/stock/opening'
 import { Route as AppStockReceiptsRouteImport } from './routes/_app/stock/receipts'
@@ -168,6 +170,16 @@ const AppStockIndexRoute = AppStockIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppStockRoute,
 } as any)
+const AppStockAdjustmentsRoute = AppStockAdjustmentsRouteImport.update({
+  id: '/adjustments',
+  path: '/adjustments',
+  getParentRoute: () => AppStockRoute,
+} as any)
+const AppStockLowStockRoute = AppStockLowStockRouteImport.update({
+  id: '/low-stock',
+  path: '/low-stock',
+  getParentRoute: () => AppStockRoute,
+} as any)
 const AppStockMovementsRoute = AppStockMovementsRouteImport.update({
   id: '/movements',
   path: '/movements',
@@ -235,6 +247,8 @@ export interface FileRoutesByFullPath {
   '/sessions/$sessionId': typeof AppSessionsSessionIdRoute
   '/settings/receipt': typeof AppSettingsReceiptRoute
   '/settings/tax': typeof AppSettingsTaxRoute
+  '/stock/adjustments': typeof AppStockAdjustmentsRoute
+  '/stock/low-stock': typeof AppStockLowStockRoute
   '/stock/movements': typeof AppStockMovementsRoute
   '/stock/opening': typeof AppStockOpeningRoute
   '/stock/receipts': typeof AppStockReceiptsRouteWithChildren
@@ -264,6 +278,8 @@ export interface FileRoutesByTo {
   '/sessions/$sessionId': typeof AppSessionsSessionIdRoute
   '/settings/receipt': typeof AppSettingsReceiptRoute
   '/settings/tax': typeof AppSettingsTaxRoute
+  '/stock/adjustments': typeof AppStockAdjustmentsRoute
+  '/stock/low-stock': typeof AppStockLowStockRoute
   '/stock/movements': typeof AppStockMovementsRoute
   '/stock/opening': typeof AppStockOpeningRoute
   '/users/$userId': typeof AppUsersUserIdRoute
@@ -300,6 +316,8 @@ export interface FileRoutesById {
   '/_app/sessions/$sessionId': typeof AppSessionsSessionIdRoute
   '/_app/settings/receipt': typeof AppSettingsReceiptRoute
   '/_app/settings/tax': typeof AppSettingsTaxRoute
+  '/_app/stock/adjustments': typeof AppStockAdjustmentsRoute
+  '/_app/stock/low-stock': typeof AppStockLowStockRoute
   '/_app/stock/movements': typeof AppStockMovementsRoute
   '/_app/stock/opening': typeof AppStockOpeningRoute
   '/_app/stock/receipts': typeof AppStockReceiptsRouteWithChildren
@@ -337,6 +355,8 @@ export interface FileRouteTypes {
     | '/sessions/$sessionId'
     | '/settings/receipt'
     | '/settings/tax'
+    | '/stock/adjustments'
+    | '/stock/low-stock'
     | '/stock/movements'
     | '/stock/opening'
     | '/stock/receipts'
@@ -366,6 +386,8 @@ export interface FileRouteTypes {
     | '/sessions/$sessionId'
     | '/settings/receipt'
     | '/settings/tax'
+    | '/stock/adjustments'
+    | '/stock/low-stock'
     | '/stock/movements'
     | '/stock/opening'
     | '/users/$userId'
@@ -401,6 +423,8 @@ export interface FileRouteTypes {
     | '/_app/sessions/$sessionId'
     | '/_app/settings/receipt'
     | '/_app/settings/tax'
+    | '/_app/stock/adjustments'
+    | '/_app/stock/low-stock'
     | '/_app/stock/movements'
     | '/_app/stock/opening'
     | '/_app/stock/receipts'
@@ -599,6 +623,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppStockIndexRouteImport
       parentRoute: typeof AppStockRoute
     }
+    '/_app/stock/adjustments': {
+      id: '/_app/stock/adjustments'
+      path: '/adjustments'
+      fullPath: '/stock/adjustments'
+      preLoaderRoute: typeof AppStockAdjustmentsRouteImport
+      parentRoute: typeof AppStockRoute
+    }
+    '/_app/stock/low-stock': {
+      id: '/_app/stock/low-stock'
+      path: '/low-stock'
+      fullPath: '/stock/low-stock'
+      preLoaderRoute: typeof AppStockLowStockRouteImport
+      parentRoute: typeof AppStockRoute
+    }
     '/_app/stock/movements': {
       id: '/_app/stock/movements'
       path: '/movements'
@@ -755,6 +793,8 @@ const AppStockReceiptsRouteWithChildren =
   AppStockReceiptsRoute._addFileChildren(AppStockReceiptsRouteChildren)
 
 interface AppStockRouteChildren {
+  AppStockAdjustmentsRoute: typeof AppStockAdjustmentsRoute
+  AppStockLowStockRoute: typeof AppStockLowStockRoute
   AppStockMovementsRoute: typeof AppStockMovementsRoute
   AppStockOpeningRoute: typeof AppStockOpeningRoute
   AppStockReceiptsRoute: typeof AppStockReceiptsRouteWithChildren
@@ -762,6 +802,8 @@ interface AppStockRouteChildren {
 }
 
 const AppStockRouteChildren: AppStockRouteChildren = {
+  AppStockAdjustmentsRoute: AppStockAdjustmentsRoute,
+  AppStockLowStockRoute: AppStockLowStockRoute,
   AppStockMovementsRoute: AppStockMovementsRoute,
   AppStockOpeningRoute: AppStockOpeningRoute,
   AppStockReceiptsRoute: AppStockReceiptsRouteWithChildren,

@@ -31,6 +31,49 @@ export const receiptQuery = (id: number) => queryOptions({
   queryFn: async () => (await api.get<Schemas['Receipt']>(`/inventory/receipts/${id}`)).data,
 })
 
+export const adjustmentStockQuery = (product: number) => queryOptions({
+  queryKey: ['inventory', 'adjustment-stock', product],
+  queryFn: async () => {
+    const selected = (await api.get<Schemas['Product']>(`/products/${product}`)).data
+    let offset = 0
+    while (true) {
+      const page = (await api.get<Schemas['PaginatedStockList']>('/inventory/stock', {
+        params: { q: selected.sku, offset, limit: PAGE_SIZE },
+      })).data
+      const row = page.results.find((row) => row.product === product)
+      if (row) return row
+      offset += PAGE_SIZE
+      if (offset >= page.count || !page.results.length) throw new Error('This active product could not be found in stock. Choose another product or retry.')
+    }
+  },
+})
+
+export const adjustmentsQuery = (offset: number) => queryOptions({
+  queryKey: ['inventory', 'adjustments', { offset }],
+  queryFn: async () => (await api.get<Schemas['PaginatedAdjustmentList']>('/inventory/adjustments', {
+    params: { offset, limit: PAGE_SIZE },
+  })).data,
+})
+
+export const lowStockQuery = (offset: number) => queryOptions({
+  queryKey: ['inventory', 'low-stock', { offset }],
+  queryFn: async () => (await api.get<Schemas['PaginatedLowStockList']>('/inventory/low-stock', {
+    params: { offset, limit: PAGE_SIZE },
+  })).data,
+})
+
+export function useCreateAdjustment() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: Schemas['AdjustmentCreate']) => (await api.post<Schemas['Adjustment']>('/inventory/adjustments', body)).data,
+    retry: false,
+    onSuccess: () => Promise.all([
+      client.invalidateQueries({ queryKey: ['inventory'] }),
+      client.invalidateQueries({ queryKey: ['stock'] }),
+    ]),
+  })
+}
+
 export function useOpeningStock() {
   const client = useQueryClient()
   return useMutation({
