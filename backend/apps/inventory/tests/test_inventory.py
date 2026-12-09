@@ -271,6 +271,9 @@ def test_movements_filter_by_product_type_and_date(owner_client: APIClient, make
     assert ids(date_from=today, date_to=today) == 3
     assert ids(date_from="2999-01-01") == 0
     assert ids(date_to="2000-01-01") == 0
+    owner_id = owner_client.get("/api/auth/me").json()["id"]
+    assert ids(user=owner_id) == 3
+    assert ids(user=owner_id + 1) == 0
     bad = owner_client.get(
         "/api/inventory/movements", {"date_from": today, "date_to": "2000-01-01"}
     )

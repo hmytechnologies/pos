@@ -4,7 +4,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from django.db import connection, transaction
-from django.db.models import Sum
+from django.db.models import DecimalField, F, OuterRef, QuerySet, Subquery, Sum, Value
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
@@ -417,3 +418,26 @@ def reconcile() -> list[tuple[int, int, Decimal, Decimal]]:
         for p, b in sorted(set(sums) | set(balances))
         if balances.get((p, b), zero) != sums.get((p, b), zero)
     ]
+
+
+def stock_rows() -> QuerySet[Product]:
+    """Products with their `qty` in the store's branch; no balance row counts as 0."""
+    qty = Coalesce(
+        Subquery(
+            StockBalance.objects.filter(product=OuterRef("pk"), branch=default_branch()).values(
+                "qty"
+            )[:1]
+        ),
+        Value(Decimal(0)),
+        output_field=DecimalField(max_digits=12, decimal_places=3),
+    )
+    return Product.objects.select_related("unit").annotate(qty=qty)
+
+
+def low_stock() -> QuerySet[Product]:
+    """Active products at or below their minimum stock (FR-026), largest deficit first."""
+    return (
+        stock_rows()  # type: ignore[misc]  # `qty` is annotated by stock_rows
+        .filter(is_active=True, qty__lte=F("min_stock"))
+        .order_by(F("qty") - F("min_stock"), "name", "id")
+    )

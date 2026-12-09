@@ -81,6 +81,9 @@ class MovementSerializer(serializers.ModelSerializer[StockMovement]):
 class MovementQuerySerializer(serializers.Serializer[dict[str, Any]]):
     product = serializers.IntegerField(required=False)
     type = serializers.ChoiceField(choices=MovementType.choices, required=False)
+    user = serializers.IntegerField(
+        min_value=1, required=False, help_text="Only movements this user made (user id)."
+    )
     date_from = serializers.DateField(required=False)
     date_to = serializers.DateField(required=False)
 
