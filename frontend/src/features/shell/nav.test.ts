@@ -27,3 +27,10 @@ it('only shows Settings with manage_settings', () => {
 it('shows Sell immediately after Home without any permissions', () => {
   expect(visibleNav([]).map((item) => item.label)).toEqual(['Home', 'Sell', 'Sales', 'Sessions'])
 })
+
+it('shows Reports only with view_reports, including managers without stock access', () => {
+  expect(visibleNav(['receive_stock']).map((item) => item.label)).not.toContain('Reports')
+  expect(visibleNav(['view_reports']).map((item) => item.label)).toEqual(['Home', 'Sell', 'Sales', 'Sessions', 'Reports'])
+  const labels = visibleNav(['view_reports', 'receive_stock', 'manage_settings']).map((item) => item.label)
+  expect(labels).toEqual(['Home', 'Sell', 'Sales', 'Sessions', 'Stock', 'Reports', 'Settings'])
+})

@@ -14,6 +14,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppProductsRouteImport } from './routes/_app/products'
 import { Route as AppRegisterRouteImport } from './routes/_app/register'
+import { Route as AppReportsRouteImport } from './routes/_app/reports'
 import { Route as AppSalesRouteImport } from './routes/_app/sales'
 import { Route as AppSellRouteImport } from './routes/_app/sell'
 import { Route as AppSessionsRouteImport } from './routes/_app/sessions'
@@ -33,6 +34,7 @@ import { Route as AppSessionsIndexRouteImport } from './routes/_app/sessions/ind
 import { Route as AppSessionsSessionIdRouteImport } from './routes/_app/sessions/$sessionId'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/index'
 import { Route as AppSettingsReceiptRouteImport } from './routes/_app/settings/receipt'
+import { Route as AppSettingsSetupRouteImport } from './routes/_app/settings/setup'
 import { Route as AppSettingsTaxRouteImport } from './routes/_app/settings/tax'
 import { Route as AppStockIndexRouteImport } from './routes/_app/stock/index'
 import { Route as AppStockAdjustmentsRouteImport } from './routes/_app/stock/adjustments'
@@ -69,6 +71,11 @@ const AppProductsRoute = AppProductsRouteImport.update({
 const AppRegisterRoute = AppRegisterRouteImport.update({
   id: '/register',
   path: '/register',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppReportsRoute = AppReportsRouteImport.update({
+  id: '/reports',
+  path: '/reports',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSalesRoute = AppSalesRouteImport.update({
@@ -166,6 +173,11 @@ const AppSettingsReceiptRoute = AppSettingsReceiptRouteImport.update({
   path: '/receipt',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsSetupRoute = AppSettingsSetupRouteImport.update({
+  id: '/setup',
+  path: '/setup',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppSettingsTaxRoute = AppSettingsTaxRouteImport.update({
   id: '/tax',
   path: '/tax',
@@ -238,6 +250,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/products': typeof AppProductsRouteWithChildren
   '/register': typeof AppRegisterRouteWithChildren
+  '/reports': typeof AppReportsRoute
   '/sales': typeof AppSalesRouteWithChildren
   '/sell': typeof AppSellRoute
   '/sessions': typeof AppSessionsRouteWithChildren
@@ -253,6 +266,7 @@ export interface FileRoutesByFullPath {
   '/sales/$saleId': typeof AppSalesSaleIdRoute
   '/sessions/$sessionId': typeof AppSessionsSessionIdRoute
   '/settings/receipt': typeof AppSettingsReceiptRoute
+  '/settings/setup': typeof AppSettingsSetupRoute
   '/settings/tax': typeof AppSettingsTaxRoute
   '/stock/adjustments': typeof AppStockAdjustmentsRoute
   '/stock/low-stock': typeof AppStockLowStockRoute
@@ -274,6 +288,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/register': typeof AppRegisterRouteWithChildren
+  '/reports': typeof AppReportsRoute
   '/sell': typeof AppSellRoute
   '/': typeof AppIndexRoute
   '/products/$productId': typeof AppProductsProductIdRoute
@@ -285,6 +300,7 @@ export interface FileRoutesByTo {
   '/sales/$saleId': typeof AppSalesSaleIdRoute
   '/sessions/$sessionId': typeof AppSessionsSessionIdRoute
   '/settings/receipt': typeof AppSettingsReceiptRoute
+  '/settings/setup': typeof AppSettingsSetupRoute
   '/settings/tax': typeof AppSettingsTaxRoute
   '/stock/adjustments': typeof AppStockAdjustmentsRoute
   '/stock/low-stock': typeof AppStockLowStockRoute
@@ -308,6 +324,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/_app/products': typeof AppProductsRouteWithChildren
   '/_app/register': typeof AppRegisterRouteWithChildren
+  '/_app/reports': typeof AppReportsRoute
   '/_app/sales': typeof AppSalesRouteWithChildren
   '/_app/sell': typeof AppSellRoute
   '/_app/sessions': typeof AppSessionsRouteWithChildren
@@ -324,6 +341,7 @@ export interface FileRoutesById {
   '/_app/sales/$saleId': typeof AppSalesSaleIdRoute
   '/_app/sessions/$sessionId': typeof AppSessionsSessionIdRoute
   '/_app/settings/receipt': typeof AppSettingsReceiptRoute
+  '/_app/settings/setup': typeof AppSettingsSetupRoute
   '/_app/settings/tax': typeof AppSettingsTaxRoute
   '/_app/stock/adjustments': typeof AppStockAdjustmentsRoute
   '/_app/stock/low-stock': typeof AppStockLowStockRoute
@@ -349,6 +367,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/products'
     | '/register'
+    | '/reports'
     | '/sales'
     | '/sell'
     | '/sessions'
@@ -364,6 +383,7 @@ export interface FileRouteTypes {
     | '/sales/$saleId'
     | '/sessions/$sessionId'
     | '/settings/receipt'
+    | '/settings/setup'
     | '/settings/tax'
     | '/stock/adjustments'
     | '/stock/low-stock'
@@ -385,6 +405,7 @@ export interface FileRouteTypes {
   to:
     | '/login'
     | '/register'
+    | '/reports'
     | '/sell'
     | '/'
     | '/products/$productId'
@@ -396,6 +417,7 @@ export interface FileRouteTypes {
     | '/sales/$saleId'
     | '/sessions/$sessionId'
     | '/settings/receipt'
+    | '/settings/setup'
     | '/settings/tax'
     | '/stock/adjustments'
     | '/stock/low-stock'
@@ -418,6 +440,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/_app/products'
     | '/_app/register'
+    | '/_app/reports'
     | '/_app/sales'
     | '/_app/sell'
     | '/_app/sessions'
@@ -434,6 +457,7 @@ export interface FileRouteTypes {
     | '/_app/sales/$saleId'
     | '/_app/sessions/$sessionId'
     | '/_app/settings/receipt'
+    | '/_app/settings/setup'
     | '/_app/settings/tax'
     | '/_app/stock/adjustments'
     | '/_app/stock/low-stock'
@@ -493,6 +517,13 @@ declare module '@tanstack/react-router' {
       path: '/register'
       fullPath: '/register'
       preLoaderRoute: typeof AppRegisterRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/reports': {
+      id: '/_app/reports'
+      path: '/reports'
+      fullPath: '/reports'
+      preLoaderRoute: typeof AppReportsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/sales': {
@@ -626,6 +657,13 @@ declare module '@tanstack/react-router' {
       path: '/receipt'
       fullPath: '/settings/receipt'
       preLoaderRoute: typeof AppSettingsReceiptRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/setup': {
+      id: '/_app/settings/setup'
+      path: '/setup'
+      fullPath: '/settings/setup'
+      preLoaderRoute: typeof AppSettingsSetupRouteImport
       parentRoute: typeof AppSettingsRoute
     }
     '/_app/settings/tax': {
@@ -784,12 +822,14 @@ const AppSessionsRouteWithChildren = AppSessionsRoute._addFileChildren(
 
 interface AppSettingsRouteChildren {
   AppSettingsReceiptRoute: typeof AppSettingsReceiptRoute
+  AppSettingsSetupRoute: typeof AppSettingsSetupRoute
   AppSettingsTaxRoute: typeof AppSettingsTaxRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
 }
 
 const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsReceiptRoute: AppSettingsReceiptRoute,
+  AppSettingsSetupRoute: AppSettingsSetupRoute,
   AppSettingsTaxRoute: AppSettingsTaxRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
 }
@@ -854,6 +894,7 @@ const AppUsersRouteWithChildren = AppUsersRoute._addFileChildren(
 interface AppRouteChildren {
   AppProductsRoute: typeof AppProductsRouteWithChildren
   AppRegisterRoute: typeof AppRegisterRouteWithChildren
+  AppReportsRoute: typeof AppReportsRoute
   AppSalesRoute: typeof AppSalesRouteWithChildren
   AppSellRoute: typeof AppSellRoute
   AppSessionsRoute: typeof AppSessionsRouteWithChildren
@@ -867,6 +908,7 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppProductsRoute: AppProductsRouteWithChildren,
   AppRegisterRoute: AppRegisterRouteWithChildren,
+  AppReportsRoute: AppReportsRoute,
   AppSalesRoute: AppSalesRouteWithChildren,
   AppSellRoute: AppSellRoute,
   AppSessionsRoute: AppSessionsRouteWithChildren,
