@@ -46,7 +46,9 @@ def _actor(request: Request) -> User:
 
 
 def _product_qs() -> QuerySet[Product]:
-    return Product.objects.select_related("unit", "category").prefetch_related("barcodes")
+    return Product.objects.select_related("unit", "purchase_unit", "category").prefetch_related(
+        "barcodes"
+    )
 
 
 class ProductPagination(LimitOffsetPagination):

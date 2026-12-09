@@ -80,6 +80,10 @@ def snapshot(product: Product) -> dict[str, Any]:
         "name": product.name,
         "category": product.category_id,
         "unit": product.unit_id,
+        "purchase_unit": product.purchase_unit_id,
+        "conversion_factor": None
+        if product.conversion_factor is None
+        else str(product.conversion_factor),
         "retail_price": str(product.retail_price),
         "last_cost": str(product.last_cost),
         "min_stock": str(product.min_stock),
@@ -100,6 +104,7 @@ def create_product(
 ) -> Product:
     codes = normalize_barcodes(barcodes)
     _check_zero_price(data, confirm_zero_price)
+    _check_conversion(data["unit"], data.get("purchase_unit"), data.get("conversion_factor"))
     _check_unique(data["sku"], codes, None)
     try:
         with transaction.atomic():
@@ -135,6 +140,12 @@ def update_product(
     _check_unique(data.get("sku"), codes, locked)
     if "unit" in data and data["unit"] != locked.unit:
         _check_unit_change(locked, data["unit"])
+    if data.keys() & {"unit", "purchase_unit", "conversion_factor"}:
+        merged = {
+            f: data[f] if f in data else getattr(locked, f)
+            for f in ("unit", "purchase_unit", "conversion_factor")
+        }
+        _check_conversion(**merged)
     before = snapshot(locked)
     old_prices = {f: getattr(locked, f) for f in _PRICE_FIELDS}
     for name, value in data.items():
@@ -170,6 +181,29 @@ def update_product(
     return locked
 
 
+def _check_conversion(
+    unit: Unit, purchase_unit: Unit | None, conversion_factor: Decimal | None
+) -> None:
+    """A purchase unit needs a factor and the other way round. The factor is positive,
+    and whole when the sale unit is: 1 carton cannot be 24.5 pieces (FR-015)."""
+    if purchase_unit is None and conversion_factor is None:
+        return
+    if purchase_unit is None:
+        raise ValidationError({"purchase_unit": ["A conversion factor needs a purchase unit."]})
+    if conversion_factor is None:
+        raise ValidationError({"conversion_factor": ["A purchase unit needs a conversion factor."]})
+    if conversion_factor <= 0:
+        raise ValidationError({"conversion_factor": ["The conversion factor must be above 0."]})
+    if not unit.allows_fraction and conversion_factor != conversion_factor.to_integral_value():
+        raise ValidationError(
+            {
+                "conversion_factor": [
+                    f"{unit.code} only allows whole quantities, so the factor must be whole."
+                ]
+            }
+        )
+
+
 def _check_unit_change(product: Product, unit: Unit) -> None:
     """A whole-number unit cannot take over stock or draft receipt lines with fractions:
     the fraction could never be sold or received again."""
@@ -180,7 +214,9 @@ def _check_unit_change(product: Product, unit: Unit) -> None:
     whole = Func(F("qty"), function="TRUNC", output_field=DecimalField())
     stranded = (
         balance.objects.filter(product=product).exclude(qty=whole).exists()
-        or line.objects.filter(product=product, receipt__status="draft").exclude(qty=whole).exists()
+        or line.objects.filter(product=product, receipt__status="draft")
+        .exclude(sale_qty=Func(F("sale_qty"), function="TRUNC", output_field=DecimalField()))
+        .exists()
     )
     if stranded:
         raise ValidationError(

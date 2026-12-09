@@ -45,6 +45,10 @@ class StockMovement(models.Model):
     qty_after = models.DecimalField(max_digits=12, decimal_places=3)
     reference_type = models.CharField(max_length=40, blank=True, default="")
     reference_id = models.CharField(max_length=40, blank=True, default="")
+    # For goods received in a purchase unit: the qty in that unit, kept for reference.
+    # qty_delta is always in the sale unit.
+    purchase_qty = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    purchase_unit = models.CharField(max_length=20, blank=True, default="")
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -99,17 +103,33 @@ class GoodsReceipt(models.Model):
 
 
 class GoodsReceiptLine(models.Model):
+    """`qty` and `unit_cost` are as entered, in `unit_code`: the sale unit or the
+    product's purchase unit. The unit, factor and sale-unit figures are fixed when the
+    draft is saved, so a later change to the product's conversion alters no receipt."""
+
     receipt = models.ForeignKey(GoodsReceipt, on_delete=models.CASCADE, related_name="lines")
     product = models.ForeignKey("catalog.Product", on_delete=models.PROTECT, related_name="+")
     qty = models.DecimalField(max_digits=12, decimal_places=3)
     unit_cost = models.DecimalField(max_digits=14, decimal_places=2)
+    in_purchase_unit = models.BooleanField(default=False)
+    unit_code = models.CharField(max_length=20)
+    factor = models.DecimalField(max_digits=12, decimal_places=3, default=1)
+    sale_qty = models.DecimalField(max_digits=12, decimal_places=3)
+    sale_unit_cost = models.DecimalField(max_digits=14, decimal_places=2)
 
     class Meta:
         ordering = ["id"]
         constraints = [
             models.CheckConstraint(
                 condition=Q(qty__gt=0) & Q(unit_cost__gte=0), name="receiptline_amounts_valid"
-            )
+            ),
+            models.CheckConstraint(
+                condition=Q(factor__gt=0)
+                & Q(sale_qty__gt=0)
+                & Q(sale_unit_cost__gte=0)
+                & (Q(in_purchase_unit=True) | Q(factor=1)),
+                name="receiptline_conversion_valid",
+            ),
         ]
 
     def __str__(self) -> str:

@@ -3092,6 +3092,16 @@ components:
         reference_id:
           type: string
           readOnly: true
+        purchase_qty:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+          nullable: true
+          description: Qty in the purchase unit, for goods received in one.
+        purchase_unit:
+          type: string
+          readOnly: true
         username:
           type: string
           readOnly: true
@@ -3104,6 +3114,8 @@ components:
       - id
       - product
       - product_name
+      - purchase_qty
+      - purchase_unit
       - qty_after
       - qty_before
       - qty_delta
@@ -3374,6 +3386,16 @@ components:
           nullable: true
         unit:
           type: integer
+        purchase_unit:
+          type: integer
+          nullable: true
+          description: Unit goods may be received in, e.g. carton.
+        conversion_factor:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+          description: Sale units in one purchase unit, e.g. 24. Set with purchase_unit.
         retail_price:
           type: string
           format: decimal
@@ -3738,6 +3760,19 @@ components:
         allows_fraction:
           type: boolean
           readOnly: true
+        purchase_unit:
+          type: integer
+          readOnly: true
+          nullable: true
+        purchase_unit_code:
+          type: string
+          readOnly: true
+        conversion_factor:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+          nullable: true
         retail_price:
           type: string
           format: decimal
@@ -3770,11 +3805,14 @@ components:
       - barcodes
       - category
       - category_name
+      - conversion_factor
       - id
       - is_active
       - last_cost
       - min_stock
       - name
+      - purchase_unit
+      - purchase_unit_code
       - retail_price
       - sku
       - tax_category
@@ -3843,6 +3881,16 @@ components:
           nullable: true
         unit:
           type: integer
+        purchase_unit:
+          type: integer
+          nullable: true
+          description: Unit goods may be received in, e.g. carton.
+        conversion_factor:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+          description: Sale units in one purchase unit, e.g. 24. Set with purchase_unit.
         retail_price:
           type: string
           format: decimal
@@ -4088,15 +4136,42 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          description: As received, in unit_code.
         unit_cost:
           type: string
           format: decimal
           pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: As received, per unit_code.
+        in_purchase_unit:
+          type: boolean
+        unit_code:
+          type: string
+          description: The unit qty was received in.
+        factor:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          description: Sale units per unit_code, as at the draft.
+        sale_qty:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          description: 'qty × factor: what the stock rises by.'
+        sale_unit_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: 'unit_cost ÷ factor, half-up to 2 dp: the product''s new last_cost.'
       required:
+      - factor
+      - in_purchase_unit
       - name
       - product
       - qty
+      - sale_qty
+      - sale_unit_cost
       - sku
+      - unit_code
       - unit_cost
     ReceiptLineIn:
       type: object
@@ -4111,6 +4186,12 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: 'Cost of one unit as received: per purchase unit when in_purchase_unit.'
+        in_purchase_unit:
+          type: boolean
+          default: false
+          description: qty and unit_cost are in the product's purchase unit (e.g.
+            cartons).
       required:
       - product
       - qty

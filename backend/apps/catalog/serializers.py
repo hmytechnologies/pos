@@ -29,6 +29,9 @@ class ProductSerializer(serializers.ModelSerializer[Product]):
     barcodes = serializers.SerializerMethodField()
     unit_code = serializers.CharField(source="unit.code", read_only=True)
     allows_fraction = serializers.BooleanField(source="unit.allows_fraction", read_only=True)
+    purchase_unit_code = serializers.CharField(
+        source="purchase_unit.code", read_only=True, default=None
+    )
     category_name = serializers.CharField(source="category.name", read_only=True, default=None)
 
     class Meta:
@@ -42,6 +45,9 @@ class ProductSerializer(serializers.ModelSerializer[Product]):
             "unit",
             "unit_code",
             "allows_fraction",
+            "purchase_unit",
+            "purchase_unit_code",
+            "conversion_factor",
             "retail_price",
             "last_cost",
             "min_stock",
@@ -68,6 +74,8 @@ class ProductWriteSerializer(serializers.ModelSerializer[Product]):
             "name",
             "category",
             "unit",
+            "purchase_unit",
+            "conversion_factor",
             "retail_price",
             "last_cost",
             "min_stock",
@@ -82,6 +90,10 @@ class ProductWriteSerializer(serializers.ModelSerializer[Product]):
             "retail_price": {"min_value": 0},
             "last_cost": {"min_value": 0},
             "min_stock": {"min_value": 0},
+            "purchase_unit": {"help_text": "Unit goods may be received in, e.g. carton."},
+            "conversion_factor": {
+                "help_text": "Sale units in one purchase unit, e.g. 24. Set with purchase_unit."
+            },
         }
 
     def validate_sku(self, value: str) -> str:
