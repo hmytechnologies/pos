@@ -95,3 +95,30 @@ test('receipt and till preferences and payment activation persist, with server v
     expect(restoredMethod.ok()).toBeTruthy()
   }
 })
+
+test('owner schedules, edits and deletes a future tax rate', async ({ page }) => {
+  await page.goto('/settings/tax')
+  await page.getByLabel('Username or phone').fill(owner)
+  await page.getByLabel('Password', { exact: true }).fill(ownerPassword)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.getByLabel('View jurisdiction').selectOption('TZ_MAINLAND')
+  // A unique far-future day keeps reruns from overlapping a rate left by an earlier run.
+  const day = new Date(Date.UTC(2090, 0, 1) + (Date.now() % 3000) * 86_400_000)
+  const shown = `${String(day.getUTCDate()).padStart(2, '0')}/${String(day.getUTCMonth() + 1).padStart(2, '0')}/${day.getUTCFullYear()}`
+  const row = page.getByRole('row').filter({ hasText: shown }).filter({ hasText: 'Scheduled' })
+
+  await page.getByLabel('Category').selectOption('special')
+  await page.getByLabel('Rate (%)').fill('12')
+  await page.getByLabel('Effective from (DD/MM/YYYY)').fill(shown)
+  await page.getByRole('button', { name: 'Add rate' }).click()
+  await expect(row).toContainText('12%')
+
+  await row.getByRole('button', { name: /^Edit Special rate/ }).click()
+  await page.getByLabel('Rate (%)').fill('13')
+  await page.getByRole('button', { name: 'Save rate' }).click()
+  await expect(row).toContainText('13%')
+
+  page.once('dialog', (dialog) => void dialog.accept())
+  await row.getByRole('button', { name: /^Delete Special rate/ }).click()
+  await expect(row).toHaveCount(0)
+})
