@@ -1,0 +1,15 @@
+@media (max-width: 759px) {
+  .stock-filters > div {
+    flex-basis: 100%;
+  }
+
+  .stock-table .product-name,
+  .movement-table .product-name,
+  .receipt-detail .product-name {
+    padding-right: 0;
+  }
+
+  .movement-table .product-name {
+    grid-row: 1;
+  }
+}

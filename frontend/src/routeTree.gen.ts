@@ -9,50 +9,601 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
+import { Route as AppRouteImport } from './routes/_app'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppProductsRouteImport } from './routes/_app/products'
+import { Route as AppSellRouteImport } from './routes/_app/sell'
+import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as AppStockRouteImport } from './routes/_app/stock'
+import { Route as AppUsersRouteImport } from './routes/_app/users'
+import { Route as AppProductsIndexRouteImport } from './routes/_app/products/index'
+import { Route as AppProductsProductIdRouteImport } from './routes/_app/products/$productId'
+import { Route as AppProductsNewRouteImport } from './routes/_app/products/new'
+import { Route as AppReceiptsSaleIdRouteImport } from './routes/_app/receipts/$saleId'
+import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/index'
+import { Route as AppSettingsReceiptRouteImport } from './routes/_app/settings/receipt'
+import { Route as AppSettingsTaxRouteImport } from './routes/_app/settings/tax'
+import { Route as AppStockIndexRouteImport } from './routes/_app/stock/index'
+import { Route as AppStockMovementsRouteImport } from './routes/_app/stock/movements'
+import { Route as AppStockOpeningRouteImport } from './routes/_app/stock/opening'
+import { Route as AppStockReceiptsRouteImport } from './routes/_app/stock/receipts'
+import { Route as AppUsersIndexRouteImport } from './routes/_app/users/index'
+import { Route as AppUsersUserIdRouteImport } from './routes/_app/users/$userId'
+import { Route as AppUsersNewRouteImport } from './routes/_app/users/new'
+import { Route as AppStockReceiptsIndexRouteImport } from './routes/_app/stock/receipts/index'
+import { Route as AppStockReceiptsReceiptIdRouteImport } from './routes/_app/stock/receipts/$receiptId'
+import { Route as AppStockReceiptsNewRouteImport } from './routes/_app/stock/receipts/new'
 
-const IndexRoute = IndexRouteImport.update({
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
+} as any)
+const AppProductsRoute = AppProductsRouteImport.update({
+  id: '/products',
+  path: '/products',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSellRoute = AppSellRouteImport.update({
+  id: '/sell',
+  path: '/sell',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsRoute = AppSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppStockRoute = AppStockRouteImport.update({
+  id: '/stock',
+  path: '/stock',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppUsersRoute = AppUsersRouteImport.update({
+  id: '/users',
+  path: '/users',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppProductsIndexRoute = AppProductsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppProductsRoute,
+} as any)
+const AppProductsProductIdRoute = AppProductsProductIdRouteImport.update({
+  id: '/$productId',
+  path: '/$productId',
+  getParentRoute: () => AppProductsRoute,
+} as any)
+const AppProductsNewRoute = AppProductsNewRouteImport.update({
+  id: '/new',
+  path: '/new',
+  getParentRoute: () => AppProductsRoute,
+} as any)
+const AppReceiptsSaleIdRoute = AppReceiptsSaleIdRouteImport.update({
+  id: '/receipts/$saleId',
+  path: '/receipts/$saleId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsReceiptRoute = AppSettingsReceiptRouteImport.update({
+  id: '/receipt',
+  path: '/receipt',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsTaxRoute = AppSettingsTaxRouteImport.update({
+  id: '/tax',
+  path: '/tax',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppStockIndexRoute = AppStockIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppStockRoute,
+} as any)
+const AppStockMovementsRoute = AppStockMovementsRouteImport.update({
+  id: '/movements',
+  path: '/movements',
+  getParentRoute: () => AppStockRoute,
+} as any)
+const AppStockOpeningRoute = AppStockOpeningRouteImport.update({
+  id: '/opening',
+  path: '/opening',
+  getParentRoute: () => AppStockRoute,
+} as any)
+const AppStockReceiptsRoute = AppStockReceiptsRouteImport.update({
+  id: '/receipts',
+  path: '/receipts',
+  getParentRoute: () => AppStockRoute,
+} as any)
+const AppUsersIndexRoute = AppUsersIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppUsersRoute,
+} as any)
+const AppUsersUserIdRoute = AppUsersUserIdRouteImport.update({
+  id: '/$userId',
+  path: '/$userId',
+  getParentRoute: () => AppUsersRoute,
+} as any)
+const AppUsersNewRoute = AppUsersNewRouteImport.update({
+  id: '/new',
+  path: '/new',
+  getParentRoute: () => AppUsersRoute,
+} as any)
+const AppStockReceiptsIndexRoute = AppStockReceiptsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppStockReceiptsRoute,
+} as any)
+const AppStockReceiptsReceiptIdRoute =
+  AppStockReceiptsReceiptIdRouteImport.update({
+    id: '/$receiptId',
+    path: '/$receiptId',
+    getParentRoute: () => AppStockReceiptsRoute,
+  } as any)
+const AppStockReceiptsNewRoute = AppStockReceiptsNewRouteImport.update({
+  id: '/new',
+  path: '/new',
+  getParentRoute: () => AppStockReceiptsRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
+  '/': typeof AppIndexRoute
+  '/login': typeof LoginRoute
+  '/products': typeof AppProductsRouteWithChildren
+  '/sell': typeof AppSellRoute
+  '/settings': typeof AppSettingsRouteWithChildren
+  '/stock': typeof AppStockRouteWithChildren
+  '/users': typeof AppUsersRouteWithChildren
+  '/products/$productId': typeof AppProductsProductIdRoute
+  '/products/new': typeof AppProductsNewRoute
+  '/receipts/$saleId': typeof AppReceiptsSaleIdRoute
+  '/settings/receipt': typeof AppSettingsReceiptRoute
+  '/settings/tax': typeof AppSettingsTaxRoute
+  '/stock/movements': typeof AppStockMovementsRoute
+  '/stock/opening': typeof AppStockOpeningRoute
+  '/stock/receipts': typeof AppStockReceiptsRouteWithChildren
+  '/users/$userId': typeof AppUsersUserIdRoute
+  '/users/new': typeof AppUsersNewRoute
+  '/products/': typeof AppProductsIndexRoute
+  '/settings/': typeof AppSettingsIndexRoute
+  '/stock/': typeof AppStockIndexRoute
+  '/users/': typeof AppUsersIndexRoute
+  '/stock/receipts/$receiptId': typeof AppStockReceiptsReceiptIdRoute
+  '/stock/receipts/new': typeof AppStockReceiptsNewRoute
+  '/stock/receipts/': typeof AppStockReceiptsIndexRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
+  '/login': typeof LoginRoute
+  '/sell': typeof AppSellRoute
+  '/': typeof AppIndexRoute
+  '/products/$productId': typeof AppProductsProductIdRoute
+  '/products/new': typeof AppProductsNewRoute
+  '/receipts/$saleId': typeof AppReceiptsSaleIdRoute
+  '/settings/receipt': typeof AppSettingsReceiptRoute
+  '/settings/tax': typeof AppSettingsTaxRoute
+  '/stock/movements': typeof AppStockMovementsRoute
+  '/stock/opening': typeof AppStockOpeningRoute
+  '/users/$userId': typeof AppUsersUserIdRoute
+  '/users/new': typeof AppUsersNewRoute
+  '/products': typeof AppProductsIndexRoute
+  '/settings': typeof AppSettingsIndexRoute
+  '/stock': typeof AppStockIndexRoute
+  '/users': typeof AppUsersIndexRoute
+  '/stock/receipts/$receiptId': typeof AppStockReceiptsReceiptIdRoute
+  '/stock/receipts/new': typeof AppStockReceiptsNewRoute
+  '/stock/receipts': typeof AppStockReceiptsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
+  '/_app': typeof AppRouteWithChildren
+  '/login': typeof LoginRoute
+  '/_app/products': typeof AppProductsRouteWithChildren
+  '/_app/sell': typeof AppSellRoute
+  '/_app/settings': typeof AppSettingsRouteWithChildren
+  '/_app/stock': typeof AppStockRouteWithChildren
+  '/_app/users': typeof AppUsersRouteWithChildren
+  '/_app/': typeof AppIndexRoute
+  '/_app/products/$productId': typeof AppProductsProductIdRoute
+  '/_app/products/new': typeof AppProductsNewRoute
+  '/_app/receipts/$saleId': typeof AppReceiptsSaleIdRoute
+  '/_app/settings/receipt': typeof AppSettingsReceiptRoute
+  '/_app/settings/tax': typeof AppSettingsTaxRoute
+  '/_app/stock/movements': typeof AppStockMovementsRoute
+  '/_app/stock/opening': typeof AppStockOpeningRoute
+  '/_app/stock/receipts': typeof AppStockReceiptsRouteWithChildren
+  '/_app/users/$userId': typeof AppUsersUserIdRoute
+  '/_app/users/new': typeof AppUsersNewRoute
+  '/_app/products/': typeof AppProductsIndexRoute
+  '/_app/settings/': typeof AppSettingsIndexRoute
+  '/_app/stock/': typeof AppStockIndexRoute
+  '/_app/users/': typeof AppUsersIndexRoute
+  '/_app/stock/receipts/$receiptId': typeof AppStockReceiptsReceiptIdRoute
+  '/_app/stock/receipts/new': typeof AppStockReceiptsNewRoute
+  '/_app/stock/receipts/': typeof AppStockReceiptsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/login'
+    | '/products'
+    | '/sell'
+    | '/settings'
+    | '/stock'
+    | '/users'
+    | '/products/$productId'
+    | '/products/new'
+    | '/receipts/$saleId'
+    | '/settings/receipt'
+    | '/settings/tax'
+    | '/stock/movements'
+    | '/stock/opening'
+    | '/stock/receipts'
+    | '/users/$userId'
+    | '/users/new'
+    | '/products/'
+    | '/settings/'
+    | '/stock/'
+    | '/users/'
+    | '/stock/receipts/$receiptId'
+    | '/stock/receipts/new'
+    | '/stock/receipts/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/login'
+    | '/sell'
+    | '/'
+    | '/products/$productId'
+    | '/products/new'
+    | '/receipts/$saleId'
+    | '/settings/receipt'
+    | '/settings/tax'
+    | '/stock/movements'
+    | '/stock/opening'
+    | '/users/$userId'
+    | '/users/new'
+    | '/products'
+    | '/settings'
+    | '/stock'
+    | '/users'
+    | '/stock/receipts/$receiptId'
+    | '/stock/receipts/new'
+    | '/stock/receipts'
+  id:
+    | '__root__'
+    | '/_app'
+    | '/login'
+    | '/_app/products'
+    | '/_app/sell'
+    | '/_app/settings'
+    | '/_app/stock'
+    | '/_app/users'
+    | '/_app/'
+    | '/_app/products/$productId'
+    | '/_app/products/new'
+    | '/_app/receipts/$saleId'
+    | '/_app/settings/receipt'
+    | '/_app/settings/tax'
+    | '/_app/stock/movements'
+    | '/_app/stock/opening'
+    | '/_app/stock/receipts'
+    | '/_app/users/$userId'
+    | '/_app/users/new'
+    | '/_app/products/'
+    | '/_app/settings/'
+    | '/_app/stock/'
+    | '/_app/users/'
+    | '/_app/stock/receipts/$receiptId'
+    | '/_app/stock/receipts/new'
+    | '/_app/stock/receipts/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
+  AppRoute: typeof AppRouteWithChildren
+  LoginRoute: typeof LoginRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
+    '/_app': {
+      id: '/_app'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_app/': {
+      id: '/_app/'
       path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/products': {
+      id: '/_app/products'
+      path: '/products'
+      fullPath: '/products'
+      preLoaderRoute: typeof AppProductsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/sell': {
+      id: '/_app/sell'
+      path: '/sell'
+      fullPath: '/sell'
+      preLoaderRoute: typeof AppSellRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/settings': {
+      id: '/_app/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/stock': {
+      id: '/_app/stock'
+      path: '/stock'
+      fullPath: '/stock'
+      preLoaderRoute: typeof AppStockRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/users': {
+      id: '/_app/users'
+      path: '/users'
+      fullPath: '/users'
+      preLoaderRoute: typeof AppUsersRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/products/': {
+      id: '/_app/products/'
+      path: '/'
+      fullPath: '/products/'
+      preLoaderRoute: typeof AppProductsIndexRouteImport
+      parentRoute: typeof AppProductsRoute
+    }
+    '/_app/products/$productId': {
+      id: '/_app/products/$productId'
+      path: '/$productId'
+      fullPath: '/products/$productId'
+      preLoaderRoute: typeof AppProductsProductIdRouteImport
+      parentRoute: typeof AppProductsRoute
+    }
+    '/_app/products/new': {
+      id: '/_app/products/new'
+      path: '/new'
+      fullPath: '/products/new'
+      preLoaderRoute: typeof AppProductsNewRouteImport
+      parentRoute: typeof AppProductsRoute
+    }
+    '/_app/receipts/$saleId': {
+      id: '/_app/receipts/$saleId'
+      path: '/receipts/$saleId'
+      fullPath: '/receipts/$saleId'
+      preLoaderRoute: typeof AppReceiptsSaleIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/settings/': {
+      id: '/_app/settings/'
+      path: '/'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof AppSettingsIndexRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/receipt': {
+      id: '/_app/settings/receipt'
+      path: '/receipt'
+      fullPath: '/settings/receipt'
+      preLoaderRoute: typeof AppSettingsReceiptRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/tax': {
+      id: '/_app/settings/tax'
+      path: '/tax'
+      fullPath: '/settings/tax'
+      preLoaderRoute: typeof AppSettingsTaxRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/stock/': {
+      id: '/_app/stock/'
+      path: '/'
+      fullPath: '/stock/'
+      preLoaderRoute: typeof AppStockIndexRouteImport
+      parentRoute: typeof AppStockRoute
+    }
+    '/_app/stock/movements': {
+      id: '/_app/stock/movements'
+      path: '/movements'
+      fullPath: '/stock/movements'
+      preLoaderRoute: typeof AppStockMovementsRouteImport
+      parentRoute: typeof AppStockRoute
+    }
+    '/_app/stock/opening': {
+      id: '/_app/stock/opening'
+      path: '/opening'
+      fullPath: '/stock/opening'
+      preLoaderRoute: typeof AppStockOpeningRouteImport
+      parentRoute: typeof AppStockRoute
+    }
+    '/_app/stock/receipts': {
+      id: '/_app/stock/receipts'
+      path: '/receipts'
+      fullPath: '/stock/receipts'
+      preLoaderRoute: typeof AppStockReceiptsRouteImport
+      parentRoute: typeof AppStockRoute
+    }
+    '/_app/users/': {
+      id: '/_app/users/'
+      path: '/'
+      fullPath: '/users/'
+      preLoaderRoute: typeof AppUsersIndexRouteImport
+      parentRoute: typeof AppUsersRoute
+    }
+    '/_app/users/$userId': {
+      id: '/_app/users/$userId'
+      path: '/$userId'
+      fullPath: '/users/$userId'
+      preLoaderRoute: typeof AppUsersUserIdRouteImport
+      parentRoute: typeof AppUsersRoute
+    }
+    '/_app/users/new': {
+      id: '/_app/users/new'
+      path: '/new'
+      fullPath: '/users/new'
+      preLoaderRoute: typeof AppUsersNewRouteImport
+      parentRoute: typeof AppUsersRoute
+    }
+    '/_app/stock/receipts/': {
+      id: '/_app/stock/receipts/'
+      path: '/'
+      fullPath: '/stock/receipts/'
+      preLoaderRoute: typeof AppStockReceiptsIndexRouteImport
+      parentRoute: typeof AppStockReceiptsRoute
+    }
+    '/_app/stock/receipts/$receiptId': {
+      id: '/_app/stock/receipts/$receiptId'
+      path: '/$receiptId'
+      fullPath: '/stock/receipts/$receiptId'
+      preLoaderRoute: typeof AppStockReceiptsReceiptIdRouteImport
+      parentRoute: typeof AppStockReceiptsRoute
+    }
+    '/_app/stock/receipts/new': {
+      id: '/_app/stock/receipts/new'
+      path: '/new'
+      fullPath: '/stock/receipts/new'
+      preLoaderRoute: typeof AppStockReceiptsNewRouteImport
+      parentRoute: typeof AppStockReceiptsRoute
     }
   }
 }
 
+interface AppProductsRouteChildren {
+  AppProductsProductIdRoute: typeof AppProductsProductIdRoute
+  AppProductsNewRoute: typeof AppProductsNewRoute
+  AppProductsIndexRoute: typeof AppProductsIndexRoute
+}
+
+const AppProductsRouteChildren: AppProductsRouteChildren = {
+  AppProductsProductIdRoute: AppProductsProductIdRoute,
+  AppProductsNewRoute: AppProductsNewRoute,
+  AppProductsIndexRoute: AppProductsIndexRoute,
+}
+
+const AppProductsRouteWithChildren = AppProductsRoute._addFileChildren(
+  AppProductsRouteChildren,
+)
+
+interface AppSettingsRouteChildren {
+  AppSettingsReceiptRoute: typeof AppSettingsReceiptRoute
+  AppSettingsTaxRoute: typeof AppSettingsTaxRoute
+  AppSettingsIndexRoute: typeof AppSettingsIndexRoute
+}
+
+const AppSettingsRouteChildren: AppSettingsRouteChildren = {
+  AppSettingsReceiptRoute: AppSettingsReceiptRoute,
+  AppSettingsTaxRoute: AppSettingsTaxRoute,
+  AppSettingsIndexRoute: AppSettingsIndexRoute,
+}
+
+const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(
+  AppSettingsRouteChildren,
+)
+
+interface AppStockReceiptsRouteChildren {
+  AppStockReceiptsReceiptIdRoute: typeof AppStockReceiptsReceiptIdRoute
+  AppStockReceiptsNewRoute: typeof AppStockReceiptsNewRoute
+  AppStockReceiptsIndexRoute: typeof AppStockReceiptsIndexRoute
+}
+
+const AppStockReceiptsRouteChildren: AppStockReceiptsRouteChildren = {
+  AppStockReceiptsReceiptIdRoute: AppStockReceiptsReceiptIdRoute,
+  AppStockReceiptsNewRoute: AppStockReceiptsNewRoute,
+  AppStockReceiptsIndexRoute: AppStockReceiptsIndexRoute,
+}
+
+const AppStockReceiptsRouteWithChildren =
+  AppStockReceiptsRoute._addFileChildren(AppStockReceiptsRouteChildren)
+
+interface AppStockRouteChildren {
+  AppStockMovementsRoute: typeof AppStockMovementsRoute
+  AppStockOpeningRoute: typeof AppStockOpeningRoute
+  AppStockReceiptsRoute: typeof AppStockReceiptsRouteWithChildren
+  AppStockIndexRoute: typeof AppStockIndexRoute
+}
+
+const AppStockRouteChildren: AppStockRouteChildren = {
+  AppStockMovementsRoute: AppStockMovementsRoute,
+  AppStockOpeningRoute: AppStockOpeningRoute,
+  AppStockReceiptsRoute: AppStockReceiptsRouteWithChildren,
+  AppStockIndexRoute: AppStockIndexRoute,
+}
+
+const AppStockRouteWithChildren = AppStockRoute._addFileChildren(
+  AppStockRouteChildren,
+)
+
+interface AppUsersRouteChildren {
+  AppUsersUserIdRoute: typeof AppUsersUserIdRoute
+  AppUsersNewRoute: typeof AppUsersNewRoute
+  AppUsersIndexRoute: typeof AppUsersIndexRoute
+}
+
+const AppUsersRouteChildren: AppUsersRouteChildren = {
+  AppUsersUserIdRoute: AppUsersUserIdRoute,
+  AppUsersNewRoute: AppUsersNewRoute,
+  AppUsersIndexRoute: AppUsersIndexRoute,
+}
+
+const AppUsersRouteWithChildren = AppUsersRoute._addFileChildren(
+  AppUsersRouteChildren,
+)
+
+interface AppRouteChildren {
+  AppProductsRoute: typeof AppProductsRouteWithChildren
+  AppSellRoute: typeof AppSellRoute
+  AppSettingsRoute: typeof AppSettingsRouteWithChildren
+  AppStockRoute: typeof AppStockRouteWithChildren
+  AppUsersRoute: typeof AppUsersRouteWithChildren
+  AppIndexRoute: typeof AppIndexRoute
+  AppReceiptsSaleIdRoute: typeof AppReceiptsSaleIdRoute
+}
+
+const AppRouteChildren: AppRouteChildren = {
+  AppProductsRoute: AppProductsRouteWithChildren,
+  AppSellRoute: AppSellRoute,
+  AppSettingsRoute: AppSettingsRouteWithChildren,
+  AppStockRoute: AppStockRouteWithChildren,
+  AppUsersRoute: AppUsersRouteWithChildren,
+  AppIndexRoute: AppIndexRoute,
+  AppReceiptsSaleIdRoute: AppReceiptsSaleIdRoute,
+}
+
+const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
+  AppRoute: AppRouteWithChildren,
+  LoginRoute: LoginRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

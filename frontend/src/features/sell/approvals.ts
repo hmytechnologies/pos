@@ -1,0 +1,38 @@
+import { isAxiosError } from 'axios'
+import { queryOptions } from '@tanstack/react-query'
+import { api, type Schemas } from '../../lib/api'
+
+export const approversQuery = queryOptions({
+  queryKey: ['approvers'],
+  queryFn: async () => (await api.get<Schemas['Approver'][]>('/approvers')).data,
+  retry: false,
+})
+
+export function approvalProblem(error: unknown): Schemas['ApprovalProblem'] | null {
+  if (!isAxiosError(error) || error.response?.status !== 403) return null
+  const data = error.response.data
+  return data && ['approval_required', 'approval_invalid'].includes(data.code)
+    && typeof data.detail === 'string' && Array.isArray(data.approvals) && data.approvals.length ? data : null
+}
+
+export function approvalPayload(needed: Schemas['NeededApproval'], lines: Schemas['CartLineIn'][], saleDiscount?: Schemas['DiscountIn'] | null): Omit<Schemas['ApprovalRequest'], 'pin' | 'approver'> {
+  const line = needed.line === null ? undefined : lines[needed.line]
+  if (needed.action === 'price_override') {
+    if (!line?.price_override) throw new Error('The item changed. Cancel and retry the quote.')
+    return { action: needed.action, product: line.product, qty: line.qty,
+      price_override: { unit_price: line.price_override.unit_price, reason: line.price_override.reason } }
+  }
+  const discount = needed.line === null ? saleDiscount : line?.discount
+  if (!discount) throw new Error('The discount changed. Cancel and retry the quote.')
+  return { action: needed.action, ...(needed.line === null ? { sale_total: needed.sale_total } : { product: line!.product, qty: line!.qty }),
+    discount: { kind: discount.kind, value: discount.value, reason: discount.reason ?? '' } }
+}
+
+export function retryAt(error: unknown): number | null {
+  if (!isAxiosError(error) || error.response?.status !== 429) return null
+  const header = error.response.headers['retry-after'] ?? error.response.headers['Retry-After']
+  if (!header) return null
+  const value = String(header)
+  const until = /^\d+$/.test(value) ? Date.now() + Number(value) * 1000 : Date.parse(value)
+  return Number.isFinite(until) ? until : null
+}

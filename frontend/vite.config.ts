@@ -10,7 +10,13 @@ const backend = process.env.API_URL ?? 'http://127.0.0.1:8000'
 export default defineConfig({
   // The router plugin must run before react() so it can generate src/routeTree.gen.ts.
   plugins: [tanstackRouter({ target: 'react', autoCodeSplitting: true }), react(), tailwindcss()],
-  // Same origin as Django (D1): the session cookie and CSRF work without CORS.
-  server: { proxy: { '/api': backend, '/admin': backend } },
+  // Same origin as Django (D1). Keep the browser's Host header (the string shorthand rewrites it),
+  // or Django's CSRF check sees the Origin as cross-site and refuses every POST.
+  server: {
+    proxy: {
+      '/api': { target: backend, changeOrigin: false },
+      '/admin': { target: backend, changeOrigin: false },
+    },
+  },
   test: { environment: 'jsdom', globals: true },
 })
