@@ -58,12 +58,7 @@ export function Checkout({ session, cart, saleDiscount, total, refreshing, quote
   const busy = mutation.isPending || (refreshing && !pending)
   const due = pending?.expected_total ?? total
   const remaining = remainingBalance(due, payments)
-  const methodTypes = Object.keys(PAYMENT_LABELS) as Schemas['PaymentIn']['method'][]
-  // shortcut: cashiers cannot list payment methods (403), upgrade when backend exposes active methods to SignedIn
-  const forbiddenMethods = isAxiosError(methods.error) && methods.error.response?.status === 403
-  const availableMethods = methods.isSuccess
-    ? methods.data.filter((method) => method.is_active).map((method) => method.type)
-    : forbiddenMethods ? methodTypes : []
+  const availableMethods = methods.isSuccess ? methods.data.filter((method) => method.is_active).map((method) => method.type) : []
   const pureCash = payments.length === 1 && payments[0].method === 'cash'
   const quickAmounts = [5000, 10000, 20000, 50000].filter((amount) => amount >= Number(due) && amount !== Number(due))
 
@@ -219,7 +214,7 @@ export function Checkout({ session, cart, saleDiscount, total, refreshing, quote
         {recovery && <p className="checkout-help">A payment was interrupted. Retry it to check the result without creating a duplicate sale.</p>}
         <div className="checkout-due"><span>Total due</span><strong>{formatTZS(due)}</strong></div>
         {methods.isPending && !uncertain && <p className="checkout-help" role="status">Loading payment methods...</p>}
-        {methods.isError && !forbiddenMethods && !uncertain && <Alert>Could not load payment methods. <button type="button" className={buttonClass} onClick={() => void methods.refetch()}>Retry methods</button></Alert>}
+        {methods.isError && !uncertain && <Alert>Could not load payment methods. <button type="button" className={buttonClass} onClick={() => void methods.refetch()}>Retry methods</button></Alert>}
         {payments.map((payment, index) => {
           const id = `payment-${index}`
           const referenceLabel = payment.method === 'mobile_money' ? 'M-Pesa / Lipa Namba ref' : `${PAYMENT_LABELS[payment.method]} reference`

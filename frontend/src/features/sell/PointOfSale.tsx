@@ -313,7 +313,7 @@ export function PointOfSale({ session }: { session: Schemas['RegisterSession'] }
             dispatch({ type: 'restore', lines: attempt.lines.map((line) => {
               const product = restored.lines.find((quoted) => quoted.product === line.product)!
               return { ...line, snapshot: { id: product.product, name: product.name, sku: product.sku, unit_code: product.unit_code,
-                allows_fraction: product.allows_fraction, retail_price: product.list_price, tax_category: product.tax_category, barcodes: [], stock_qty: '' } }
+                allows_fraction: product.allows_fraction, retail_price: product.list_price, wholesale_price: null, tax_category: product.tax_category, barcodes: [], stock_qty: '' } }
             }) })
           }
           setSaleDiscount(attempt.sale_discount ?? null)
