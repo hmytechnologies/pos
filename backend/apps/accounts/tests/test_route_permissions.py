@@ -71,6 +71,7 @@ EXPECTED: dict[str, str] = {
     "held-cart-detail": "approve",
     "held-cart-resume": SIGNED_IN,
     "sale-list": SIGNED_IN,
+    "sale-cashiers": SIGNED_IN,
     "sale-checkout": SIGNED_IN,
     "sale-detail": SIGNED_IN,
     "sale-void": SIGNED_IN,

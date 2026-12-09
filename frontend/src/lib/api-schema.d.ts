@@ -830,6 +830,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sales/cashiers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Who made the sales you can see, by username: the sales history's cashier filter.
+         *     Cashiers get only themselves.
+         */
+        get: operations["sales_cashiers_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sales/checkout": {
         parameters: {
             query?: never;
@@ -2346,6 +2366,12 @@ export interface components {
             readonly fiscal_status: components["schemas"]["FiscalStatusEnum"];
             /** @description Null unless voided. */
             readonly void: components["schemas"]["Void"] | null;
+        };
+        /** @description Someone who made a sale, for the sales history's cashier filter. */
+        SaleCashier: {
+            readonly id: number;
+            /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
+            readonly username: string;
         };
         SaleLine: {
             readonly line_no: number;
@@ -4278,6 +4304,25 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    sales_cashiers_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaleCashier"][];
+                };
             };
         };
     };

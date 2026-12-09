@@ -58,6 +58,12 @@ def test_cashier_sees_only_their_own_sales(
         assert till_client.get(f"{SALES}/{mine['id']}{path}").status_code == 200
     assert till_client.post(f"{SALES}/{theirs['id']}/receipt/reprint").status_code == 404
 
+    cashiers = "/api/sales/cashiers"
+    assert till_client.get(cashiers).json() == [{"id": cashier.pk, "username": cashier.username}]
+    both = sorted([cashier, other_cashier], key=lambda user: user.username)
+    expected = [{"id": user.pk, "username": user.username} for user in both]
+    assert login_client(make_user("manager")).get(cashiers).json() == expected
+
     everyone = [theirs["number"], mine["number"]]  # newest first
     assert numbers(login_client(make_user("manager"))) == everyone
     assert numbers(login_client(owner)) == everyone

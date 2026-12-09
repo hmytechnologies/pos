@@ -1447,6 +1447,25 @@ paths:
         '409':
           description: Already voided, not from today, made in another branch, or
             no open register session
+  /api/sales/cashiers:
+    get:
+      operationId: sales_cashiers_list
+      description: |-
+        Who made the sales you can see, by username: the sales history's cashier filter.
+        Cashiers get only themselves.
+      tags:
+      - sales
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SaleCashier'
+          description: ''
   /api/sales/checkout:
     post:
       operationId: sales_checkout_create
@@ -4673,6 +4692,21 @@ components:
       - vat
       - vat_total
       - void
+    SaleCashier:
+      type: object
+      description: Someone who made a sale, for the sales history's cashier filter.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        username:
+          type: string
+          readOnly: true
+          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
+            only.
+      required:
+      - id
+      - username
     SaleLine:
       type: object
       properties:
