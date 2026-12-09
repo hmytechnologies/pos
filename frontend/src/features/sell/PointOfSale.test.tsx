@@ -92,6 +92,106 @@ it('disables Pay for an empty cart', () => {
   expect(screen.getByRole('button', { name: 'Pay (F9)' }).hasAttribute('disabled')).toBe(true)
 })
 
+it('opens the server-required PIN prompt, requotes with the token and drops it when quantity changes', async () => {
+  const needed: Schemas['NeededApproval'] = { action: 'discount_above_limit', line: 0, product: 1, qty: '1', sale_total: null }
+  const problem: Schemas['ApprovalProblem'] = { detail: 'Manager approval needed: discount above limit', code: 'approval_required', approvals: [needed] }
+  const get = vi.spyOn(api, 'get').mockImplementation(async (url) => ({ data: url === '/approvers'
+    ? [{ id: 8, username: 'Grace', actions: ['discount_above_limit'] }] : product }))
+  const post = vi.spyOn(api, 'post').mockImplementation(async (url, body) => {
+    if (url === '/approvals') return { data: { token: 'manager-token' } }
+    const request = body as Schemas['QuoteRequest']
+    if (request.lines[0].discount && !request.lines[0].discount.approval) throw new AxiosError('Approval', 'ERR', undefined, undefined,
+      { status: 403, data: problem, headers: {} } as AxiosResponse)
+    return { data: request.lines[0].discount ? { ...quote, total: '2070.00', discount_total: '230.00', lines: [{ ...quote.lines[0], line_discount: '230.00' }] } : quote }
+  })
+  renderPOS()
+  const search = screen.getByLabelText('Scan or search products')
+  fireEvent.change(search, { target: { value: '12345678' } })
+  fireEvent.submit(search.closest('form')!)
+  await screen.findByLabelText('Quantity for Fresh milk')
+  fireEvent.click(screen.getByRole('button', { name: 'Discount for Fresh milk' }))
+  fireEvent.change(screen.getByLabelText('Discount value'), { target: { value: '10' } })
+  fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Damaged packaging' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Apply changes' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Manager approval' })
+  expect(within(dialog).getByText(problem.detail)).toBeDefined()
+  await within(dialog).findByRole('option', { name: 'Grace' })
+  fireEvent.change(within(dialog).getByLabelText('Approver'), { target: { value: '8' } })
+  fireEvent.change(within(dialog).getByLabelText('Manager PIN'), { target: { value: '1234' } })
+  fireEvent.submit(within(dialog).getByRole('button', { name: 'Approve change' }).closest('form')!)
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(await screen.findByText('TZS 2,070')).toBeDefined()
+  expect(post).toHaveBeenCalledWith('/cart/quote', { lines: [{ product: 1, qty: '1', discount: { kind: 'percent', value: '10', reason: 'Damaged packaging', approval: 'manager-token' } }] }, expect.anything())
+  fireEvent.change(screen.getByLabelText('Quantity for Fresh milk'), { target: { value: '2' } })
+  expect(await screen.findByRole('dialog', { name: 'Manager approval' })).toBeDefined()
+  expect(get).toHaveBeenCalledWith('/approvers')
+})
+
+it('places server refusal messages beside the adjustment field instead of reducing them to a generic error', async () => {
+  vi.spyOn(api, 'post').mockImplementation(async (_url, body) => {
+    if ((body as Schemas['QuoteRequest']).lines[0].discount) throw new AxiosError('Validation', 'ERR', undefined, undefined,
+      { status: 400, data: { lines: { 0: { discount: { value: ['Discount exceeds the line total.'] } } } }, headers: {} } as AxiosResponse)
+    return { data: quote }
+  })
+  renderPOS()
+  const search = screen.getByLabelText('Scan or search products')
+  fireEvent.change(search, { target: { value: '12345678' } })
+  fireEvent.submit(search.closest('form')!)
+  await screen.findByLabelText('Quantity for Fresh milk')
+  fireEvent.click(screen.getByRole('button', { name: 'Discount for Fresh milk' }))
+  fireEvent.change(screen.getByLabelText('Discount value'), { target: { value: '99999' } })
+  fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Damage' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Apply changes' }))
+  expect(await screen.findByText('Discount exceeds the line total.')).toBeDefined()
+  expect(screen.getByLabelText(/Discount value/).getAttribute('aria-invalid')).toBe('true')
+})
+
+it('recovers a refused checkout, clears an invalid token and handles multiple approvals one after another', async () => {
+  const discount: Schemas['DiscountIn'] = { kind: 'percent', value: '10', reason: 'Damage', approval: 'expired' }
+  const price_override: Schemas['PriceOverrideIn'] = { unit_price: '1000', reason: 'Price match', approval: '' }
+  const sale_discount: Schemas['DiscountIn'] = { kind: 'amount', value: '50', reason: 'Loyalty', approval: '' }
+  const needed = (action: Schemas['ApprovalActionEnum'], line: number | null): Schemas['NeededApproval'] => ({
+    action, line, product: line === null ? null : 1, qty: line === null ? null : '2', sale_total: line === null ? '1800.00' : null,
+  })
+  const required = [needed('price_override', 0), needed('discount_above_limit', 0), needed('discount_above_limit', null)]
+  const problem: Schemas['ApprovalProblem'] = { detail: 'Approval token no longer matches.', code: 'approval_invalid', approvals: [required[1]] }
+  prepareCheckout(1, [{ product: 1, qty: '2', discount, price_override }], [{ method: 'cash', tendered: '5000', reference: '' }], '1750.00', sale_discount)
+  vi.spyOn(api, 'get').mockImplementation(async (url) => ({ data: url === '/approvers'
+    ? [{ id: 8, username: 'Grace', actions: ['discount_above_limit', 'price_override'] }]
+    : url === '/store/payment-methods' ? [{ id: 1, type: 'cash', name: 'Cash', is_active: true }] : product }))
+  let tokens = 0
+  const post = vi.spyOn(api, 'post').mockImplementation(async (url, body) => {
+    if (url === '/sales/checkout') throw new AxiosError('Invalid approval', 'ERR', undefined, undefined, { status: 403, data: problem, headers: {} } as AxiosResponse)
+    if (url === '/approvals') return { data: { token: `token-${++tokens}` } }
+    const request = body as Schemas['QuoteRequest']
+    const line = request.lines[0]
+    if (!line.discount) return { data: quote }
+    const approvals = required.filter((approval) => approval.line === null ? !request.sale_discount?.approval
+      : approval.action === 'price_override' ? !line.price_override?.approval : !line.discount?.approval || line.discount.approval === 'expired')
+    if (approvals.length) throw new AxiosError('Approval needed', 'ERR', undefined, undefined,
+      { status: 403, data: { detail: 'Manager approval needed.', code: 'approval_required', approvals }, headers: {} } as AxiosResponse)
+    return { data: { ...quote, total: '1750.00' } }
+  })
+  renderPOS()
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  for (let index = 0; index < 3; index++) {
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Manager approval' }).textContent).toContain('Manager approval needed.'))
+    const dialog = await screen.findByRole('dialog', { name: 'Manager approval' })
+    await within(dialog).findByRole('option', { name: 'Grace' })
+    fireEvent.change(within(dialog).getByLabelText('Approver'), { target: { value: '8' } })
+    fireEvent.change(within(dialog).getByLabelText('Manager PIN'), { target: { value: '1234' } })
+    fireEvent.submit(within(dialog).getByRole('button', { name: 'Approve change' }).closest('form')!)
+    await waitFor(() => expect(tokens).toBe(index + 1))
+    await waitFor(() => expect(document.contains(dialog)).toBe(false))
+  }
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Pay (F9)' }).hasAttribute('disabled')).toBe(false))
+  expect(post).toHaveBeenCalledWith('/approvals', expect.objectContaining({ sale_total: '1800.00', discount: { kind: 'amount', value: '50', reason: 'Loyalty' } }))
+  const quoted = post.mock.calls.filter(([url]) => url === '/cart/quote').map(([, body]) => body as Schemas['QuoteRequest'])
+  expect(quoted.some((request) => request.lines[0].discount?.approval === '')).toBe(true)
+  expect(quoted.at(-1)).toEqual({ lines: [{ product: 1, qty: '2', discount: { ...discount, approval: 'token-2' }, price_override: { ...price_override, approval: 'token-1' } }],
+    sale_discount: { ...sale_discount, approval: 'token-3' } })
+})
+
 it('automatically prints once, offers manual printing, and preserves New sale focus', async () => {
   vi.spyOn(api, 'post').mockImplementation(async (url) => ({ data: url === '/cart/quote' ? quote : sale }))
   renderPOS()

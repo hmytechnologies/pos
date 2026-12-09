@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { cartReducer, validQty, type SellProduct } from './cart'
+import { cartLines, cartReducer, validQty, type SellProduct } from './cart'
 
 const product: SellProduct = {
   id: 1, name: 'Rice', sku: 'RICE', retail_price: '4500.00', unit_code: 'kg',
@@ -34,4 +34,23 @@ it('accepts only positive whole piece quantities and at most three decimals for 
   expect(validQty('0.355', true)).toBe(true)
   for (const qty of ['', '0', '-1', '1e3', '1.0000', '1000000000']) expect(validQty(qty, true)).toBe(false)
   for (const qty of ['0.355', '1.000', '2.5']) expect(validQty(qty, false)).toBe(false)
+})
+
+it('drops both line approval tokens when quantity or adjustments change, including adding another unit', () => {
+  const discount = { kind: 'percent' as const, value: '10', reason: 'Damage', approval: 'discount-token' }
+  const price_override = { unit_price: '4000', reason: 'Price match', approval: 'price-token' }
+  const cart = [{ product: 1, qty: '1', snapshot: product, discount, price_override }]
+  for (const action of [
+    { type: 'qty' as const, product: 1, qty: '2' },
+    { type: 'add' as const, product },
+    { type: 'adjust' as const, product: 1, discount: { ...discount, value: '12' } },
+  ]) {
+    const changed = cartReducer(cart, action)
+    expect(changed[0].discount?.approval).toBe('')
+    expect(changed[0].price_override?.approval).toBe('')
+  }
+  const approved = cartReducer(cart, { type: 'approve', product: 1, field: 'discount', token: 'new-token' })
+  expect(approved[0].price_override?.approval).toBe('price-token')
+  expect(cartLines(approved)).toEqual([{ product: 1, qty: '1', discount: { ...discount, approval: 'new-token' }, price_override }])
+  expect(cart[0].discount.approval).toBe('discount-token')
 })

@@ -2,8 +2,21 @@ import type { Schemas } from '../../lib/api'
 
 const storageKey = 'pos.checkout'
 type Lines = Pick<Schemas['CheckoutRequest'], 'lines'>['lines']
-export type PendingCheckout = { key: string; session: number; lines: Lines; payments: Schemas['PaymentIn'][]; expected_total: string }
+export type PendingCheckout = { key: string; session: number; lines: Lines; payments: Schemas['PaymentIn'][]; expected_total: string; sale_discount?: Schemas['DiscountIn'] | null }
 const decimal = /^\d{1,12}(?:\.\d{1,2})?$/
+
+function validDiscount(value: unknown): boolean {
+  return value == null || (typeof value === 'object' && 'kind' in value && (value.kind === 'percent' || value.kind === 'amount')
+    && 'value' in value && typeof value.value === 'string' && decimal.test(value.value)
+    && (!('reason' in value) || (typeof value.reason === 'string' && value.reason.length <= 200))
+    && (!('approval' in value) || (typeof value.approval === 'string' && value.approval.length <= 100)))
+}
+
+function validOverride(value: unknown): boolean {
+  return value == null || (typeof value === 'object' && 'unit_price' in value && typeof value.unit_price === 'string' && decimal.test(value.unit_price)
+    && 'reason' in value && typeof value.reason === 'string' && value.reason.length <= 200
+    && (!('approval' in value) || (typeof value.approval === 'string' && value.approval.length <= 100)))
+}
 
 export function readPendingCheckout(session: number): PendingCheckout | null {
   try {
@@ -21,9 +34,11 @@ export function readPendingCheckout(session: number): PendingCheckout | null {
         && typeof payment.reference === 'string'
         && (payment.method === 'cash' ? payment.reference === '' : payment.reference.trim()))
       && typeof value.expected_total === 'string' && decimal.test(value.expected_total)
+      && validDiscount(value.sale_discount)
       && Array.isArray(value.lines) && value.lines.length > 0
-      && value.lines.every((line: { product?: unknown; qty?: unknown }) => Number.isInteger(line?.product)
-        && Number(line.product) > 0 && typeof line?.qty === 'string' && /^\d{1,9}(?:\.\d{1,3})?$/.test(line.qty) && /[1-9]/.test(line.qty))) {
+      && value.lines.every((line: { product?: unknown; qty?: unknown; discount?: unknown; price_override?: unknown }) => Number.isInteger(line?.product)
+        && Number(line.product) > 0 && typeof line?.qty === 'string' && /^\d{1,9}(?:\.\d{1,3})?$/.test(line.qty) && /[1-9]/.test(line.qty)
+        && validDiscount(line.discount) && validOverride(line.price_override))) {
       return value
     }
     clearPendingCheckout()
@@ -33,11 +48,12 @@ export function readPendingCheckout(session: number): PendingCheckout | null {
   return null
 }
 
-export function prepareCheckout(session: number, lines: Lines, payments: Schemas['PaymentIn'][], expected_total: string): PendingCheckout {
+export function prepareCheckout(session: number, lines: Lines, payments: Schemas['PaymentIn'][], expected_total: string, sale_discount?: Schemas['DiscountIn'] | null): PendingCheckout {
   const previous = readPendingCheckout(session)
   if (previous && JSON.stringify(previous.lines) === JSON.stringify(lines)
-    && JSON.stringify(previous.payments) === JSON.stringify(payments) && previous.expected_total === expected_total) return previous
-  const pending = { key: crypto.randomUUID(), session, lines, payments, expected_total }
+    && JSON.stringify(previous.payments) === JSON.stringify(payments) && previous.expected_total === expected_total
+    && JSON.stringify(previous.sale_discount ?? null) === JSON.stringify(sale_discount ?? null)) return previous
+  const pending = { key: crypto.randomUUID(), session, lines, payments, expected_total, ...(sale_discount ? { sale_discount } : {}) }
   sessionStorage.setItem(storageKey, JSON.stringify(pending))
   return pending
 }
@@ -47,5 +63,6 @@ export function clearPendingCheckout() {
 }
 
 export function checkoutRequest(pending: PendingCheckout): Schemas['CheckoutRequest'] {
-  return { idempotency_key: pending.key, lines: pending.lines, payments: pending.payments, expected_total: pending.expected_total }
+  return { idempotency_key: pending.key, lines: pending.lines, payments: pending.payments, expected_total: pending.expected_total,
+    ...(pending.sale_discount ? { sale_discount: pending.sale_discount } : {}) }
 }

@@ -32,9 +32,9 @@ export function useOpenRegister() {
   })
 }
 
-export const quoteQuery = (lines: { product: number; qty: string }[]) => queryOptions({
-  queryKey: ['cart', 'quote', lines],
-  queryFn: async ({ signal }) => (await api.post<Schemas['Quote']>('/cart/quote', { lines }, { signal })).data,
+export const quoteQuery = (lines: Schemas['CartLineIn'][], sale_discount?: Schemas['DiscountIn'] | null) => queryOptions({
+  queryKey: ['cart', 'quote', lines, sale_discount],
+  queryFn: async ({ signal }) => (await api.post<Schemas['Quote']>('/cart/quote', { lines, ...(sale_discount ? { sale_discount } : {}) }, { signal })).data,
   placeholderData: keepPreviousData,
   retry: false,
 })

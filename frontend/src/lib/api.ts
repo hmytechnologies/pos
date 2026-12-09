@@ -40,10 +40,15 @@ export function apiErrors(error: unknown): ApiErrors {
   if (!data || typeof data !== 'object') return { message: `Request failed (${error.response.status}).`, fields: {} }
   const fields: Record<string, string> = {}
   let message: string | undefined
-  for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
+  function visit(value: unknown, path: string) {
+    if (value && typeof value === 'object' && (!Array.isArray(value) || value.some((item) => item && typeof item === 'object'))) {
+      for (const [key, nested] of Object.entries(value)) visit(nested, path ? `${path}.${key}` : key)
+      return
+    }
     const text = Array.isArray(value) ? value.join(' ') : String(value)
-    if (key === 'detail' || key === 'non_field_errors') message = text
-    else fields[key] = text
+    if (path === 'detail' || path === 'non_field_errors') message = text
+    else fields[path] = text
   }
+  visit(data, '')
   return { message, fields }
 }
