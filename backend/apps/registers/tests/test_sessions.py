@@ -98,6 +98,9 @@ def test_can_open_again_after_a_closed_session(cashier_client, cashier, till):
         opening_float=0,
         status=SessionStatus.CLOSED,
         closed_at=timezone.now(),
+        expected_cash=0,
+        counted_cash=0,
+        variance=0,
     )
     assert open_(cashier_client, till).status_code == 201
 

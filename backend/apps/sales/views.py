@@ -1,16 +1,19 @@
 from typing import Any
 
 from django.db import transaction
-from django.shortcuts import get_object_or_404
+from django.db.models import QuerySet
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
+from rest_framework.exceptions import NotFound
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.drf_permissions import SignedIn
 from apps.accounts.models import User
+from apps.core.dates import eat_day_bounds
 from apps.core.exceptions import Conflict
+from apps.core.pagination import Pagination, paginated
 from apps.payments.services import PaymentInput
 from apps.store import audit
 from apps.tax.services import NoTaxRateError
@@ -23,9 +26,17 @@ from .serializers import (
     CheckoutRequestSerializer,
     QuoteRequestSerializer,
     QuoteSerializer,
+    SaleQuerySerializer,
     SaleReceiptSerializer,
     SaleSerializer,
+    SaleSummarySerializer,
+    VoidRequestSerializer,
 )
+
+
+def _actor(request: Request) -> User:
+    assert isinstance(request.user, User)
+    return request.user
 
 
 def _discount(data: dict[str, Any] | None) -> services.DiscountInput | None:
@@ -152,6 +163,11 @@ class CheckoutView(APIView):
                 for p in data["payments"]
             ],
             expected_total=data["expected_total"],
+            buyer=services.BuyerInput(
+                name=data["buyer_name"],
+                id_type=data["buyer_id_type"],
+                id_number=data["buyer_id_number"],
+            ),
         )
         try:
             result = services.checkout(request.user, checkout_input)
@@ -165,20 +181,114 @@ class CheckoutView(APIView):
             raise Conflict(str(exc)) from exc
         except NoTaxRateError as exc:
             raise Conflict(f"{exc} Ask the owner to set it.") from exc
-        sale = (
-            Sale.objects.select_related("cashier")
-            .prefetch_related("lines", "payments__method")
-            .get(pk=result.sale.pk)
-        )
         code = status.HTTP_201_CREATED if result.created else status.HTTP_200_OK
+        sale = _full(Sale.objects.all()).get(pk=result.sale.pk)
         return Response(SaleSerializer(sale).data, status=code)
 
 
-def _sale_for_receipt(pk: int) -> Sale:
-    return get_object_or_404(
-        Sale.objects.select_related("cashier").prefetch_related("lines", "payments__method"),
-        pk=pk,
+def _full(sales: QuerySet[Sale]) -> QuerySet[Sale]:
+    return sales.select_related("cashier", "void__user", "void__manager").prefetch_related(
+        "lines", "payments__method"
     )
+
+
+def _visible_sale(request: Request, pk: int) -> Sale:
+    """The sale with its lines and payments, if the user may see it (404 otherwise)."""
+    sale = _full(services.visible_sales(_actor(request))).filter(pk=pk).first()
+    if sale is None:
+        raise NotFound("No such sale.")
+    return sale
+
+
+NO_SUCH_SALE = OpenApiResponse(description="No such sale, or not one of yours")
+
+
+class SaleListView(APIView):
+    """Sales history (FR-038), newest first. Cashiers see only their own sales; users with
+    view_reports or void_sale see everyone's."""
+
+    permission_classes = [SignedIn]
+
+    @extend_schema(
+        operation_id="sales_list",
+        parameters=[SaleQuerySerializer],
+        responses=paginated("PaginatedSaleList", SaleSummarySerializer(many=True)),
+    )
+    def get(self, request: Request) -> Response:
+        query = SaleQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        params = query.validated_data
+        sales = services.visible_sales(_actor(request)).select_related("cashier")
+        if "date_from" in params:
+            start, _ = eat_day_bounds(params["date_from"], params["date_from"])
+            sales = sales.filter(created_at__gte=start)
+        if "date_to" in params:
+            _, end = eat_day_bounds(params["date_to"], params["date_to"])
+            sales = sales.filter(created_at__lt=end)
+        if "cashier" in params:
+            sales = sales.filter(cashier_id=params["cashier"])
+        if params.get("number", "").strip():
+            sales = sales.filter(number__icontains=params["number"].strip())
+        if "status" in params:
+            sales = sales.filter(status=params["status"])
+        if "min_total" in params:
+            sales = sales.filter(total__gte=params["min_total"])
+        if "max_total" in params:
+            sales = sales.filter(total__lte=params["max_total"])
+        paginator = Pagination()
+        page = paginator.paginate_queryset(sales, request)
+        return paginator.get_paginated_response(SaleSummarySerializer(page, many=True).data)
+
+
+class SaleDetailView(APIView):
+    """One sale with its lines, payments and reversals, buyer details and void."""
+
+    permission_classes = [SignedIn]
+
+    @extend_schema(responses={200: SaleSerializer, 404: NO_SUCH_SALE})
+    def get(self, request: Request, pk: int) -> Response:
+        return Response(SaleSerializer(_visible_sale(request, pk)).data)
+
+
+class SaleVoidView(APIView):
+    """Void a sale from today (FR-037): stock returns, payments are reversed and the sale
+    stays visible as voided. Users without void_sale need a manager's approval."""
+
+    permission_classes = [SignedIn]
+
+    @extend_schema(
+        request=VoidRequestSerializer,
+        responses={
+            200: SaleSerializer,
+            403: OpenApiResponse(
+                ApprovalProblemSerializer,
+                description="A manager's approval is needed (ask for a void_sale approval "
+                "with POST /api/approvals and resend with its token), or the token was refused",
+            ),
+            404: NO_SUCH_SALE,
+            409: OpenApiResponse(
+                description="Already voided, not from today, made in another branch, or no "
+                "open register session"
+            ),
+        },
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = VoidRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            services.void_sale(_actor(request), pk, data["reason"], data["approval"])
+        except services.SaleNotFoundError as exc:
+            raise NotFound(str(exc)) from exc
+        except (services.ApprovalRequiredError, services.ApprovalInvalidError) as exc:
+            return _approval_problem(exc)
+        except (
+            services.NoOpenSessionError,
+            services.AlreadyVoidedError,
+            services.VoidRefusedError,
+        ) as exc:
+            raise Conflict(str(exc)) from exc
+        return Response(SaleSerializer(_full(Sale.objects.all()).get(pk=pk)).data)
 
 
 class ReceiptView(APIView):
@@ -186,11 +296,9 @@ class ReceiptView(APIView):
 
     permission_classes = [SignedIn]
 
-    @extend_schema(
-        responses={200: SaleReceiptSerializer, 404: OpenApiResponse(description="No such sale")}
-    )
+    @extend_schema(responses={200: SaleReceiptSerializer, 404: NO_SUCH_SALE})
     def get(self, request: Request, pk: int) -> Response:
-        return Response(SaleReceiptSerializer(build_receipt(_sale_for_receipt(pk))).data)
+        return Response(SaleReceiptSerializer(build_receipt(_visible_sale(request, pk))).data)
 
 
 class ReceiptReprintView(APIView):
@@ -198,16 +306,12 @@ class ReceiptReprintView(APIView):
 
     permission_classes = [SignedIn]
 
-    @extend_schema(
-        request=None,
-        responses={200: SaleReceiptSerializer, 404: OpenApiResponse(description="No such sale")},
-    )
+    @extend_schema(request=None, responses={200: SaleReceiptSerializer, 404: NO_SUCH_SALE})
     def post(self, request: Request, pk: int) -> Response:
-        assert isinstance(request.user, User)
-        sale = _sale_for_receipt(pk)
+        sale = _visible_sale(request, pk)
         with transaction.atomic():
             audit.record(
-                actor=request.user,
+                actor=_actor(request),
                 action="sale.reprint",
                 object_type="sale",
                 object_id=sale.pk,

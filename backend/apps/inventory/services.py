@@ -42,18 +42,21 @@ class ReceiptLineInput:
     unit_cost: Decimal
 
 
-def qty_problem(product: Product, qty: Decimal) -> str | None:
+def qty_problem(product: Product, qty: Decimal, allows_fraction: bool | None = None) -> str | None:
     """Why `qty` is not a valid quantity of `product`, or None. Quantities have at most
-    3 decimals, and are whole numbers unless the unit allows fractions (D12)."""
+    3 decimals, and are whole numbers unless the unit allows fractions (D12).
+    `allows_fraction` replaces the unit's own flag, for a qty recorded under an earlier unit."""
+    if allows_fraction is None:
+        allows_fraction = product.unit.allows_fraction
     if qty != qty.quantize(QTY_STEP):
         return "At most 3 decimal places."
-    if not product.unit.allows_fraction and qty != qty.to_integral_value():
+    if not allows_fraction and qty != qty.to_integral_value():
         return f"{product.name} is counted in whole {product.unit.code}; no fractions."
     return None
 
 
-def check_qty(product: Product, qty: Decimal) -> None:
-    problem = qty_problem(product, qty)
+def check_qty(product: Product, qty: Decimal, allows_fraction: bool | None = None) -> None:
+    problem = qty_problem(product, qty, allows_fraction)
     if problem:
         raise ValidationError({"qty": [problem]})
 
@@ -67,8 +70,13 @@ def apply_movement(
     user: User,
     reference_type: str = "",
     reference_id: int | str = "",
+    allows_fraction: bool | None = None,
 ) -> StockMovement:
     """Lock the balance row, apply `delta` and write the movement. Must run in a transaction.
+
+    `allows_fraction` overrides the product's current unit when `delta` undoes a qty
+    recorded earlier: a void returns what the sale line recorded, even if the unit
+    has since changed from kg to piece.
 
     Callers touching several products lock them in `product_id` order (D5), and lock
     every balance before inserting rows that reference the products (sale lines), so
@@ -77,7 +85,7 @@ def apply_movement(
     assert connection.in_atomic_block, "apply_movement must run inside transaction.atomic()"
     if delta == 0:
         raise ValueError("A stock movement needs a non-zero quantity.")
-    check_qty(product, abs(delta))  # D12, enforced here so no caller can skip it
+    check_qty(product, abs(delta), allows_fraction)  # D12, enforced so no caller skips it
     StockBalance.objects.get_or_create(product=product, branch=branch)
     balance = StockBalance.objects.select_for_update().get(product=product, branch=branch)
     before = balance.qty

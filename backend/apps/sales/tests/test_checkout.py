@@ -5,7 +5,6 @@ from decimal import Decimal
 
 import pytest
 from django.db import IntegrityError, connection, transaction
-from django.utils import timezone
 
 from apps.fiscal.models import FiscalSubmission
 from apps.inventory.models import StockBalance, StockMovement
@@ -15,7 +14,7 @@ from apps.sales.models import Sale, SaleCounter, SaleLine
 from apps.store.models import PaymentMethod, Setting
 from apps.tax.models import TaxRate
 
-from .conftest import body, pay, seller
+from .conftest import body, close_till, pay, seller
 
 pytestmark = pytest.mark.django_db
 
@@ -59,6 +58,7 @@ def test_cash_sale_saves_sale_lines_payment_and_movements(till_client, cashier, 
             "change_given": "2200.00",
             "reference": "",
             "manually_recorded": False,
+            "is_reversal": False,
         }
     ]
     assert out["change_due"] == "2200.00"
@@ -194,9 +194,7 @@ def test_retry_after_session_closed_still_returns_the_sale(till_client, cashier,
     p = stocked()
     data = body((p, "1"))
     assert pay(till_client, data).status_code == 201
-    RegisterSession.objects.filter(cashier=cashier).update(
-        status="closed", closed_at=timezone.now()
-    )
+    close_till(cashier)
     assert pay(till_client, data).status_code == 200
 
 
@@ -293,9 +291,7 @@ def test_no_open_session_is_409(cashier_client, stocked):
 
 def test_closed_session_is_409(till_client, cashier, stocked):
     p = stocked()
-    RegisterSession.objects.filter(cashier=cashier).update(
-        status="closed", closed_at=timezone.now()
-    )
+    close_till(cashier)
     assert pay(till_client, body((p, "1"))).status_code == 409
     nothing_sold()
 

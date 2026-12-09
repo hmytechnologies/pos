@@ -105,6 +105,24 @@ def price_override_payload(target: Target, unit_price: Decimal, reason: str) -> 
     }
 
 
+def void_payload(sale: int, reason: str) -> dict[str, Any]:
+    """A void approval covers that one sale, for that reason."""
+    return {"sale": sale, "reason": reason.strip()}
+
+
+def variance_payload(
+    session: int, expected_cash: Decimal, counted_cash: Decimal, note: str
+) -> dict[str, Any]:
+    """A variance approval covers closing that session with that count and that note,
+    while expected cash is what the manager saw: any sale or void in between voids it."""
+    return {
+        "session": session,
+        "expected_cash": str(expected_cash.quantize(_CENT)),
+        "counted_cash": str(counted_cash.quantize(_CENT)),
+        "note": note.strip(),
+    }
+
+
 def payload_hash(action: str, payload: dict[str, Any]) -> str:
     raw = json.dumps({"action": action, "payload": payload}, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(raw.encode()).hexdigest()
@@ -114,9 +132,19 @@ def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def permission_for(action: str) -> str:
+    """The permission that lets a user do `action` without approval. A register variance
+    has no permission of its own: whoever may approve may accept one (D16)."""
+    return "approve" if action == ApprovalAction.REGISTER_VARIANCE else action
+
+
 def can_approve(user: User, action: str) -> bool:
     """Approvers need `approve` and the permission the action itself needs."""
-    return user.is_active and has_permission(user, "approve") and has_permission(user, action)
+    return (
+        user.is_active
+        and has_permission(user, "approve")
+        and has_permission(user, permission_for(action))
+    )
 
 
 def approvers() -> list[tuple[User, list[str]]]:

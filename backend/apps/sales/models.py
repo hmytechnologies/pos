@@ -44,6 +44,17 @@ MUTABLE_FIELDS = frozenset(
 )
 
 
+class BuyerIdType(models.TextChoices):
+    """What the buyer's ID number is. R2 maps these to the fiscal authority's codes."""
+
+    TIN = "tin", "TIN"
+    VRN = "vrn", "VRN"
+    NATIONAL_ID = "national_id", "National ID"
+    PASSPORT = "passport", "Passport"
+    DRIVING_LICENCE = "driving_licence", "Driving licence"
+    VOTERS_ID = "voters_id", "Voter's ID"
+
+
 class Sale(models.Model):
     """A completed sale. A trigger rejects DELETE and any UPDATE other than
     completed → voided and the fiscal fields (D7)."""
@@ -69,6 +80,12 @@ class Sale(models.Model):
     )
     vat_total = models.DecimalField(**MONEY)
     total = models.DecimalField(**MONEY)
+    # Optional buyer details for business customers (FR-036, NFR-009).
+    buyer_name = models.CharField(max_length=200, blank=True, default="")
+    buyer_id_type = models.CharField(
+        max_length=20, choices=BuyerIdType.choices, blank=True, default=""
+    )
+    buyer_id_number = models.CharField(max_length=50, blank=True, default="")
     fiscal_status = models.CharField(max_length=20, choices=FiscalStatus.choices)
     fiscal_receipt_number = models.CharField(max_length=100, blank=True, default="")
     fiscal_verification_code = models.CharField(max_length=200, blank=True, default="")
@@ -87,6 +104,11 @@ class Sale(models.Model):
                 & Q(vat_total__gte=0)
                 & Q(total=F("subtotal") - F("discount_total")),
                 name="sale_totals_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(buyer_id_type="", buyer_id_number="")
+                | (~Q(buyer_id_type="") & ~Q(buyer_id_number="")),
+                name="sale_buyer_id_type_with_number",
             ),
         ]
 
@@ -158,3 +180,43 @@ class SaleLine(models.Model):
         """What the line costs after its own discount and its share of the sale discount."""
         net: Decimal = self.line_total - self.line_discount - self.sale_discount_share
         return net
+
+
+class Void(models.Model):
+    """A same-day void of a whole sale (FR-037, BR-004). Immutable: a trigger rejects
+    UPDATE and DELETE (D7).
+
+    `user` did the void; `manager` authorised it: the approver of the PIN approval, or
+    `user` themselves when they hold `void_sale`. `register_session` is the voider's
+    open session, which the cash paid back counts against, even when the sale was made
+    in an earlier session (SPEC assumption "Void cash").
+    """
+
+    sale = models.OneToOneField(Sale, on_delete=models.PROTECT, related_name="void")
+    reason = models.CharField(max_length=200)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    manager = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    approval = models.OneToOneField(
+        "accounts.Approval", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    register_session = models.ForeignKey(
+        "registers.RegisterSession", on_delete=models.PROTECT, related_name="voids"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [models.CheckConstraint(condition=~Q(reason=""), name="void_has_reason")]
+
+    def __str__(self) -> str:
+        return f"Void of sale {self.sale_id}"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if not self._state.adding:
+            raise RuntimeError("Voids are immutable.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
+        raise RuntimeError("Voids are immutable.")

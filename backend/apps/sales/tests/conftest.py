@@ -20,7 +20,8 @@ from apps.inventory.services import record_opening_stock
 from apps.inventory.testing import assert_ledger_balanced
 from apps.inventory.tests.conftest import cashier_client, make_product  # noqa: F401
 from apps.registers.models import Register
-from apps.registers.services import open_session
+from apps.registers.reports import session_report
+from apps.registers.services import close_session, current_session, open_session
 from apps.sales.pricing import line_total
 from apps.store.models import Branch
 
@@ -45,6 +46,13 @@ def seller(user: User, register_code: str = "TILL1") -> APIClient:
     """`user` signed in with an open session on the till."""
     open_session(user, till(register_code).pk, Decimal("50000"))
     return login_client(user)
+
+
+def close_till(user: User) -> None:
+    """Close `user`'s open session, counting exactly the expected cash."""
+    session = current_session(user)
+    assert session is not None
+    close_session(user, session.pk, session_report(session).expected_cash)
 
 
 def stock(actor: User, product: Product, qty: str) -> None:

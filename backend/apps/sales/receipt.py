@@ -53,6 +53,9 @@ class ReceiptDocument:
     status: str
     issued_at: str  # DD/MM/YYYY HH:mm, EAT
     cashier: str
+    buyer_name: str  # empty when not given (FR-036)
+    buyer_id_type: str  # BuyerIdType, or empty
+    buyer_id_number: str
     lines: list[ReceiptLine]
     subtotal: Decimal
     sale_discount: Decimal  # the sale-level discount; line discounts are on the lines
@@ -83,6 +86,9 @@ def build_receipt(sale: Sale, *, copy: bool = False) -> ReceiptDocument:
         status=sale.status,
         issued_at=sale.created_at.astimezone(EAT).strftime("%d/%m/%Y %H:%M"),
         cashier=sale.cashier.username,
+        buyer_name=sale.buyer_name,
+        buyer_id_type=sale.buyer_id_type,
+        buyer_id_number=sale.buyer_id_number,
         lines=[
             ReceiptLine(
                 name=line.name,
@@ -110,6 +116,7 @@ def build_receipt(sale: Sale, *, copy: bool = False) -> ReceiptDocument:
                 manually_recorded=p.manually_recorded,
             )
             for p in sale.payments.all()
+            if not p.is_reversal  # a voided sale's receipt still shows what was paid
         ],
         change_due=sale.change_due,
     )
