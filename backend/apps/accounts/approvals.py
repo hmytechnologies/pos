@@ -67,25 +67,30 @@ def approval_needed_message(actions: Iterable[str]) -> str:
 
 # What a token approves, in canonical form: the till sends the same values when it
 # asks for the approval and when it uses it. A line approval covers that product at
-# that qty; a sale-discount approval covers that sale total. Changing either after
-# the approval makes the token fail, so one approval cannot cover a bigger cart.
+# that qty at that price tier; a sale-discount approval covers that sale total.
+# Changing any of them after the approval makes the token fail, so one approval cannot
+# cover a bigger cart, or a cheaper one where the same amount off is a larger share.
 
 
 @dataclass(frozen=True)
 class Target:
-    """What an approval applies to: a cart line (product and qty) or the whole sale
-    (its total before the sale discount)."""
+    """What an approval applies to: a cart line (product, qty and the sale's price tier)
+    or the whole sale (its total before the sale discount)."""
 
     product: int | None = None
     qty: Decimal | None = None
     sale_total: Decimal | None = None
+    price_tier: str | None = None  # set for cart lines
 
     def canonical(self) -> dict[str, Any]:
-        return {
+        out = {
             "product": self.product,
             "qty": None if self.qty is None else str(self.qty.quantize(_QTY)),
             "sale_total": None if self.sale_total is None else str(self.sale_total.quantize(_CENT)),
         }
+        if self.price_tier is not None:
+            out["price_tier"] = self.price_tier
+        return out
 
 
 def discount_payload(target: Target, kind: str, value: Decimal, reason: str) -> dict[str, Any]:

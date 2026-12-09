@@ -243,8 +243,8 @@ export interface paths {
         put?: never;
         /**
          * @description Resume a held cart, once: concurrent resumes give one winner. The lines come back
-         *     re-quoted at current prices and rates; lines for deactivated products are dropped and
-         *     listed with a reason.
+         *     re-quoted at the cart's price tier and current prices and rates; lines for
+         *     deactivated products are dropped and listed with a reason.
          */
         post: operations["held_carts_resume_create"];
         delete?: never;
@@ -1224,6 +1224,13 @@ export interface components {
              * @description For a sale discount: the total before it, as the 403 from the quote lists it.
              */
             sale_total?: string | null;
+            /**
+             * @description The sale's price tier, with `product`, as the 403 from the quote lists it. Left out: retail.
+             *
+             *     * `retail` - Retail
+             *     * `wholesale` - Wholesale
+             */
+            price_tier?: (components["schemas"]["PriceTierEnum"] | components["schemas"]["NullEnum"]) | null;
             discount?: components["schemas"]["DiscountSpec"] | null;
             price_override?: components["schemas"]["PriceOverrideSpec"] | null;
             /** @description For a void_sale approval: the sale and the reason, as the void request sends them. Nothing else is given with it. */
@@ -1261,7 +1268,7 @@ export interface components {
             product: number;
             /** Format: decimal */
             qty: string;
-            /** @description Charge this unit price instead of the retail price. Needs the price_override permission or an approval. */
+            /** @description Charge this unit price instead of the list price. Needs the price_override permission or an approval. */
             price_override?: components["schemas"]["PriceOverrideIn"] | null;
             /** @description This line's own discount. Above the seller's limit it needs the discount_above_limit permission or an approval. */
             discount?: components["schemas"]["DiscountIn"] | null;
@@ -1284,6 +1291,14 @@ export interface components {
              */
             idempotency_key: string;
             lines: components["schemas"]["CartLineIn"][];
+            /**
+             * @description As in the cart quote. Stored on the sale.
+             *
+             *     * `retail` - Retail
+             *     * `wholesale` - Wholesale
+             * @default retail
+             */
+            price_tier: components["schemas"]["PriceTierEnum"];
             payments: components["schemas"]["PaymentIn"][];
             /** @description As in the cart quote. */
             sale_discount?: components["schemas"]["DiscountIn"] | null;
@@ -1470,10 +1485,11 @@ export interface components {
         };
         /**
          * @description * `retail_price` - Retail price
+         *     * `wholesale_price` - Wholesale price
          *     * `last_cost` - Cost
          * @enum {string}
          */
-        FieldEnum: "retail_price" | "last_cost";
+        FieldEnum: "retail_price" | "wholesale_price" | "last_cost";
         FiscalProvider: {
             provider?: components["schemas"]["ProviderEnum"];
             readonly label: string;
@@ -1502,6 +1518,7 @@ export interface components {
             readonly created_at: string;
             readonly user: number;
             readonly user_username: string;
+            readonly price_tier: components["schemas"]["PriceTierEnum"];
             /** @description Number of lines in the cart. */
             readonly item_count: number;
             /**
@@ -1527,6 +1544,14 @@ export interface components {
         };
         HoldRequest: {
             lines: components["schemas"]["HoldLineIn"][];
+            /**
+             * @description The cart's price tier; resuming re-quotes at it.
+             *
+             *     * `retail` - Retail
+             *     * `wholesale` - Wholesale
+             * @default retail
+             */
+            price_tier: components["schemas"]["PriceTierEnum"];
         };
         ImportColumn: {
             name: string;
@@ -1683,7 +1708,16 @@ export interface components {
              * @description The total before the sale discount. Send to POST /api/approvals.
              */
             sale_total: string | null;
+            /**
+             * @description The sale's tier for a line; null for the sale discount. Send to POST /api/approvals.
+             *
+             *     * `retail` - Retail
+             *     * `wholesale` - Wholesale
+             */
+            price_tier: (components["schemas"]["PriceTierEnum"] | components["schemas"]["NullEnum"]) | null;
         };
+        /** @enum {unknown} */
+        NullEnum: null;
         OpeningStock: {
             product: number;
             /** Format: decimal */
@@ -1764,6 +1798,11 @@ export interface components {
             conversion_factor?: string | null;
             /** Format: decimal */
             retail_price?: string;
+            /**
+             * Format: decimal
+             * @description Null: no wholesale price; wholesale sales charge retail.
+             */
+            wholesale_price?: string | null;
             /** Format: decimal */
             last_cost?: string;
             /** Format: decimal */
@@ -1891,9 +1930,9 @@ export interface components {
             readonly id: number;
             readonly field: components["schemas"]["FieldEnum"];
             /** Format: decimal */
-            readonly old_value: string;
+            readonly old_value: string | null;
             /** Format: decimal */
-            readonly new_value: string;
+            readonly new_value: string | null;
             readonly username: string;
             /** Format: date-time */
             readonly created_at: string;
@@ -1913,6 +1952,12 @@ export interface components {
             unit_price: string;
             reason: string;
         };
+        /**
+         * @description * `retail` - Retail
+         *     * `wholesale` - Wholesale
+         * @enum {string}
+         */
+        PriceTierEnum: "retail" | "wholesale";
         /** @description Management view. Includes cost, so it is only served to `manage_products`. */
         Product: {
             readonly id: number;
@@ -1930,6 +1975,8 @@ export interface components {
             /** Format: decimal */
             readonly retail_price: string;
             /** Format: decimal */
+            readonly wholesale_price: string | null;
+            /** Format: decimal */
             readonly last_cost: string;
             /** Format: decimal */
             readonly min_stock: string;
@@ -1946,6 +1993,8 @@ export interface components {
             readonly allows_fraction: boolean;
             /** Format: decimal */
             readonly retail_price: string;
+            /** Format: decimal */
+            readonly wholesale_price: string | null;
             readonly tax_category: components["schemas"]["TaxCategoryEnum"];
             readonly barcodes: string[];
             /**
@@ -1968,6 +2017,11 @@ export interface components {
             conversion_factor?: string | null;
             /** Format: decimal */
             retail_price: string;
+            /**
+             * Format: decimal
+             * @description Null: no wholesale price; wholesale sales charge retail.
+             */
+            wholesale_price?: string | null;
             /** Format: decimal */
             last_cost: string;
             /** Format: decimal */
@@ -1984,6 +2038,13 @@ export interface components {
          */
         ProviderEnum: "not_configured";
         Quote: {
+            /**
+             * @description As requested.
+             *
+             *     * `retail` - Retail
+             *     * `wholesale` - Wholesale
+             */
+            price_tier: components["schemas"]["PriceTierEnum"];
             lines: components["schemas"]["QuoteLine"][];
             /**
              * Format: decimal
@@ -2018,8 +2079,17 @@ export interface components {
             /** Format: decimal */
             qty: string;
             /**
+             * @description The tier whose price is the list price: retail when `falls_back`.
+             *
+             *     * `retail` - Retail
+             *     * `wholesale` - Wholesale
+             */
+            price_tier: components["schemas"]["PriceTierEnum"];
+            /** @description A wholesale sale, but the product has no wholesale price, so it is charged at retail. Tell the cashier. */
+            falls_back: boolean;
+            /**
              * Format: decimal
-             * @description The product's retail price.
+             * @description The product's price in `price_tier`.
              */
             list_price: string;
             /**
@@ -2053,6 +2123,14 @@ export interface components {
         };
         QuoteRequest: {
             lines: components["schemas"]["CartLineIn"][];
+            /**
+             * @description The sale's price tier. Lines are priced at the product's wholesale price, or its retail price when it has none. Switching tiers re-checks every discount.
+             *
+             *     * `retail` - Retail
+             *     * `wholesale` - Wholesale
+             * @default retail
+             */
+            price_tier: components["schemas"]["PriceTierEnum"];
             /** @description A discount on the whole sale, after line discounts, spread over the lines pro rata. */
             sale_discount?: components["schemas"]["DiscountIn"] | null;
         };
@@ -2244,6 +2322,13 @@ export interface components {
              */
             readonly buyer_id_type: components["schemas"]["BuyerIdTypeEnum"] | components["schemas"]["BlankEnum"];
             readonly buyer_id_number: string;
+            /**
+             * @description The tier the cashier chose for the sale (FR-016).
+             *
+             *     * `retail` - Retail
+             *     * `wholesale` - Wholesale
+             */
+            readonly price_tier: components["schemas"]["PriceTierEnum"];
             readonly lines: components["schemas"]["SaleLine"][];
             /** Format: decimal */
             readonly subtotal: string;
@@ -2271,6 +2356,13 @@ export interface components {
             readonly allows_fraction: boolean;
             /** Format: decimal */
             readonly qty: string;
+            /**
+             * @description The tier whose price the line used: retail when a wholesale sale's product had no wholesale price.
+             *
+             *     * `retail` - Retail
+             *     * `wholesale` - Wholesale
+             */
+            readonly price_tier: components["schemas"]["PriceTierEnum"];
             /** Format: decimal */
             readonly unit_price: string;
             /**
@@ -2389,6 +2481,13 @@ export interface components {
             readonly cashier_username: string;
             readonly register_session: number;
             readonly buyer_name: string;
+            /**
+             * @description The tier the cashier chose for the sale (FR-016).
+             *
+             *     * `retail` - Retail
+             *     * `wholesale` - Wholesale
+             */
+            readonly price_tier: components["schemas"]["PriceTierEnum"];
             /** Format: decimal */
             readonly total: string;
             readonly fiscal_status: components["schemas"]["FiscalStatusEnum"];

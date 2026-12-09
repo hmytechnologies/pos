@@ -28,7 +28,7 @@ from apps.store.services import default_branch
 from .models import Barcode, Category, PriceField, PriceHistory, Product, Unit
 
 SEARCH_LIMIT_MAX = 100
-_PRICE_FIELDS = (PriceField.RETAIL_PRICE, PriceField.LAST_COST)
+_PRICE_FIELDS = (PriceField.RETAIL_PRICE, PriceField.WHOLESALE_PRICE, PriceField.LAST_COST)
 
 
 def normalize_barcodes(codes: list[str]) -> list[str]:
@@ -68,10 +68,14 @@ def _check_unique(sku: str | None, codes: list[str] | None, product: Product | N
 
 
 def _check_zero_price(data: dict[str, Any], confirm: bool) -> None:
-    if "retail_price" in data and data["retail_price"] == 0 and not confirm:
-        raise ValidationError(
-            {"retail_price": ["A zero price needs confirmation: send confirm_zero_price."]}
-        )
+    if confirm:
+        return
+    field: str
+    for field in ("retail_price", "wholesale_price"):
+        if field in data and data[field] == 0:
+            raise ValidationError(
+                {field: ["A zero price needs confirmation: send confirm_zero_price."]}
+            )
 
 
 def snapshot(product: Product) -> dict[str, Any]:
@@ -85,6 +89,9 @@ def snapshot(product: Product) -> dict[str, Any]:
         if product.conversion_factor is None
         else str(product.conversion_factor),
         "retail_price": str(product.retail_price),
+        "wholesale_price": None
+        if product.wholesale_price is None
+        else str(product.wholesale_price),
         "last_cost": str(product.last_cost),
         "min_stock": str(product.min_stock),
         "tax_category": product.tax_category,
@@ -163,7 +170,7 @@ def update_product(
         raise _translate_integrity(exc) from exc
     locked = Product.objects.get(pk=locked.pk)
     for field in _PRICE_FIELDS:
-        new: Decimal = getattr(locked, field)
+        new: Decimal | None = getattr(locked, field)
         if new != old_prices[field]:
             PriceHistory.objects.create(
                 product=locked, field=field, old_value=old_prices[field], new_value=new, user=actor

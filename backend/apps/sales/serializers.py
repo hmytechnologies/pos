@@ -1,16 +1,25 @@
 from typing import Any
 
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.accounts.models import ApprovalAction
 from apps.accounts.serializers import DiscountSpecSerializer, PriceOverrideSpecSerializer
+from apps.catalog.models import PriceTier
 from apps.payments.models import Payment
 from apps.store.models import PaymentMethod
 from apps.tax.models import TaxCategory
 
 from .models import MONEY, QTY, RATE, BuyerIdType, HeldCart, Sale, SaleLine, SaleStatus, Void
 from .receipt import ReceiptDocument
-from .services import MAX_LINES, Quote, Resumed
+from .services import MAX_LINES, Quote, Resumed, held_tier
+
+
+def price_tier_field(help_text: str) -> serializers.ChoiceField:
+    return serializers.ChoiceField(
+        choices=PriceTier.choices, required=False, default=PriceTier.RETAIL, help_text=help_text
+    )
+
 
 APPROVAL_HELP = (
     "Token from POST /api/approvals, when this needs a manager's approval. The "
@@ -44,7 +53,7 @@ class CartLineInSerializer(serializers.Serializer[dict[str, Any]]):
     price_override = PriceOverrideInSerializer(
         required=False,
         allow_null=True,
-        help_text="Charge this unit price instead of the retail price. Needs the "
+        help_text="Charge this unit price instead of the list price. Needs the "
         "price_override permission or an approval.",
     )
     discount = DiscountInSerializer(
@@ -55,8 +64,15 @@ class CartLineInSerializer(serializers.Serializer[dict[str, Any]]):
     )
 
 
+TIER_HELP = (
+    "The sale's price tier. Lines are priced at the product's wholesale price, or its "
+    "retail price when it has none. Switching tiers re-checks every discount."
+)
+
+
 class QuoteRequestSerializer(serializers.Serializer[dict[str, Any]]):
     lines = CartLineInSerializer(many=True, max_length=MAX_LINES)  # type: ignore[call-arg]
+    price_tier = price_tier_field(TIER_HELP)
     sale_discount = DiscountInSerializer(
         required=False,
         allow_null=True,
@@ -72,7 +88,15 @@ class QuoteLineSerializer(serializers.Serializer[dict[str, Any]]):
     unit_code = serializers.CharField(source="product.unit.code")
     allows_fraction = serializers.BooleanField(source="product.unit.allows_fraction")
     qty = serializers.DecimalField(**QTY)
-    list_price = serializers.DecimalField(**MONEY, help_text="The product's retail price.")
+    price_tier = serializers.ChoiceField(
+        choices=PriceTier.choices,
+        help_text="The tier whose price is the list price: retail when `falls_back`.",
+    )
+    falls_back = serializers.BooleanField(
+        help_text="A wholesale sale, but the product has no wholesale price, so it is "
+        "charged at retail. Tell the cashier."
+    )
+    list_price = serializers.DecimalField(**MONEY, help_text="The product's price in `price_tier`.")
     unit_price = serializers.DecimalField(
         **MONEY, help_text="The price charged: the list price unless overridden."
     )
@@ -94,6 +118,7 @@ class VatGroupSerializer(serializers.Serializer[dict[str, Any]]):
 
 
 class QuoteSerializer(serializers.Serializer[Quote]):
+    price_tier = serializers.ChoiceField(choices=PriceTier.choices, help_text="As requested.")
     lines = QuoteLineSerializer(many=True)
     subtotal = serializers.DecimalField(
         **MONEY, source="totals.subtotal", help_text="Before discounts."
@@ -129,6 +154,7 @@ class CheckoutRequestSerializer(serializers.Serializer[dict[str, Any]]):
         help_text="Made by the till once per sale. Resend it unchanged when retrying Pay."
     )
     lines = CartLineInSerializer(many=True, max_length=MAX_LINES)  # type: ignore[call-arg]
+    price_tier = price_tier_field("As in the cart quote. Stored on the sale.")
     payments = PaymentInSerializer(many=True, max_length=10)  # type: ignore[call-arg]
     sale_discount = DiscountInSerializer(
         required=False, allow_null=True, help_text="As in the cart quote."
@@ -183,6 +209,12 @@ class NeededApprovalSerializer(serializers.Serializer[dict[str, Any]]):
         allow_null=True,
         help_text="The total before the sale discount. Send to POST /api/approvals.",
     )
+    price_tier = serializers.ChoiceField(
+        choices=PriceTier.choices,
+        allow_null=True,
+        help_text="The sale's tier for a line; null for the sale discount. Send to "
+        "POST /api/approvals.",
+    )
 
 
 class ApprovalProblemSerializer(serializers.Serializer[dict[str, Any]]):
@@ -211,6 +243,7 @@ class SaleLineSerializer(serializers.ModelSerializer[SaleLine]):
             "unit_code",
             "allows_fraction",
             "qty",
+            "price_tier",
             "unit_price",
             "line_total",
             "line_discount",
@@ -298,6 +331,7 @@ class SaleSerializer(serializers.ModelSerializer[Sale]):
             "buyer_name",
             "buyer_id_type",
             "buyer_id_number",
+            "price_tier",
             "lines",
             "subtotal",
             "discount_total",
@@ -328,6 +362,7 @@ class SaleSummarySerializer(serializers.ModelSerializer[Sale]):
             "cashier_username",
             "register_session",
             "buyer_name",
+            "price_tier",
             "total",
             "fiscal_status",
         ]
@@ -432,6 +467,7 @@ class HoldLineInSerializer(serializers.Serializer[dict[str, Any]]):
 
 class HoldRequestSerializer(serializers.Serializer[dict[str, Any]]):
     lines = HoldLineInSerializer(many=True, max_length=MAX_LINES)  # type: ignore[call-arg]
+    price_tier = price_tier_field("The cart's price tier; resuming re-quotes at it.")
 
 
 class HeldLineSerializer(serializers.Serializer[dict[str, Any]]):
@@ -445,16 +481,30 @@ class HeldCartSerializer(serializers.ModelSerializer[HeldCart]):
     """A held cart waiting to be resumed."""
 
     user_username = serializers.CharField(source="user.username", read_only=True)
+    price_tier = serializers.SerializerMethodField()
     lines = HeldLineSerializer(many=True, source="cart.lines", read_only=True)
 
     class Meta:
         model = HeldCart
-        fields = ["id", "created_at", "user", "user_username", "item_count", "total", "lines"]
+        fields = [
+            "id",
+            "created_at",
+            "user",
+            "user_username",
+            "price_tier",
+            "item_count",
+            "total",
+            "lines",
+        ]
         read_only_fields = fields
         extra_kwargs = {
             "item_count": {"help_text": "Number of lines in the cart."},
             "total": {"help_text": "The quoted total when the cart was held; resuming re-quotes."},
         }
+
+    @extend_schema_field(serializers.ChoiceField(choices=PriceTier.choices))
+    def get_price_tier(self, obj: HeldCart) -> str:
+        return held_tier(obj)
 
 
 class DroppedLineSerializer(serializers.Serializer[dict[str, Any]]):

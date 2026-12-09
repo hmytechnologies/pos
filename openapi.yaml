@@ -348,8 +348,8 @@ paths:
       operationId: held_carts_resume_create
       description: |-
         Resume a held cart, once: concurrent resumes give one winner. The lines come back
-        re-quoted at current prices and rates; lines for deactivated products are dropped and
-        listed with a reason.
+        re-quoted at the cart's price tier and current prices and rates; lines for
+        deactivated products are dropped and listed with a reason.
       parameters:
       - in: path
         name: id
@@ -2215,6 +2215,16 @@ components:
           nullable: true
           description: 'For a sale discount: the total before it, as the 403 from
             the quote lists it.'
+        price_tier:
+          nullable: true
+          description: |-
+            The sale's price tier, with `product`, as the 403 from the quote lists it. Left out: retail.
+
+            * `retail` - Retail
+            * `wholesale` - Wholesale
+          oneOf:
+          - $ref: '#/components/schemas/PriceTierEnum'
+          - $ref: '#/components/schemas/NullEnum'
         discount:
           allOf:
           - $ref: '#/components/schemas/DiscountSpec'
@@ -2304,7 +2314,7 @@ components:
           allOf:
           - $ref: '#/components/schemas/PriceOverrideIn'
           nullable: true
-          description: Charge this unit price instead of the retail price. Needs the
+          description: Charge this unit price instead of the list price. Needs the
             price_override permission or an approval.
         discount:
           allOf:
@@ -2358,6 +2368,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CartLineIn'
+        price_tier:
+          allOf:
+          - $ref: '#/components/schemas/PriceTierEnum'
+          default: retail
+          description: |-
+            As in the cart quote. Stored on the sale.
+
+            * `retail` - Retail
+            * `wholesale` - Wholesale
         payments:
           type: array
           items:
@@ -2687,10 +2706,12 @@ components:
     FieldEnum:
       enum:
       - retail_price
+      - wholesale_price
       - last_cost
       type: string
       description: |-
         * `retail_price` - Retail price
+        * `wholesale_price` - Wholesale price
         * `last_cost` - Cost
     FiscalProvider:
       type: object
@@ -2755,6 +2776,10 @@ components:
         user_username:
           type: string
           readOnly: true
+        price_tier:
+          allOf:
+          - $ref: '#/components/schemas/PriceTierEnum'
+          readOnly: true
         item_count:
           type: integer
           readOnly: true
@@ -2775,6 +2800,7 @@ components:
       - id
       - item_count
       - lines
+      - price_tier
       - total
       - user
       - user_username
@@ -2818,6 +2844,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/HoldLineIn'
+        price_tier:
+          allOf:
+          - $ref: '#/components/schemas/PriceTierEnum'
+          default: retail
+          description: |-
+            The cart's price tier; resuming re-quotes at it.
+
+            * `retail` - Retail
+            * `wholesale` - Wholesale
       required:
       - lines
     ImportColumn:
@@ -3163,12 +3198,26 @@ components:
           pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
           nullable: true
           description: The total before the sale discount. Send to POST /api/approvals.
+        price_tier:
+          nullable: true
+          description: |-
+            The sale's tier for a line; null for the sale discount. Send to POST /api/approvals.
+
+            * `retail` - Retail
+            * `wholesale` - Wholesale
+          oneOf:
+          - $ref: '#/components/schemas/PriceTierEnum'
+          - $ref: '#/components/schemas/NullEnum'
       required:
       - action
       - line
+      - price_tier
       - product
       - qty
       - sale_total
+    NullEnum:
+      enum:
+      - null
     OpeningStock:
       type: object
       properties:
@@ -3400,6 +3449,12 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        wholesale_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          nullable: true
+          description: 'Null: no wholesale price; wholesale sales charge retail.'
         last_cost:
           type: string
           format: decimal
@@ -3680,11 +3735,13 @@ components:
           format: decimal
           pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
           readOnly: true
+          nullable: true
         new_value:
           type: string
           format: decimal
           pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
           readOnly: true
+          nullable: true
         username:
           type: string
           readOnly: true
@@ -3731,6 +3788,14 @@ components:
       required:
       - reason
       - unit_price
+    PriceTierEnum:
+      enum:
+      - retail
+      - wholesale
+      type: string
+      description: |-
+        * `retail` - Retail
+        * `wholesale` - Wholesale
     Product:
       type: object
       description: Management view. Includes cost, so it is only served to `manage_products`.
@@ -3778,6 +3843,12 @@ components:
           format: decimal
           pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
           readOnly: true
+        wholesale_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
         last_cost:
           type: string
           format: decimal
@@ -3818,6 +3889,7 @@ components:
       - tax_category
       - unit
       - unit_code
+      - wholesale_price
     ProductSearchResult:
       type: object
       description: What the till gets. Never carries cost.
@@ -3842,6 +3914,12 @@ components:
           format: decimal
           pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
           readOnly: true
+        wholesale_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
         tax_category:
           allOf:
           - $ref: '#/components/schemas/TaxCategoryEnum'
@@ -3867,6 +3945,7 @@ components:
       - stock_qty
       - tax_category
       - unit_code
+      - wholesale_price
     ProductWrite:
       type: object
       properties:
@@ -3895,6 +3974,12 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        wholesale_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          nullable: true
+          description: 'Null: no wholesale price; wholesale sales charge retail.'
         last_cost:
           type: string
           format: decimal
@@ -3929,6 +4014,14 @@ components:
     Quote:
       type: object
       properties:
+        price_tier:
+          allOf:
+          - $ref: '#/components/schemas/PriceTierEnum'
+          description: |-
+            As requested.
+
+            * `retail` - Retail
+            * `wholesale` - Wholesale
         lines:
           type: array
           items:
@@ -3964,6 +4057,7 @@ components:
       required:
       - discount_total
       - lines
+      - price_tier
       - sale_discount
       - subtotal
       - total
@@ -3986,11 +4080,23 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        price_tier:
+          allOf:
+          - $ref: '#/components/schemas/PriceTierEnum'
+          description: |-
+            The tier whose price is the list price: retail when `falls_back`.
+
+            * `retail` - Retail
+            * `wholesale` - Wholesale
+        falls_back:
+          type: boolean
+          description: A wholesale sale, but the product has no wholesale price, so
+            it is charged at retail. Tell the cashier.
         list_price:
           type: string
           format: decimal
           pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
-          description: The product's retail price.
+          description: The product's price in `price_tier`.
         unit_price:
           type: string
           format: decimal
@@ -4024,11 +4130,13 @@ components:
           description: After both discounts.
       required:
       - allows_fraction
+      - falls_back
       - line_discount
       - line_total
       - list_price
       - name
       - net_total
+      - price_tier
       - product
       - qty
       - sale_discount_share
@@ -4044,6 +4152,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CartLineIn'
+        price_tier:
+          allOf:
+          - $ref: '#/components/schemas/PriceTierEnum'
+          default: retail
+          description: |-
+            The sale's price tier. Lines are priced at the product's wholesale price, or its retail price when it has none. Switching tiers re-checks every discount.
+
+            * `retail` - Retail
+            * `wholesale` - Wholesale
         sale_discount:
           allOf:
           - $ref: '#/components/schemas/DiscountIn'
@@ -4473,6 +4590,15 @@ components:
         buyer_id_number:
           type: string
           readOnly: true
+        price_tier:
+          allOf:
+          - $ref: '#/components/schemas/PriceTierEnum'
+          readOnly: true
+          description: |-
+            The tier the cashier chose for the sale (FR-016).
+
+            * `retail` - Retail
+            * `wholesale` - Wholesale
         lines:
           type: array
           items:
@@ -4539,6 +4665,7 @@ components:
       - lines
       - number
       - payments
+      - price_tier
       - register_session
       - status
       - subtotal
@@ -4572,6 +4699,15 @@ components:
           format: decimal
           pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
           readOnly: true
+        price_tier:
+          allOf:
+          - $ref: '#/components/schemas/PriceTierEnum'
+          readOnly: true
+          description: |-
+            The tier whose price the line used: retail when a wholesale sale's product had no wholesale price.
+
+            * `retail` - Retail
+            * `wholesale` - Wholesale
         unit_price:
           type: string
           format: decimal
@@ -4616,6 +4752,7 @@ components:
       - line_total
       - name
       - net_total
+      - price_tier
       - product
       - qty
       - sale_discount_share
@@ -4836,6 +4973,15 @@ components:
         buyer_name:
           type: string
           readOnly: true
+        price_tier:
+          allOf:
+          - $ref: '#/components/schemas/PriceTierEnum'
+          readOnly: true
+          description: |-
+            The tier the cashier chose for the sale (FR-016).
+
+            * `retail` - Retail
+            * `wholesale` - Wholesale
         total:
           type: string
           format: decimal
@@ -4853,6 +4999,7 @@ components:
       - fiscal_status
       - id
       - number
+      - price_tier
       - register_session
       - status
       - total

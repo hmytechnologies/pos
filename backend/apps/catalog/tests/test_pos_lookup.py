@@ -43,6 +43,7 @@ def test_scan_finds_product_with_price_and_stock(cashier_client, sugar, owner):
         "unit_code": "piece",
         "allows_fraction": False,
         "retail_price": "2500.00",
+        "wholesale_price": None,
         "tax_category": "standard",
         "barcodes": ["6001234567890"],
         "stock_qty": "12.000",

@@ -5,6 +5,7 @@ from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
 
+from apps.catalog.models import PriceTier
 from apps.fiscal.models import FiscalStatus
 from apps.tax.models import TaxCategory
 
@@ -72,6 +73,12 @@ class Sale(models.Model):
     request_hash = models.CharField(max_length=64)
     status = models.CharField(
         max_length=10, choices=SaleStatus.choices, default=SaleStatus.COMPLETED
+    )
+    price_tier = models.CharField(
+        max_length=10,
+        choices=PriceTier.choices,
+        default=PriceTier.RETAIL,
+        help_text="The tier the cashier chose for the sale (FR-016).",
     )
     subtotal = models.DecimalField(**MONEY)
     discount_total = models.DecimalField(**MONEY, default=0)
@@ -141,6 +148,13 @@ class SaleLine(models.Model):
     unit_code = models.CharField(max_length=20)
     allows_fraction = models.BooleanField()
     qty = models.DecimalField(**QTY)
+    price_tier = models.CharField(
+        max_length=10,
+        choices=PriceTier.choices,
+        default=PriceTier.RETAIL,
+        help_text="The tier whose price the line used: retail when a wholesale sale's "
+        "product had no wholesale price.",
+    )
     unit_price = models.DecimalField(**MONEY)
     unit_cost = models.DecimalField(**MONEY)
     line_total = models.DecimalField(**MONEY, help_text="qty × unit price, before discounts.")
@@ -229,7 +243,8 @@ class HeldCart(models.Model):
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     cart = models.JSONField(
-        help_text='{"lines": [{product, sku, name, qty}]}; sku and name as at hold time.'
+        help_text='{"price_tier": ..., "lines": [{product, sku, name, qty}]}; sku and name '
+        "as at hold time. Carts held before price tiers have no price_tier: retail."
     )
     item_count = models.PositiveSmallIntegerField()
     total = models.DecimalField(**MONEY, help_text="The quoted total when the cart was held.")

@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
@@ -43,6 +45,8 @@ class Product(models.Model):
     )
     conversion_factor = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
     retail_price = models.DecimalField(max_digits=14, decimal_places=2)
+    # Empty: the product has no wholesale price and wholesale sales charge retail (FR-016).
+    wholesale_price = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
     last_cost = models.DecimalField(max_digits=14, decimal_places=2)
     min_stock = models.DecimalField(max_digits=12, decimal_places=3, default=0)
     tax_category = models.CharField(
@@ -57,6 +61,10 @@ class Product(models.Model):
             models.CheckConstraint(
                 condition=Q(retail_price__gte=0) & Q(last_cost__gte=0) & Q(min_stock__gte=0),
                 name="product_amounts_non_negative",
+            ),
+            models.CheckConstraint(
+                condition=Q(wholesale_price__isnull=True) | Q(wholesale_price__gte=0),
+                name="product_wholesale_price_non_negative",
             ),
             models.CheckConstraint(
                 condition=Q(purchase_unit__isnull=True, conversion_factor__isnull=True)
@@ -84,18 +92,35 @@ class Barcode(models.Model):
         return self.code
 
 
+class PriceTier(models.TextChoices):
+    """Which price list a sale is charged from (FR-016). The cashier picks it per sale."""
+
+    RETAIL = "retail", "Retail"
+    WHOLESALE = "wholesale", "Wholesale"
+
+
+def tier_price(product: Product, tier: str) -> tuple[Decimal, str]:
+    """The price `product` sells at in `tier`, and the tier that price came from: a
+    product without a wholesale price falls back to its retail price."""
+    if tier == PriceTier.WHOLESALE and product.wholesale_price is not None:
+        return product.wholesale_price, PriceTier.WHOLESALE
+    return product.retail_price, PriceTier.RETAIL
+
+
 class PriceField(models.TextChoices):
     RETAIL_PRICE = "retail_price", "Retail price"
+    WHOLESALE_PRICE = "wholesale_price", "Wholesale price"
     LAST_COST = "last_cost", "Cost"
 
 
 class PriceHistory(models.Model):
-    """One row per change of a selling price or cost."""
+    """One row per change of a selling price or cost. A value is empty only for the
+    wholesale price, when the product had none before or has none after."""
 
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="price_history")
     field = models.CharField(max_length=20, choices=PriceField.choices)
-    old_value = models.DecimalField(max_digits=14, decimal_places=2)
-    new_value = models.DecimalField(max_digits=14, decimal_places=2)
+    old_value = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    new_value = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
 
