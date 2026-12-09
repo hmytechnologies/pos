@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
+import { closeTill } from './till'
+
+test.afterEach(({ page }) => closeTill(page))
 
 async function csrfHeaders(page: Page) {
   const csrf = (await page.context().cookies()).find((cookie) => cookie.name === 'csrftoken')!.value
