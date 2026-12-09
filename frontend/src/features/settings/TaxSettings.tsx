@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Alert, Card, Field, Pill, buttonClass, inputClass, primaryButtonClass } from '../../components/ui'
 import { apiErrors, type Schemas } from '../../lib/api'
-import { formatDate } from '../../lib/format'
+import { formatDate, parseDate } from '../../lib/format'
 import {
   fiscalCodesQuery, profileQuery, taxRatesQuery, useCreateTaxRate, useDeleteTaxRate, useUpdateTaxRate,
   type Jurisdiction, type NewTaxRate, type TaxRate,
@@ -103,7 +103,7 @@ function AddRate({ jurisdiction }: { jurisdiction: Jurisdiction }) {
       <p className="mt-1 mb-5 text-xs leading-relaxed text-muted">A new rate closes the previous rate the day before it starts.</p>
       <form className="grid gap-4" noValidate onSubmit={(event) => {
         event.preventDefault()
-        create.mutate({ ...values, effective_from: effectiveFrom.split('/').reverse().join('-') }, {
+        create.mutate({ ...values, effective_from: parseDate(effectiveFrom) ?? effectiveFrom }, {
           onSuccess: () => {
             setValues({ ...values, rate: '' })
             setEffectiveFrom('')
