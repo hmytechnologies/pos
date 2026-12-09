@@ -205,8 +205,8 @@ class ApproverListView(APIView):
 
 
 class ApprovalCreateView(APIView):
-    """A manager approves one discount, price override, void or register variance with
-    their PIN (D4).
+    """A manager approves one discount, price override, void, register variance or stock
+    adjustment with their PIN (D4).
 
     Five wrong PINs within 5 minutes lock that manager's PIN for 15 minutes.
     """
@@ -234,6 +234,16 @@ class ApprovalCreateView(APIView):
         if action == ApprovalAction.VOID_SALE:
             v = data["void"]
             payload = approvals.void_payload(v["sale"], v["reason"])
+        elif action == ApprovalAction.STOCK_ADJUST:
+            a = data["adjustment"]
+            payload = approvals.adjustment_payload(
+                a["product"],
+                a.get("counted_qty"),
+                a.get("expected_qty"),
+                a.get("delta"),
+                a["reason"],
+                a["note"],
+            )
         elif action == ApprovalAction.REGISTER_VARIANCE:
             r = data["variance"]
             payload = variance_approval_payload(

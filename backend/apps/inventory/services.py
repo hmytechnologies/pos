@@ -8,7 +8,9 @@ from django.db.models import Sum
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
-from apps.accounts.models import User
+from apps.accounts import approvals
+from apps.accounts.models import Approval, ApprovalAction, User
+from apps.accounts.permissions import has_permission
 from apps.catalog import services as catalog_services
 from apps.catalog.models import Product
 from apps.store import audit
@@ -16,10 +18,12 @@ from apps.store.models import Branch, Setting
 from apps.store.services import default_branch
 
 from .models import (
+    AdjustmentReason,
     GoodsReceipt,
     GoodsReceiptLine,
     MovementType,
     ReceiptStatus,
+    StockAdjustment,
     StockBalance,
     StockMovement,
 )
@@ -33,6 +37,14 @@ class InsufficientStockError(Exception):
 
 class ReceiptStateError(Exception):
     """The receipt is not in a state that allows the action (already confirmed)."""
+
+
+class AdjustmentApprovalRequiredError(Exception):
+    """The adjuster lacks `stock_adjust` and sent no manager approval (403)."""
+
+
+class AdjustmentApprovalInvalidError(Exception):
+    """The adjustment approval token was refused (403)."""
 
 
 @dataclass(frozen=True)
@@ -94,7 +106,7 @@ def apply_movement(
         raise InsufficientStockError(f"{product.name}: {before} on hand, {-delta} requested.")
     balance.qty = after
     balance.save(update_fields=["qty"])
-    return StockMovement.objects.create(
+    movement = StockMovement.objects.create(
         product=product,
         branch=branch,
         type=type,
@@ -105,6 +117,24 @@ def apply_movement(
         reference_id=str(reference_id),
         user=user,
     )
+    if delta < 0 and after < 0:
+        # Only reached while the owner's negative-stock override is on (FR-025).
+        audit.record(
+            actor=user,
+            action="stock.negative_override",
+            object_type="product",
+            object_id=product.pk,
+            before={"qty": str(before)},
+            after={
+                "sku": product.sku,
+                "name": product.name,
+                "qty": str(after),
+                "movement": movement.pk,
+                "reference_type": reference_type,
+                "reference_id": str(reference_id),
+            },
+        )
+    return movement
 
 
 def lock_balances(branch: Branch, product_ids: list[int]) -> None:
@@ -199,6 +229,134 @@ def confirm_receipt(actor: User, receipt_id: int) -> GoodsReceipt:
         after={"status": ReceiptStatus.CONFIRMED},
     )
     return receipt
+
+
+@dataclass(frozen=True)
+class AdjustmentInput:
+    """Either a count, with the qty the adjuster saw when counting (`expected_qty`),
+    or the delta the stock changes by."""
+
+    product: Product
+    reason: str
+    counted_qty: Decimal | None = None
+    expected_qty: Decimal | None = None
+    delta: Decimal | None = None
+    note: str = ""
+
+
+@transaction.atomic
+def adjust_stock(actor: User, data: AdjustmentInput, approval: str = "") -> StockAdjustment:
+    """Correct a product's stock with a reason (FR-024, BR-004): one `adjustment`
+    movement, the StockAdjustment it points to, and an audit row.
+
+    Without `stock_adjust`, `actor` needs a manager's approval of exactly this
+    adjustment (`AdjustmentApprovalRequiredError`, or `AdjustmentApprovalInvalidError`
+    for a refused token).
+
+    A count changes the stock by counted − expected, applied to the balance as it
+    stands now, so a sale between the count and the adjustment is not undone (D17).
+    An adjustment never creates or worsens negative stock, whatever the negative-stock
+    setting; one that raises negative stock is allowed.
+    """
+    product, counted, expected = data.product, data.counted_qty, data.expected_qty
+    if data.reason not in AdjustmentReason.values:
+        raise ValidationError(
+            {"reason": ["Give a reason: damage, expiry, theft or count correction."]}
+        )
+    if (counted is None) == (data.delta is None):
+        raise ValidationError({"counted_qty": ["Give either the counted qty or the change."]})
+    if (counted is None) != (expected is None):
+        raise ValidationError(
+            {"expected_qty": ["Send expected_qty with counted_qty, and not with delta."]}
+        )
+    if counted is not None and expected is not None:
+        if counted < 0:
+            raise ValidationError({"counted_qty": ["Stock cannot be counted below zero."]})
+        problem = qty_problem(product, counted)
+        if problem:
+            raise ValidationError({"counted_qty": [problem]})
+        delta = counted - expected
+        if delta == 0:
+            raise ValidationError(
+                {"counted_qty": ["The count matches the stock; nothing to adjust."]}
+            )
+    else:
+        assert data.delta is not None
+        delta = data.delta
+        if delta == 0:
+            raise ValidationError({"delta": ["The change cannot be zero."]})
+        problem = qty_problem(product, abs(delta))
+        if problem:
+            raise ValidationError({"delta": [problem]})
+
+    approved: Approval | None = None
+    if not has_permission(actor, "stock_adjust"):
+        if not approval:
+            raise AdjustmentApprovalRequiredError(
+                approvals.approval_needed_message([ApprovalAction.STOCK_ADJUST])
+            )
+        payload = approvals.adjustment_payload(
+            product.pk, counted, expected, data.delta, data.reason, data.note
+        )
+        try:
+            approved = approvals.verify(
+                actor, approval, ApprovalAction.STOCK_ADJUST, payload, lock=True
+            )
+        except approvals.ApprovalRefusedError as exc:
+            raise AdjustmentApprovalInvalidError(str(exc)) from exc
+
+    branch = default_branch()
+    lock_balances(branch, [product.pk])
+    before = StockBalance.objects.get(product=product, branch=branch).qty
+    after = before + delta
+    if after < 0 and delta < 0:
+        field = "delta" if data.delta is not None else "counted_qty"
+        raise ValidationError(
+            {field: [f"{product.name}: {before} on hand; an adjustment cannot go below zero."]}
+        )
+    adjustment = StockAdjustment.objects.create(
+        product=product,
+        branch=branch,
+        reason=data.reason,
+        note=data.note.strip(),
+        counted_qty=counted,
+        expected_qty=expected,
+        qty_before=before,
+        qty_after=after,
+        user=actor,
+        approver=approved.approver if approved else actor,
+        approval=approved,
+    )
+    apply_movement(
+        product=product,
+        branch=branch,
+        type=MovementType.ADJUSTMENT,
+        delta=delta,
+        user=actor,
+        reference_type="StockAdjustment",
+        reference_id=adjustment.pk,
+        # The input qty was checked above; a whole count can still differ by a
+        # fraction from an expected qty recorded under an earlier fractional unit.
+        allows_fraction=True,
+    )
+    if approved is not None:
+        approvals.consume(approved, used_for_type="stock_adjustment", used_for_id=adjustment.pk)
+    audit.record(
+        actor=actor,
+        approver=approved.approver if approved else None,
+        action="stock.adjust",
+        object_type="StockAdjustment",
+        object_id=adjustment.pk,
+        before={"product": product.pk, "sku": product.sku, "qty": str(before)},
+        after={
+            "qty": str(after),
+            "counted_qty": None if counted is None else str(counted),
+            "expected_qty": None if expected is None else str(expected),
+            "reason": data.reason,
+            "note": adjustment.note,
+        },
+    )
+    return adjustment
 
 
 def reconcile() -> list[tuple[int, int, Decimal, Decimal]]:

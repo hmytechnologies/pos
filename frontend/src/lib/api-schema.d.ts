@@ -14,8 +14,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description A manager approves one discount, price override, void or register variance with
-         *     their PIN (D4).
+         * @description A manager approves one discount, price override, void, register variance or stock
+         *     adjustment with their PIN (D4).
          *
          *     Five wrong PINs within 5 minutes lock that manager's PIN for 15 minutes.
          */
@@ -183,6 +183,50 @@ export interface paths {
             cookie?: never;
         };
         get: operations["health_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inventory/adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Stock adjustments with a reason (FR-024). Anyone who handles stock may record
+         *     one; without `stock_adjust` it needs a manager's `stock_adjust` approval by PIN.
+         */
+        get: operations["adjustments_list"];
+        put?: never;
+        /**
+         * @description Stock adjustments with a reason (FR-024). Anyone who handles stock may record
+         *     one; without `stock_adjust` it needs a manager's `stock_adjust` approval by PIN.
+         */
+        post: operations["inventory_adjustments_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inventory/low-stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Active products at or below their minimum stock (FR-026), lowest against their
+         *     minimum first. A product with minimum 0 is listed once it has none left.
+         */
+        get: operations["inventory_low_stock_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -821,8 +865,77 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Adjustment: {
+            readonly id: number;
+            readonly product: number;
+            readonly sku: string;
+            readonly product_name: string;
+            readonly reason: components["schemas"]["ReasonEnum"];
+            readonly note: string;
+            /** Format: decimal */
+            readonly counted_qty: string | null;
+            /** Format: decimal */
+            readonly expected_qty: string | null;
+            /** Format: decimal */
+            readonly qty_before: string;
+            /** Format: decimal */
+            readonly qty_after: string;
+            /** Format: decimal */
+            readonly qty_delta: string;
+            readonly username: string;
+            readonly approver_username: string;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        /**
+         * @description Give a count (`counted_qty` with `expected_qty`) or a `delta`. Without
+         *     `stock_adjust`, send the `approval` token a manager gave for this same product,
+         *     qty, reason and note.
+         */
+        AdjustmentCreate: {
+            product: number;
+            /**
+             * Format: decimal
+             * @description The qty counted on the shelf. Send `expected_qty` with it.
+             */
+            counted_qty?: string | null;
+            /**
+             * Format: decimal
+             * @description With `counted_qty`: the qty the stock showed when counting. The stock changes by counted − expected, so sales since the count are kept.
+             */
+            expected_qty?: string | null;
+            /**
+             * Format: decimal
+             * @description The change: negative for damage, expiry or theft.
+             */
+            delta?: string | null;
+            reason: components["schemas"]["ReasonEnum"];
+            /** @default  */
+            note: string;
+            /**
+             * @description Token from POST /api/approvals.
+             * @default
+             */
+            approval: string;
+        };
+        AdjustmentSpec: {
+            /** @description Id of the product to adjust. */
+            product: number;
+            /** Format: decimal */
+            counted_qty?: string | null;
+            /**
+             * Format: decimal
+             * @description With `counted_qty`: the qty the stock showed when counting. The stock changes by counted − expected, so sales since the count are kept.
+             */
+            expected_qty?: string | null;
+            /** Format: decimal */
+            delta?: string | null;
+            reason: components["schemas"]["ReasonEnum"];
+            /** @default  */
+            note: string;
+        };
         Approval: {
-            /** @description Send it with the discount, price override, void or register close it approves. Single use; expires after 15 minutes. */
+            /** @description Send it with the discount, price override, void, register close or stock adjustment it approves. Single use; expires after 15 minutes. */
             token: string;
             action: components["schemas"]["ApprovalActionEnum"];
             approver: number;
@@ -835,9 +948,10 @@ export interface components {
          *     * `price_override` - Price override
          *     * `void_sale` - Void sale
          *     * `register_variance` - Register variance
+         *     * `stock_adjust` - Stock adjustment
          * @enum {string}
          */
-        ApprovalActionEnum: "discount_above_limit" | "price_override" | "void_sale" | "register_variance";
+        ApprovalActionEnum: "discount_above_limit" | "price_override" | "void_sale" | "register_variance" | "stock_adjust";
         /** @description 403 from the quote or checkout when a manager's approval is missing or refused. */
         ApprovalProblem: {
             /** @description e.g. "Manager approval needed: discount above limit". */
@@ -885,6 +999,8 @@ export interface components {
             void?: components["schemas"]["VoidSpec"] | null;
             /** @description For a register_variance approval: the session, counted cash and note, as the close request sends them. Nothing else is given with it. */
             variance?: components["schemas"]["VarianceSpec"] | null;
+            /** @description For a stock_adjust approval: the product, counted qty or delta, reason and note, as the adjustment request sends them. Nothing else is given with it. */
+            adjustment?: components["schemas"]["AdjustmentSpec"] | null;
         };
         Approver: {
             id: number;
@@ -1156,6 +1272,18 @@ export interface components {
             product: number;
             /** Format: decimal */
             qty: string;
+        };
+        PaginatedAdjustmentList: {
+            results: components["schemas"]["Adjustment"][];
+            count: number;
+            next: string | null;
+            previous: string | null;
+        };
+        PaginatedLowStockList: {
+            results: components["schemas"]["StockRow"][];
+            count: number;
+            next: string | null;
+            previous: string | null;
         };
         PaginatedMovementList: {
             results: components["schemas"]["Movement"][];
@@ -1476,6 +1604,14 @@ export interface components {
             /** @description A discount on the whole sale, after line discounts, spread over the lines pro rata. */
             sale_discount?: components["schemas"]["DiscountIn"] | null;
         };
+        /**
+         * @description * `damage` - Damage
+         *     * `expiry` - Expiry
+         *     * `theft` - Theft
+         *     * `count_correction` - Count correction
+         * @enum {string}
+         */
+        ReasonEnum: "damage" | "expiry" | "theft" | "count_correction";
         Receipt: {
             readonly id: number;
             readonly supplier_name: string;
@@ -2335,6 +2471,87 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    adjustments_list: {
+        parameters: {
+            query?: {
+                product?: number;
+                /**
+                 * @description * `damage` - Damage
+                 *     * `expiry` - Expiry
+                 *     * `theft` - Theft
+                 *     * `count_correction` - Count correction
+                 */
+                reason?: "damage" | "expiry" | "theft" | "count_correction";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedAdjustmentList"];
+                };
+            };
+        };
+    };
+    inventory_adjustments_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdjustmentCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["AdjustmentCreate"];
+                "multipart/form-data": components["schemas"]["AdjustmentCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Adjustment"];
+                };
+            };
+            /** @description A manager's approval is needed (ask for a stock_adjust approval with POST /api/approvals and resend with its token), or the token was refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalProblem"];
+                };
+            };
+        };
+    };
+    inventory_low_stock_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedLowStockList"];
                 };
             };
         };

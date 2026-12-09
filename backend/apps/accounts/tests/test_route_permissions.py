@@ -50,6 +50,8 @@ EXPECTED: dict[str, str] = {
     "product-price-history": "manage_products",
     "stock-on-hand": "receive_stock",
     "stock-movement-list": "receive_stock",
+    "low-stock": "receive_stock",
+    "stock-adjustment-list": "receive_stock",
     "opening-stock": "receive_stock",
     "receipt-list": "receive_stock",
     "receipt-detail": "receive_stock",

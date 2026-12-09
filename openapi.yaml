@@ -7,8 +7,8 @@ paths:
     post:
       operationId: approvals_create
       description: |-
-        A manager approves one discount, price override, void or register variance with
-        their PIN (D4).
+        A manager approves one discount, price override, void, register variance or stock
+        adjustment with their PIN (D4).
 
         Five wrong PINs within 5 minutes lock that manager's PIN for 15 minutes.
       tags:
@@ -271,6 +271,96 @@ paths:
               schema:
                 $ref: '#/components/schemas/Health'
           description: Database unreachable
+  /api/inventory/adjustments:
+    get:
+      operationId: adjustments_list
+      description: |-
+        Stock adjustments with a reason (FR-024). Anyone who handles stock may record
+        one; without `stock_adjust` it needs a manager's `stock_adjust` approval by PIN.
+      parameters:
+      - in: query
+        name: product
+        schema:
+          type: integer
+      - in: query
+        name: reason
+        schema:
+          enum:
+          - damage
+          - expiry
+          - theft
+          - count_correction
+          type: string
+          minLength: 1
+        description: |-
+          * `damage` - Damage
+          * `expiry` - Expiry
+          * `theft` - Theft
+          * `count_correction` - Count correction
+      tags:
+      - inventory
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAdjustmentList'
+          description: ''
+    post:
+      operationId: inventory_adjustments_create
+      description: |-
+        Stock adjustments with a reason (FR-024). Anyone who handles stock may record
+        one; without `stock_adjust` it needs a manager's `stock_adjust` approval by PIN.
+      tags:
+      - inventory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdjustmentCreate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AdjustmentCreate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AdjustmentCreate'
+        required: true
+      security:
+      - sessionAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Adjustment'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalProblem'
+          description: A manager's approval is needed (ask for a stock_adjust approval
+            with POST /api/approvals and resend with its token), or the token was
+            refused
+  /api/inventory/low-stock:
+    get:
+      operationId: inventory_low_stock_list
+      description: |-
+        Active products at or below their minimum stock (FR-026), lowest against their
+        minimum first. A product with minimum 0 is listed once it has none left.
+      tags:
+      - inventory
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedLowStockList'
+          description: ''
   /api/inventory/movements:
     get:
       operationId: inventory_movements_retrieve
@@ -1542,13 +1632,163 @@ paths:
           description: No response body
 components:
   schemas:
+    Adjustment:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        product:
+          type: integer
+          readOnly: true
+        sku:
+          type: string
+          readOnly: true
+        product_name:
+          type: string
+          readOnly: true
+        reason:
+          allOf:
+          - $ref: '#/components/schemas/ReasonEnum'
+          readOnly: true
+        note:
+          type: string
+          readOnly: true
+        counted_qty:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+          nullable: true
+        expected_qty:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+          nullable: true
+        qty_before:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        qty_after:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        qty_delta:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        username:
+          type: string
+          readOnly: true
+        approver_username:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - approver_username
+      - counted_qty
+      - created_at
+      - expected_qty
+      - id
+      - note
+      - product
+      - product_name
+      - qty_after
+      - qty_before
+      - qty_delta
+      - reason
+      - sku
+      - username
+    AdjustmentCreate:
+      type: object
+      description: |-
+        Give a count (`counted_qty` with `expected_qty`) or a `delta`. Without
+        `stock_adjust`, send the `approval` token a manager gave for this same product,
+        qty, reason and note.
+      properties:
+        product:
+          type: integer
+        counted_qty:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+          description: The qty counted on the shelf. Send `expected_qty` with it.
+        expected_qty:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+          description: 'With `counted_qty`: the qty the stock showed when counting.
+            The stock changes by counted − expected, so sales since the count are
+            kept.'
+        delta:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+          description: 'The change: negative for damage, expiry or theft.'
+        reason:
+          $ref: '#/components/schemas/ReasonEnum'
+        note:
+          type: string
+          default: ''
+          maxLength: 200
+        approval:
+          type: string
+          default: ''
+          description: Token from POST /api/approvals.
+      required:
+      - product
+      - reason
+    AdjustmentSpec:
+      type: object
+      properties:
+        product:
+          type: integer
+          minimum: 1
+          description: Id of the product to adjust.
+        counted_qty:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+        expected_qty:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+          description: 'With `counted_qty`: the qty the stock showed when counting.
+            The stock changes by counted − expected, so sales since the count are
+            kept.'
+        delta:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+        reason:
+          $ref: '#/components/schemas/ReasonEnum'
+        note:
+          type: string
+          default: ''
+          maxLength: 200
+      required:
+      - product
+      - reason
     Approval:
       type: object
       properties:
         token:
           type: string
-          description: Send it with the discount, price override, void or register
-            close it approves. Single use; expires after 15 minutes.
+          description: Send it with the discount, price override, void, register close
+            or stock adjustment it approves. Single use; expires after 15 minutes.
         action:
           $ref: '#/components/schemas/ApprovalActionEnum'
         approver:
@@ -1570,12 +1810,14 @@ components:
       - price_override
       - void_sale
       - register_variance
+      - stock_adjust
       type: string
       description: |-
         * `discount_above_limit` - Discount above limit
         * `price_override` - Price override
         * `void_sale` - Void sale
         * `register_variance` - Register variance
+        * `stock_adjust` - Stock adjustment
     ApprovalProblem:
       type: object
       description: 403 from the quote or checkout when a manager's approval is missing
@@ -1664,6 +1906,13 @@ components:
           description: 'For a register_variance approval: the session, counted cash
             and note, as the close request sends them. Nothing else is given with
             it.'
+        adjustment:
+          allOf:
+          - $ref: '#/components/schemas/AdjustmentSpec'
+          nullable: true
+          description: 'For a stock_adjust approval: the product, counted qty or delta,
+            reason and note, as the adjustment request sends them. Nothing else is
+            given with it.'
       required:
       - action
       - approver
@@ -2187,6 +2436,46 @@ components:
       required:
       - product
       - qty
+    PaginatedAdjustmentList:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Adjustment'
+        count:
+          type: integer
+        next:
+          type: string
+          nullable: true
+        previous:
+          type: string
+          nullable: true
+      required:
+      - count
+      - next
+      - previous
+      - results
+    PaginatedLowStockList:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/StockRow'
+        count:
+          type: integer
+        next:
+          type: string
+          nullable: true
+        previous:
+          type: string
+          nullable: true
+      required:
+      - count
+      - next
+      - previous
+      - results
     PaginatedMovementList:
       type: object
       properties:
@@ -2951,6 +3240,18 @@ components:
             over the lines pro rata.
       required:
       - lines
+    ReasonEnum:
+      enum:
+      - damage
+      - expiry
+      - theft
+      - count_correction
+      type: string
+      description: |-
+        * `damage` - Damage
+        * `expiry` - Expiry
+        * `theft` - Theft
+        * `count_correction` - Count correction
     Receipt:
       type: object
       properties:

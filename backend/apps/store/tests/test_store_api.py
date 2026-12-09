@@ -119,6 +119,19 @@ def test_settings_save_persist_and_audit(owner_client: APIClient):
     assert log.actor.username == "boss"
 
 
+@pytest.mark.django_db
+def test_owner_turns_on_negative_stock_override_and_it_is_audited(owner_client: APIClient):
+    resp = owner_client.patch("/api/store/settings", {"allow_negative_stock": True}, format="json")
+    assert resp.status_code == 200 and resp.json()["allow_negative_stock"] is True
+    assert Setting.load().allow_negative_stock is True
+    log = AuditLog.objects.get(action="settings.update")
+    assert (log.before, log.after) == (
+        {"allow_negative_stock": False},
+        {"allow_negative_stock": True},
+    )
+    assert log.actor.username == "boss"
+
+
 @pytest.mark.parametrize(
     "bad",
     [

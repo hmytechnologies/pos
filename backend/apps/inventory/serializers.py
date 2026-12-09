@@ -5,7 +5,7 @@ from rest_framework import serializers
 
 from apps.catalog.models import Product
 
-from .models import GoodsReceipt, MovementType, StockMovement
+from .models import AdjustmentReason, GoodsReceipt, MovementType, StockAdjustment, StockMovement
 
 QTY = {"max_digits": 12, "decimal_places": 3, "min_value": Decimal("0.001")}
 
@@ -121,3 +121,83 @@ class StockRowSerializer(serializers.Serializer[Any]):
             data.pop("last_cost", None)
             data.pop("stock_value", None)
         return data
+
+
+class AdjustmentCreateSerializer(serializers.Serializer[dict[str, Any]]):
+    """Give a count (`counted_qty` with `expected_qty`) or a `delta`. Without
+    `stock_adjust`, send the `approval` token a manager gave for this same product,
+    qty, reason and note."""
+
+    product = serializers.PrimaryKeyRelatedField(queryset=Product.objects.select_related("unit"))
+    counted_qty = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        min_value=Decimal(0),
+        required=False,
+        allow_null=True,
+        help_text="The qty counted on the shelf. Send `expected_qty` with it.",
+    )
+    expected_qty = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        required=False,
+        allow_null=True,
+        help_text="With `counted_qty`: the qty the stock showed when counting. The stock "
+        "changes by counted − expected, so sales since the count are kept.",
+    )
+    delta = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        required=False,
+        allow_null=True,
+        help_text="The change: negative for damage, expiry or theft.",
+    )
+    reason = serializers.ChoiceField(choices=AdjustmentReason.choices)
+    note = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
+    approval = serializers.CharField(
+        required=False, allow_blank=True, default="", help_text="Token from POST /api/approvals."
+    )
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if (attrs.get("counted_qty") is None) == (attrs.get("delta") is None):
+            raise serializers.ValidationError(
+                {"counted_qty": ["Give either the counted qty or the change (delta)."]}
+            )
+        if (attrs.get("counted_qty") is None) != (attrs.get("expected_qty") is None):
+            raise serializers.ValidationError(
+                {"expected_qty": ["Send expected_qty with counted_qty, and not with delta."]}
+            )
+        return attrs
+
+
+class AdjustmentSerializer(serializers.ModelSerializer[StockAdjustment]):
+    sku = serializers.CharField(source="product.sku", read_only=True)
+    product_name = serializers.CharField(source="product.name", read_only=True)
+    qty_delta = serializers.DecimalField(max_digits=12, decimal_places=3, read_only=True)
+    username = serializers.CharField(source="user.username", read_only=True)
+    approver_username = serializers.CharField(source="approver.username", read_only=True)
+
+    class Meta:
+        model = StockAdjustment
+        fields = [
+            "id",
+            "product",
+            "sku",
+            "product_name",
+            "reason",
+            "note",
+            "counted_qty",
+            "expected_qty",
+            "qty_before",
+            "qty_after",
+            "qty_delta",
+            "username",
+            "approver_username",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+
+class AdjustmentQuerySerializer(serializers.Serializer[dict[str, Any]]):
+    product = serializers.IntegerField(required=False)
+    reason = serializers.ChoiceField(choices=AdjustmentReason.choices, required=False)
