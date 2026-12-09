@@ -278,6 +278,12 @@ class SaleSerializer(serializers.ModelSerializer[Sale]):
     )
     change_due = serializers.DecimalField(**MONEY, read_only=True)
     void = VoidSerializer(read_only=True, allow_null=True, help_text="Null unless voided.")
+    buyer_id_type = serializers.ChoiceField(
+        choices=BuyerIdType.choices,
+        allow_blank=True,
+        read_only=True,
+        help_text="Empty when not given.",
+    )
 
     class Meta:
         model = Sale
