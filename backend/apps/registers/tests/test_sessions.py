@@ -154,3 +154,13 @@ def test_database_rejects_negative_float_and_status_mismatch(cashier, till):
         RegisterSession.objects.create(
             register=till, cashier=cashier, opening_float=0, status=SessionStatus.CLOSED
         )
+
+
+@pytest.mark.django_db
+def test_add_register_command_adds_a_till_once():
+    from django.core.management import CommandError, call_command
+
+    call_command("add_register", code="till2", name="Till 2")
+    assert Register.objects.get(code="TILL2").branch == Branch.objects.get()
+    with pytest.raises(CommandError):
+        call_command("add_register", code="TILL2", name="Again")

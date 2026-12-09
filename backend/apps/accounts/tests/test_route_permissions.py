@@ -35,7 +35,7 @@ EXPECTED: dict[str, str] = {
     "user-reset-pin": "manage_users",
     "store-profile": "manage_settings",
     "store-settings": "manage_settings",
-    "payment-method-list": "manage_settings",
+    "payment-method-list": SIGNED_IN,
     "payment-method-detail": "manage_settings",
     "tax-rate-list": "manage_settings",
     "tax-rate-detail": "manage_settings",

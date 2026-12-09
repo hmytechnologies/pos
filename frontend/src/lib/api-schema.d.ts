@@ -476,6 +476,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Any signed-in user may read which methods are active, so the till offers only those. */
         get: operations["store_payment_methods_list"];
         put?: never;
         post?: never;

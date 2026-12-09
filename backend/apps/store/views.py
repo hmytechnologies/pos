@@ -4,7 +4,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.drf_permissions import require
+from apps.accounts.drf_permissions import SignedIn, require
 from apps.accounts.models import User
 
 from . import services
@@ -59,7 +59,9 @@ class SettingsView(APIView):
 
 
 class PaymentMethodListView(APIView):
-    permission_classes = [require("manage_settings")]
+    """Any signed-in user may read which methods are active, so the till offers only those."""
+
+    permission_classes = [SignedIn]
 
     @extend_schema(responses=PaymentMethodSerializer(many=True))
     def get(self, request: Request) -> Response:

@@ -792,6 +792,8 @@ paths:
   /api/store/payment-methods:
     get:
       operationId: store_payment_methods_list
+      description: Any signed-in user may read which methods are active, so the till
+        offers only those.
       tags:
       - store
       security:
