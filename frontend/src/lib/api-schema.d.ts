@@ -712,6 +712,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Any signed-in user may read which methods are active, so the till offers only those. */
         get: operations["store_payment_methods_list"];
         put?: never;
         post?: never;
@@ -1880,7 +1881,17 @@ export interface components {
             readonly cashier: number;
             readonly cashier_username: string;
             readonly buyer_name: string;
-            readonly buyer_id_type: components["schemas"]["BuyerIdTypeEnum"];
+            /**
+             * @description Empty when not given.
+             *
+             *     * `tin` - TIN
+             *     * `vrn` - VRN
+             *     * `national_id` - National ID
+             *     * `passport` - Passport
+             *     * `driving_licence` - Driving licence
+             *     * `voters_id` - Voter's ID
+             */
+            readonly buyer_id_type: components["schemas"]["BuyerIdTypeEnum"] | components["schemas"]["BlankEnum"];
             readonly buyer_id_number: string;
             readonly lines: components["schemas"]["SaleLine"][];
             /** Format: decimal */

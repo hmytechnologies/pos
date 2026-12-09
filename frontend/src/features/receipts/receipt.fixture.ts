@@ -12,6 +12,9 @@ export const receiptFixture: Schemas['SaleReceipt'] = {
   footer: 'Thank you for shopping with us.',
   sale_number: 'ZNZ1-000001',
   status: 'completed',
+  buyer_name: '',
+  buyer_id_type: '',
+  buyer_id_number: '',
   issued_at: '09/12/2026 10:30 EAT',
   cashier: 'Amina',
   lines: [{
