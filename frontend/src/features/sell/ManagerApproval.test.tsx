@@ -11,6 +11,21 @@ const discount: Schemas['DiscountIn'] = { kind: 'percent', value: '10', reason: 
 const lines: Schemas['CartLineIn'][] = [{ product: 7, qty: '2.500', discount }]
 const problem: Schemas['ApprovalProblem'] = { code: 'approval_required', detail: 'Manager approval needed: discount above limit', approvals: [needed] }
 
+it('binds stock approval to exactly one count or delta, its original expected qty, reason and note', () => {
+  const stockNeeded = { ...needed, action: 'stock_adjust' as const }
+  const counted: Schemas['AdjustmentSpec'] = { product: 7, counted_qty: '8.000', expected_qty: '10.000', reason: 'count_correction', note: '' }
+  const delta: Schemas['AdjustmentSpec'] = { product: 7, delta: '-2.500', reason: 'damage', note: 'Broken packaging.' }
+  for (const spec of [counted, delta]) {
+    expect(approvalPayload(stockNeeded, [], null, undefined, undefined, spec)).toEqual({ action: 'stock_adjust', adjustment: spec })
+  }
+  expect(() => approvalPayload(stockNeeded, [])).toThrow(/adjustment changed/)
+  for (const invalid of [
+    { ...counted, expected_qty: undefined }, { ...counted, delta: '-1' }, { ...counted, counted_qty: '-1' },
+    { ...counted, product: 0 }, { ...counted, note: 'x'.repeat(201) }, { ...counted, counted_qty: '1e3' },
+    { ...delta, expected_qty: '10' }, { ...delta, delta: '1' }, { ...delta, delta: undefined },
+  ]) expect(() => approvalPayload(stockNeeded, [], null, undefined, undefined, invalid)).toThrow(/adjustment changed/)
+})
+
 it('binds register variance approval to the exact session, count and note', () => {
   const varianceSpec: Schemas['VarianceSpec'] = { session: 7, counted_cash: '159500.00', note: 'Counted twice; short cash.' }
   const varianceNeeded = { ...needed, action: 'register_variance' as const }

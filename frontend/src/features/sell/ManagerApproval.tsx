@@ -5,13 +5,14 @@ import { api, apiErrors, type Schemas } from '../../lib/api'
 import { formatDateTime, formatTZS } from '../../lib/format'
 import { approvalPayload, approversQuery, retryAt } from './approvals'
 
-export function ManagerApproval({ problem, needed, lines, saleDiscount, voidSpec, varianceSpec, name, progress, onApproved, onCancel, onInvalid }: {
+export function ManagerApproval({ problem, needed, lines, saleDiscount, voidSpec, varianceSpec, adjustmentSpec, name, progress, onApproved, onCancel, onInvalid }: {
   problem: Schemas['ApprovalProblem']
   needed: Schemas['NeededApproval']
   lines: Schemas['CartLineIn'][]
   saleDiscount?: Schemas['DiscountIn'] | null
   voidSpec?: Schemas['VoidSpec']
   varianceSpec?: Schemas['VarianceSpec']
+  adjustmentSpec?: Schemas['AdjustmentSpec']
   name: string
   progress: string
   onApproved: (token: string) => void | Promise<void>
@@ -74,7 +75,7 @@ export function ManagerApproval({ problem, needed, lines, saleDiscount, voidSpec
     const enteredPin = pin
     setPin('')
     try {
-      const payload = approvalPayload(needed, lines, saleDiscount, voidSpec, varianceSpec)
+      const payload = approvalPayload(needed, lines, saleDiscount, voidSpec, varianceSpec, adjustmentSpec)
       const response = await api.post<Schemas['Approval']>('/approvals', { ...payload, pin: enteredPin, approver: chosen.id })
       await onApproved(response.data.token)
     } catch (failure) {
@@ -96,12 +97,13 @@ export function ManagerApproval({ problem, needed, lines, saleDiscount, voidSpec
       <div className="checkout-heading"><h2 id="manager-approval-title">Manager approval</h2><button className={buttonClass} type="button" disabled={busy} onClick={onCancel}>Cancel</button></div>
       <p className="approval-notice">{problem.detail}</p>
       <p className="checkout-help">{progress}</p>
-      <div className="adjustment-context"><strong>{name}</strong><span>{needed.action === 'register_variance' ? `Counted ${formatTZS(varianceSpec?.counted_cash ?? '')}` : needed.action === 'void_sale' ? 'Void sale' : needed.action === 'price_override'
+      <div className="adjustment-context"><strong>{name}</strong><span>{needed.action === 'stock_adjust' ? adjustmentSpec?.counted_qty != null ? `Counted ${adjustmentSpec.counted_qty}; expected ${adjustmentSpec.expected_qty}` : `Change by ${adjustmentSpec?.delta}` : needed.action === 'register_variance' ? `Counted ${formatTZS(varianceSpec?.counted_cash ?? '')}` : needed.action === 'void_sale' ? 'Void sale' : needed.action === 'price_override'
         ? `Unit price ${formatTZS(lines[needed.line!]?.price_override?.unit_price ?? '')}`
         : adjustment && 'kind' in adjustment ? adjustment.kind === 'percent' ? `${adjustment.value}% discount` : `${formatTZS(adjustment.value)} discount` : ''}</span></div>
       {adjustment?.reason && <p className="approval-reason">Reason: {adjustment.reason}</p>}
       {voidSpec && <p className="approval-reason">Reason: {voidSpec.reason}</p>}
       {varianceSpec && <p className="approval-reason">Note: {varianceSpec.note}</p>}
+      {adjustmentSpec && <p className="approval-reason">Reason: {adjustmentSpec.reason.replaceAll('_', ' ')}{adjustmentSpec.note ? `. ${adjustmentSpec.note}` : ''}</p>}
       {approvers.isError && <Alert>{apiErrors(approvers.error).message} <button type="button" className="underline" onClick={() => void approvers.refetch()}>Retry approvers</button></Alert>}
       <Field label="Approver" error={fields.approver}>
         <select className={inputClass} value={approver} required disabled={busy || approvers.isPending} aria-invalid={Boolean(fields.approver)}
@@ -119,7 +121,7 @@ export function ManagerApproval({ problem, needed, lines, saleDiscount, voidSpec
       <p className="checkout-help">Enter the manager's 4-6 digit PIN. It is used only for this approval.</p>
       {error && <Alert>{error}</Alert>}
       {unlock && <p role="status" className="approval-notice">PIN locked. Try again after {formatDateTime(new Date(unlock).toISOString())} (EAT).</p>}
-      <button type="submit" className={`${primaryButtonClass} adjustment-submit`} disabled={busy || isLocked || !chosen}>{busy ? 'Approving...' : varianceSpec ? 'Approve and close register' : voidSpec ? 'Approve void' : 'Approve change'}</button>
+      <button type="submit" className={`${primaryButtonClass} adjustment-submit`} disabled={busy || isLocked || !chosen}>{busy ? 'Approving...' : adjustmentSpec ? 'Approve adjustment' : varianceSpec ? 'Approve and close register' : voidSpec ? 'Approve void' : 'Approve change'}</button>
     </form>
   </dialog>
 }

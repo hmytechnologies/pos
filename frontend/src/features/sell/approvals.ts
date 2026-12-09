@@ -1,6 +1,7 @@
 import { isAxiosError } from 'axios'
 import { queryOptions } from '@tanstack/react-query'
 import { api, type Schemas } from '../../lib/api'
+import { ADJUSTMENT_REASONS, STOCK_QUANTITY } from '../stock/adjustments'
 
 export const approversQuery = queryOptions({
   queryKey: ['approvers'],
@@ -15,7 +16,19 @@ export function approvalProblem(error: unknown): Schemas['ApprovalProblem'] | nu
     && typeof data.detail === 'string' && Array.isArray(data.approvals) && data.approvals.length ? data : null
 }
 
-export function approvalPayload(needed: Schemas['NeededApproval'], lines: Schemas['CartLineIn'][], saleDiscount?: Schemas['DiscountIn'] | null, voidSpec?: Schemas['VoidSpec'], varianceSpec?: Schemas['VarianceSpec']): Omit<Schemas['ApprovalRequest'], 'pin' | 'approver'> {
+export function approvalPayload(needed: Schemas['NeededApproval'], lines: Schemas['CartLineIn'][], saleDiscount?: Schemas['DiscountIn'] | null, voidSpec?: Schemas['VoidSpec'], varianceSpec?: Schemas['VarianceSpec'], adjustmentSpec?: Schemas['AdjustmentSpec']): Omit<Schemas['ApprovalRequest'], 'pin' | 'approver'> {
+  if (needed.action === 'stock_adjust') {
+    const counted = adjustmentSpec?.counted_qty != null
+    const delta = adjustmentSpec?.delta != null
+    if (!adjustmentSpec || !Number.isSafeInteger(adjustmentSpec.product) || adjustmentSpec.product < 1
+      || !Object.hasOwn(ADJUSTMENT_REASONS, adjustmentSpec.reason) || adjustmentSpec.note.length > 200
+      || counted === delta
+      || (counted && (!STOCK_QUANTITY.test(adjustmentSpec.counted_qty!) || Number(adjustmentSpec.counted_qty) < 0
+        || !STOCK_QUANTITY.test(adjustmentSpec.expected_qty ?? '')))
+      || (delta && (!STOCK_QUANTITY.test(adjustmentSpec.delta!) || adjustmentSpec.expected_qty != null
+        || (adjustmentSpec.reason !== 'count_correction' && Number(adjustmentSpec.delta) >= 0)))) throw new Error('The adjustment changed. Cancel and check the quantity again.')
+    return { action: 'stock_adjust', adjustment: adjustmentSpec }
+  }
   if (needed.action === 'register_variance') {
     if (!varianceSpec?.note.trim() || !Number.isSafeInteger(varianceSpec.session) || varianceSpec.session < 1
       || !/^\d{1,12}(?:\.\d{1,2})?$/.test(varianceSpec.counted_cash) || varianceSpec.note.length > 500) throw new Error('The count changed. Cancel and check the cash again.')
