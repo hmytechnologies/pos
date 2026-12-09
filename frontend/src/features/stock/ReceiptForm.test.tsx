@@ -18,7 +18,8 @@ function renderForm() {
     count: 1, next: null, previous: null,
     results: [{
       id: 1, name: 'Rice', sku: 'RICE-1', unit_code: 'piece', unit: 1, allows_fraction: false,
-      category: null, category_name: '', retail_price: '1500.00', last_cost: '900.00',
+      category: null, category_name: '', retail_price: '1500.00', wholesale_price: null, last_cost: '900.00',
+      purchase_unit: null, purchase_unit_code: '', conversion_factor: '1.000',
       min_stock: '0.000', tax_category: 'standard', is_active: true, barcodes: [],
     }],
   })
@@ -38,7 +39,7 @@ it('saves decimal strings as a draft and can add and remove delivery lines', asy
   expect(screen.queryByRole('combobox', { name: 'Product (line 2)' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Save draft' }))
   await waitFor(() => expect(post).toHaveBeenCalledWith('/inventory/receipts', {
-    supplier_name: 'Supplier', reference: '', lines: [{ product: 1, qty: '1.255', unit_cost: '900.50' }],
+    supplier_name: 'Supplier', reference: '', lines: [{ product: 1, qty: '1.255', unit_cost: '900.50', in_purchase_unit: false }],
   }))
 })
 

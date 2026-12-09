@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { cartLines, cartReducer, validQty, type SellProduct } from './cart'
 
 const product: SellProduct = {
-  id: 1, name: 'Rice', sku: 'RICE', retail_price: '4500.00', unit_code: 'kg',
+  id: 1, name: 'Rice', sku: 'RICE', retail_price: '4500.00', wholesale_price: null, unit_code: 'kg',
   allows_fraction: true, tax_category: 'standard', barcodes: ['123'], stock_qty: '25.000',
 }
 

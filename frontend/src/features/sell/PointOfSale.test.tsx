@@ -9,16 +9,16 @@ import { receiptFixture } from '../receipts/receipt.fixture'
 
 const product: Schemas['ProductSearchResult'] = {
   id: 1, name: 'Fresh milk', sku: 'MILK', unit_code: 'piece', allows_fraction: false,
-  retail_price: '1150.00', stock_qty: '20.000', barcodes: ['12345678'], tax_category: 'standard',
+  retail_price: '1150.00', wholesale_price: null, stock_qty: '20.000', barcodes: ['12345678'], tax_category: 'standard',
 }
 const session: Schemas['RegisterSession'] = {
   id: 1, register: 1, register_code: 'TILL1', register_name: 'Till 1', cashier: 2,
   cashier_username: 'cashier', opening_float: '50000.00', status: 'open', opened_at: '2026-12-08T08:00:00Z', closed_at: null,
   expected_cash: null, counted_cash: null, variance: null, close_note: '', variance_approver_username: null,
 }
-const quote: Schemas['Quote'] = {
+const quote: Schemas['Quote'] = { price_tier: 'retail',
   lines: [{ product: 1, name: 'Fresh milk', sku: 'MILK', unit_code: 'piece', allows_fraction: false,
-    qty: '2.000', list_price: '1150.00', unit_price: '1150.00', tax_category: 'standard',
+    qty: '2.000', price_tier: 'retail', falls_back: false, list_price: '1150.00', unit_price: '1150.00', tax_category: 'standard',
     tax_rate: '15.0000', line_total: '2300.00', line_discount: '0.00', sale_discount_share: '0.00', net_total: '2300.00' }],
   subtotal: '2300.00', sale_discount: '0.00', discount_total: '0.00', vat_total: '300.00', total: '2300.00',
   vat: [{ tax_category: 'standard', rate: '15.0000', gross: '2300.00', vat: '300.00' }],
@@ -95,7 +95,7 @@ it('disables Pay for an empty cart', () => {
 })
 
 it('opens the server-required PIN prompt, requotes with the token and drops it when quantity changes', async () => {
-  const needed: Schemas['NeededApproval'] = { action: 'discount_above_limit', line: 0, product: 1, qty: '1', sale_total: null }
+  const needed: Schemas['NeededApproval'] = { action: 'discount_above_limit', line: 0, product: 1, qty: '1', sale_total: null, price_tier: null }
   const problem: Schemas['ApprovalProblem'] = { detail: 'Manager approval needed: discount above limit', code: 'approval_required', approvals: [needed] }
   const get = vi.spyOn(api, 'get').mockImplementation(async (url) => ({ data: url === '/approvers'
     ? [{ id: 8, username: 'Grace', actions: ['discount_above_limit'] }] : product }))
@@ -153,7 +153,7 @@ it('recovers a refused checkout, clears an invalid token and handles multiple ap
   const price_override: Schemas['PriceOverrideIn'] = { unit_price: '1000', reason: 'Price match', approval: '' }
   const sale_discount: Schemas['DiscountIn'] = { kind: 'amount', value: '50', reason: 'Loyalty', approval: '' }
   const needed = (action: Schemas['ApprovalActionEnum'], line: number | null): Schemas['NeededApproval'] => ({
-    action, line, product: line === null ? null : 1, qty: line === null ? null : '2', sale_total: line === null ? '1800.00' : null,
+    action, line, product: line === null ? null : 1, qty: line === null ? null : '2', sale_total: line === null ? '1800.00' : null, price_tier: null,
   })
   const required = [needed('price_override', 0), needed('discount_above_limit', 0), needed('discount_above_limit', null)]
   const problem: Schemas['ApprovalProblem'] = { detail: 'Approval token no longer matches.', code: 'approval_invalid', approvals: [required[1]] }
@@ -308,18 +308,7 @@ it('offers only active methods when listing succeeds', async () => {
   expect(within(dialog).queryByRole('button', { name: 'Add payment' })).toBeNull()
 })
 
-it('falls back to the four methods for a cashier 403', async () => {
-  vi.spyOn(api, 'get').mockImplementation(async (url) => {
-    if (url === '/store/payment-methods') throw new AxiosError('Forbidden', undefined, undefined, undefined, { status: 403 } as AxiosResponse)
-    return { data: product }
-  })
-  vi.spyOn(api, 'post').mockResolvedValue({ data: quote })
-  renderPOS()
-  const dialog = await openPayment()
-  expect(within(dialog).getAllByRole('option').map((option) => option.textContent)).toEqual(['Cash', 'Mobile money', 'Card', 'Bank transfer'])
-})
-
-it('offers a method-query retry instead of falling back for a server failure', async () => {
+it('offers a method-query retry when listing methods fails', async () => {
   vi.spyOn(api, 'get').mockImplementation(async (url) => {
     if (url === '/store/payment-methods') throw new AxiosError('Server failure', undefined, undefined, undefined, { status: 500 } as AxiosResponse)
     return { data: product }

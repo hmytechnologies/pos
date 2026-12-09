@@ -29,7 +29,7 @@ export function ReceiptForm() {
       <p className="mt-1.5 mb-5 text-xs leading-relaxed text-muted">Save the delivery as a draft. Stock changes only when you confirm the receipt.</p>
       <form className="grid gap-5" onSubmit={(event) => {
         event.preventDefault()
-        save.mutate({ supplier_name: supplier.trim(), reference: reference.trim(), lines: lines.map((line) => ({ product: Number(line.product), qty: line.qty, unit_cost: line.unit_cost })) }, {
+        save.mutate({ supplier_name: supplier.trim(), reference: reference.trim(), lines: lines.map((line) => ({ product: Number(line.product), qty: line.qty, unit_cost: line.unit_cost, in_purchase_unit: false })) }, {
           onSuccess: (receipt) => { void navigate({ to: '/stock/receipts/$receiptId', params: { receiptId: receipt.id } }) },
         })
       }}>
