@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
-import { Alert, buttonClass, inputClass, primaryButtonClass } from '../../components/ui'
+import { Alert, buttonClass, Field, inputClass, primaryButtonClass } from '../../components/ui'
 import { apiErrors, type Schemas } from '../../lib/api'
 import { formatTZS } from '../../lib/format'
 import { Receipt } from '../receipts/Receipt'
@@ -13,6 +13,7 @@ import { cartLines, type CartLine } from './cart'
 import { approvalProblem } from './approvals'
 import { checkoutRequest, clearPendingCheckout, prepareCheckout, type PendingCheckout } from './pendingCheckout'
 import { PAYMENT_LABELS, remainingBalance } from './payments'
+import { BUYER_ID_LABELS, EMPTY_BUYER, type Buyer } from './buyer'
 
 function checkoutError(error: unknown, cart: CartLine[]) {
   if (isAxiosError(error) && error.response?.data?.lines && typeof error.response.data.lines === 'object') {
@@ -26,7 +27,7 @@ function checkoutError(error: unknown, cart: CartLine[]) {
   return errors.message ?? (Object.values(errors.fields).join(' ') || 'Could not complete the sale. Try again.')
 }
 
-export function Checkout({ session, cart, saleDiscount, total, refreshing, quoteReady, recovery, onCancel, onComplete, onNewSale, onRequote, onApproval }: {
+export function Checkout({ session, cart, saleDiscount, total, refreshing, quoteReady, recovery, initialBuyer = EMPTY_BUYER, onCancel, onComplete, onNewSale, onRequote, onApproval }: {
   session: number
   cart: CartLine[]
   saleDiscount?: Schemas['DiscountIn'] | null
@@ -34,6 +35,7 @@ export function Checkout({ session, cart, saleDiscount, total, refreshing, quote
   refreshing: boolean
   quoteReady: boolean
   recovery: PendingCheckout | null
+  initialBuyer?: Buyer
   onCancel: () => void
   onComplete: () => void
   onNewSale: () => void
@@ -47,6 +49,10 @@ export function Checkout({ session, cart, saleDiscount, total, refreshing, quote
   const inFlight = useRef(false)
   const [payments, setPayments] = useState<Schemas['PaymentIn'][]>(recovery?.payments ?? [{ method: 'cash', tendered: '', reference: '' }])
   const [fields, setFields] = useState<Record<string, string>>({})
+  const [buyer, setBuyer] = useState<Buyer>(recovery ? {
+    buyer_name: recovery.buyer_name, buyer_id_type: recovery.buyer_id_type, buyer_id_number: recovery.buyer_id_number,
+  } : initialBuyer)
+  const [buyerOpen, setBuyerOpen] = useState(false)
   const [pending, setPending] = useState(recovery)
   const [error, setError] = useState('')
   const [uncertain, setUncertain] = useState(Boolean(recovery))
@@ -112,20 +118,24 @@ export function Checkout({ session, cart, saleDiscount, total, refreshing, quote
     if (inFlight.current || busy || sale || (!pending && !quoteReady)) return
     if (!pending) {
       const missing: Record<string, string> = {}
+      if (buyer.buyer_id_type && !buyer.buyer_id_number.trim()) missing.buyer_id_number = 'Enter the buyer ID number.'
+      if (buyer.buyer_id_number.trim() && !buyer.buyer_id_type) missing.buyer_id_type = 'Choose the buyer ID type.'
       payments.forEach((payment, index) => {
         if (!payment.tendered.trim()) missing[`${index}.tendered`] = 'Enter the amount received in TZS.'
         if (payment.method !== 'cash' && !payment.reference.trim()) missing[`${index}.reference`] = 'Enter the payment reference.'
       })
       if (Object.keys(missing).length) {
+        if (missing.buyer_id_type || missing.buyer_id_number) setBuyerOpen(true)
         setFields(missing)
-        setError('Check the payment details.')
+        setError(missing.buyer_id_type || missing.buyer_id_number ? 'Check the buyer details.' : 'Check the payment details.')
         return
       }
     }
     let attempt: PendingCheckout
     try {
       attempt = pending ?? prepareCheckout(session, recovery?.lines ?? cartLines(cart),
-        payments.map((payment) => ({ ...payment, tendered: payment.tendered.trim(), reference: payment.reference.trim() })), total, saleDiscount)
+        payments.map((payment) => ({ ...payment, tendered: payment.tendered.trim(), reference: payment.reference.trim() })), total, saleDiscount,
+        { ...buyer, buyer_name: buyer.buyer_name.trim(), buyer_id_number: buyer.buyer_id_number.trim() })
     } catch {
       setError('Payment could not be saved safely on this till. Enable session storage and try again.')
       return
@@ -153,6 +163,11 @@ export function Checkout({ session, cart, saleDiscount, total, refreshing, quote
       const noResponse = isAxiosError(failure) && !failure.response
       const unknownResult = noResponse || !isAxiosError(failure) || (failure.response?.status ?? 500) >= 500
       setUncertain(unknownResult)
+      const buyerFields = Object.fromEntries(Object.entries(apiErrors(failure).fields).filter(([field]) => field.startsWith('buyer_')))
+      if (Object.keys(buyerFields).length) {
+        setFields(buyerFields)
+        setBuyerOpen(true)
+      }
       const paymentErrors = isAxiosError(failure) ? failure.response?.data?.payments : null
       const hasPaymentFields = paymentErrors && typeof paymentErrors === 'object'
         && Object.values(paymentErrors).some((value) => value && typeof value === 'object')
@@ -268,6 +283,19 @@ export function Checkout({ session, cart, saleDiscount, total, refreshing, quote
           setError('')
           requestAnimationFrame(() => dialog.current?.querySelector<HTMLElement>(`#payment-${payments.length}-amount`)?.focus())
         }}>Add payment</button>}
+        <details className="checkout-buyer" open={buyerOpen} onToggle={(event) => setBuyerOpen(event.currentTarget.open)}>
+          <summary className="text-xs font-bold cursor-pointer">Buyer details <span className="font-normal text-muted">(optional)</span></summary>
+          <div className="mt-3 grid gap-3">
+            <Field label="Buyer name" error={fields.buyer_name}><input className={inputClass} value={buyer.buyer_name} maxLength={200} readOnly={uncertain || busy}
+              aria-invalid={Boolean(fields.buyer_name)} onChange={(event) => setBuyer({ ...buyer, buyer_name: event.target.value })} /></Field>
+            <Field label="Buyer ID type" error={fields.buyer_id_type}><select className={inputClass} value={buyer.buyer_id_type} disabled={uncertain || busy}
+              aria-invalid={Boolean(fields.buyer_id_type)} onChange={(event) => setBuyer({ ...buyer, buyer_id_type: event.target.value as Buyer['buyer_id_type'] })}>
+              <option value="">No ID</option>{Object.entries(BUYER_ID_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select></Field>
+            <Field label="Buyer ID number" error={fields.buyer_id_number}><input className={inputClass} value={buyer.buyer_id_number} maxLength={50} readOnly={uncertain || busy}
+              aria-invalid={Boolean(fields.buyer_id_number)} onChange={(event) => setBuyer({ ...buyer, buyer_id_number: event.target.value })} /></Field>
+          </div>
+        </details>
         <div className="checkout-balance" role="status"><span>Remaining balance</span><strong>{remaining === null ? 'Check amounts' : formatTZS(remaining)}</strong></div>
         <p className="checkout-help">Display only. Final amounts and any cash change are confirmed when the sale completes.</p>
         {error && <div id="checkout-error"><Alert>{error}</Alert></div>}

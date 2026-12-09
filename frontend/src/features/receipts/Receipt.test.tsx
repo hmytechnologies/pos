@@ -5,6 +5,15 @@ import { receiptFixture } from './receipt.fixture'
 
 afterEach(cleanup)
 
+it('prints a voided status and buyer identity while leaving ordinary receipts uncluttered', () => {
+  render(<Receipt receipt={{ ...receiptFixture, status: 'voided', buyer_name: 'Zanzibar Supplies', buyer_id_type: 'tin', buyer_id_number: '987654321' }} />)
+  expect(screen.getByText('VOIDED')).toBeDefined()
+  expect(screen.getByText('Zanzibar Supplies')).toBeDefined()
+  const buyer = screen.getByLabelText('Buyer details')
+  expect(within(buyer).getByText('TIN')).toBeDefined()
+  expect(within(buyer).getByText('987654321')).toBeDefined()
+})
+
 it('prints the notice twice, the server date unchanged and exact monetary strings', () => {
   render(<Receipt receipt={receiptFixture} />)
   expect(screen.getAllByText('NOT A FISCAL RECEIPT')).toHaveLength(2)

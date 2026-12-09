@@ -407,6 +407,8 @@
   background: rgb(16 61 93 / 30%);
 }
 
+.checkout-buyer { margin-top: 20px; padding-block: 16px; border-block: 1px solid var(--color-line); }
+
 .checkout-heading {
   display: flex;
   align-items: center;

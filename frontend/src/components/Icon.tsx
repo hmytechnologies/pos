@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 const paths = {
   store: <path d="M3 10v10h18V10M2 10l2-7h16l2 7M2 10a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0M9 20v-7h6v7M7 3l-1 7M17 3l1 7" />,
   checkout: <path d="M4 20h16M5 20v-7h14v7M7 13l-2-3h14l-2 3M8 10V4h8v6M10 7h4M8 17h.01M12 17h4" />,
+  receipt: <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3ZM9 7h6M9 11h6M9 15h3" />,
   search: <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4.5 4.5" /></>,
   grid: (
     <>

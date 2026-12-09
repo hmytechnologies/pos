@@ -1,5 +1,6 @@
 import type { Schemas } from '../../lib/api'
 import { CATEGORIES } from '../settings/labels'
+import { BUYER_ID_LABELS } from '../sell/buyer'
 import './receipt.css'
 
 const METHODS: Record<Schemas['PaymentMethodTypeEnum'], string> = {
@@ -12,6 +13,7 @@ const METHODS: Record<Schemas['PaymentMethodTypeEnum'], string> = {
 export function Receipt({ receipt }: { receipt: Schemas['SaleReceipt'] }) {
   return (
     <article className="receipt" aria-label={`Receipt ${receipt.sale_number}`}>
+      {receipt.status === 'voided' && <p className="receipt-copy">VOIDED</p>}
       <p className="receipt-notice">{receipt.notice}</p>
       {receipt.copy_label && <p className="receipt-copy">{receipt.copy_label}</p>}
       <header className="receipt-store">
@@ -27,6 +29,10 @@ export function Receipt({ receipt }: { receipt: Schemas['SaleReceipt'] }) {
         <div><dt>Issued</dt><dd data-receipt-issued>{receipt.issued_at}</dd></div>
         <div><dt>Cashier</dt><dd data-receipt-cashier>{receipt.cashier}</dd></div>
       </dl>
+      {(receipt.buyer_name || receipt.buyer_id_type || receipt.buyer_id_number) && <dl className="receipt-section receipt-meta" aria-label="Buyer details">
+        {receipt.buyer_name && <div><dt>Buyer</dt><dd>{receipt.buyer_name}</dd></div>}
+        {(receipt.buyer_id_type || receipt.buyer_id_number) && <div><dt>{receipt.buyer_id_type ? BUYER_ID_LABELS[receipt.buyer_id_type] : 'ID'}</dt><dd>{receipt.buyer_id_number}</dd></div>}
+      </dl>}
       <section className="receipt-section" aria-label="Items">
         <p className="receipt-currency">Amounts in TZS</p>
         <ol className="receipt-items">

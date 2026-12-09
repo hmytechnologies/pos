@@ -304,8 +304,56 @@ it('offers only active methods when listing succeeds', async () => {
   vi.spyOn(api, 'post').mockResolvedValue({ data: quote })
   renderPOS()
   const dialog = await openPayment()
-  expect(within(dialog).getAllByRole('option').map((option) => option.textContent)).toEqual(['Cash'])
+  expect(within(within(dialog).getByRole('combobox', { name: 'Method' })).getAllByRole('option').map((option) => option.textContent)).toEqual(['Cash'])
   expect(within(dialog).queryByRole('button', { name: 'Add payment' })).toBeNull()
+})
+
+it('keeps buyer details collapsed without stealing payment focus and validates paired ID fields', async () => {
+  const requests: Schemas['CheckoutRequest'][] = []
+  vi.spyOn(api, 'post').mockImplementation(async (url, body) => {
+    if (url === '/cart/quote') return { data: quote }
+    requests.push(body as Schemas['CheckoutRequest'])
+    throw new AxiosError('Network Error')
+  })
+  renderPOS()
+  const dialog = await openPayment()
+  const details = dialog.querySelector('details')!
+  expect(details.open).toBe(false)
+  const amount = within(dialog).getByLabelText('Cash received (TZS)')
+  expect(document.activeElement).toBe(amount)
+  fireEvent.change(amount, { target: { value: '5000' } })
+  details.open = true
+  fireEvent(details, new Event('toggle'))
+  fireEvent.change(within(dialog).getByLabelText('Buyer name'), { target: { value: 'Zanzibar Supplies' } })
+  fireEvent.change(within(dialog).getByLabelText('Buyer ID number'), { target: { value: '123456789' } })
+  fireEvent.submit(amount.closest('form')!)
+  expect(await within(dialog).findByText('Choose the buyer ID type.')).toBeDefined()
+  expect(requests).toHaveLength(0)
+  fireEvent.change(within(dialog).getByLabelText(/^Buyer ID type/), { target: { value: 'tin' } })
+  fireEvent.submit(amount.closest('form')!)
+  expect(await within(dialog).findByRole('button', { name: 'Retry' })).toBeDefined()
+  expect(requests[0]).toMatchObject({ buyer_name: 'Zanzibar Supplies', buyer_id_type: 'tin', buyer_id_number: '123456789' })
+  expect((within(dialog).getByLabelText('Buyer name') as HTMLInputElement).readOnly).toBe(true)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Retry' }))
+  await waitFor(() => expect(requests).toHaveLength(2))
+  expect(requests[1]).toEqual(requests[0])
+})
+
+it('shows server buyer field errors inline and reopens the optional section', async () => {
+  vi.spyOn(api, 'post').mockImplementation(async (url) => {
+    if (url === '/cart/quote') return { data: quote }
+    throw new AxiosError('Bad request', undefined, undefined, undefined, {
+      status: 400, data: { buyer_id_number: ['Buyer ID was refused.'] },
+    } as AxiosResponse)
+  })
+  renderPOS()
+  const dialog = await openPayment()
+  const amount = within(dialog).getByLabelText('Cash received (TZS)')
+  fireEvent.change(amount, { target: { value: '5000' } })
+  fireEvent.submit(amount.closest('form')!)
+  await waitFor(() => expect(within(dialog).getByLabelText(/^Buyer ID number/).getAttribute('aria-invalid')).toBe('true'))
+  expect(dialog.querySelector('details')!.open).toBe(true)
+  expect(sessionStorage.getItem('pos.checkout')).toBeNull()
 })
 
 it('offers a method-query retry when listing methods fails', async () => {

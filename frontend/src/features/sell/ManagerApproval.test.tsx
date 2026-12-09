@@ -14,6 +14,12 @@ const httpError = (status: number, data: unknown, headers = {}) => new AxiosErro
   status, statusText: '', data, headers, config: { headers: new AxiosHeaders() },
 })
 
+it('binds void approval to the exact sale and reason without cart fields', () => {
+  const voidSpec = { sale: 21, reason: 'Wrong item scanned' }
+  expect(approvalPayload({ ...needed, action: 'void_sale' }, [], null, voidSpec)).toEqual({ action: 'void_sale', void: voidSpec })
+  expect(() => approvalPayload({ ...needed, action: 'void_sale' }, [])).toThrow(/sale changed/)
+})
+
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', '') }
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open') }
