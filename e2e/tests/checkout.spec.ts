@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { closeTill } from './till'
 
 const owner = process.env.E2E_OWNER ?? 'owner'
 const ownerPassword = process.env.E2E_OWNER_PASSWORD ?? 'owner-pass-1234'
@@ -76,6 +77,7 @@ test('cashier completes one cash sale, receives change and starts a fresh sale',
   await search.fill(sku)
   await search.press('Enter')
   await expect(page.getByRole('list', { name: 'Product results' })).toContainText('8 piece in stock')
+  await closeTill(page)
   await page.getByRole('button', { name: 'Sign out' }).click()
   await page.getByLabel('Username or phone').fill(owner)
   await page.getByLabel('Password', { exact: true }).fill(ownerPassword)

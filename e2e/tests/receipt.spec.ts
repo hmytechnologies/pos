@@ -1,4 +1,7 @@
 import { expect, test } from '@playwright/test'
+import { closeTill } from './till'
+
+test.afterEach(({ page }) => closeTill(page))
 
 const owner = process.env.E2E_OWNER ?? 'owner'
 const ownerPassword = process.env.E2E_OWNER_PASSWORD ?? 'owner-pass-1234'
