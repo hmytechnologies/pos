@@ -227,7 +227,7 @@ def test_approval_request_must_describe_what_is_approved(cashier_client, manager
 def test_approvers_lists_users_with_a_pin_and_what_they_approve(cashier_client, owner, manager):
     with_pin(owner)
     rows = cashier_client.get("/api/approvers").json()
-    every = ["discount_above_limit", "price_override", "void_sale"]
+    every = ["discount_above_limit", "price_override", "void_sale", "register_variance"]
     assert {r["username"]: r["actions"] for r in rows} == {
         owner.username: every,
         manager.username: every,

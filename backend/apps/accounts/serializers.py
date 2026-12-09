@@ -184,6 +184,16 @@ class VoidSpecSerializer(serializers.Serializer[Any]):
     reason = serializers.CharField(max_length=200)
 
 
+class VarianceSpecSerializer(serializers.Serializer[Any]):
+    session = serializers.IntegerField(
+        min_value=1,
+        help_text="Id of your open session. The approval also covers its expected cash as of "
+        "now, so a sale or void before the close makes it fail.",
+    )
+    counted_cash = serializers.DecimalField(**_MONEY, min_value=0)
+    note = serializers.CharField(max_length=500, help_text="Why the cash is over or short.")
+
+
 class ApprovalRequestSerializer(serializers.Serializer[Any]):
     """What the manager approves must match, value for value, what the till then sends
     with the cart or the void: the same product, discount, price or sale, and reason."""
@@ -218,19 +228,43 @@ class ApprovalRequestSerializer(serializers.Serializer[Any]):
         help_text="For a void_sale approval: the sale and the reason, as the void request "
         "sends them. Nothing else is given with it.",
     )
+    variance = VarianceSpecSerializer(
+        required=False,
+        allow_null=True,
+        help_text="For a register_variance approval: the session, counted cash and note, as "
+        "the close request sends them. Nothing else is given with it.",
+    )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        if attrs["action"] == ApprovalAction.VOID_SALE:
-            if attrs.get("void") is None:
-                raise serializers.ValidationError({"void": ["Give the sale and the reason."]})
-            for name in ("product", "qty", "sale_total", "discount", "price_override"):
-                if attrs.get(name) is not None:
+        own = {ApprovalAction.VOID_SALE: "void", ApprovalAction.REGISTER_VARIANCE: "variance"}
+        spec = own.get(attrs["action"])
+        if spec is not None:
+            if attrs.get(spec) is None:
+                need = (
+                    "the sale and the reason" if spec == "void" else "the session, count and note"
+                )
+                raise serializers.ValidationError({spec: [f"Give {need}."]})
+            names = (
+                "product",
+                "qty",
+                "sale_total",
+                "discount",
+                "price_override",
+                "void",
+                "variance",
+            )
+            for name in names:
+                if name != spec and attrs.get(name) is not None:
                     raise serializers.ValidationError(
-                        {name: ["A void approval names only the sale and the reason."]}
+                        {name: [f"A {attrs['action']} approval gives only `{spec}`."]}
                     )
             return attrs
         if attrs.get("void") is not None:
             raise serializers.ValidationError({"void": ["Only a void approval names a sale."]})
+        if attrs.get("variance") is not None:
+            raise serializers.ValidationError(
+                {"variance": ["Only a register_variance approval names a session."]}
+            )
         discount, override = attrs.get("discount"), attrs.get("price_override")
         if attrs.get("product") is not None:
             if attrs.get("qty") is None:
@@ -264,7 +298,8 @@ class ApprovalRequestSerializer(serializers.Serializer[Any]):
 
 class ApprovalSerializer(serializers.Serializer[Any]):
     token = serializers.CharField(
-        help_text="Send it with the discount, price override or void it approves. Single use; "
+        help_text="Send it with the discount, price override, void or register close it "
+        "approves. Single use; "
         f"expires after {APPROVAL_TTL.seconds // 60} minutes."
     )
     action = serializers.ChoiceField(choices=ApprovalAction.choices)

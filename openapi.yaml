@@ -7,7 +7,8 @@ paths:
     post:
       operationId: approvals_create
       description: |-
-        A manager approves one discount, price override or void with their PIN (D4).
+        A manager approves one discount, price override, void or register variance with
+        their PIN (D4).
 
         Five wrong PINs within 5 minutes lock that manager's PIN for 15 minutes.
       tags:
@@ -634,8 +635,61 @@ paths:
                   $ref: '#/components/schemas/ProductSearchResult'
           description: ''
   /api/register-sessions:
+    get:
+      operationId: register_sessions_list
+      description: |-
+        Session history, newest first. Cashiers see only their own sessions; users with
+        view_reports see everyone's.
+      parameters:
+      - in: query
+        name: cashier
+        schema:
+          type: integer
+          minimum: 1
+        description: User id. Users who see only their own sessions get nothing for
+          anyone else.
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+        description: First EAT day opened, inclusive.
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+        description: Last EAT day opened, inclusive.
+      - in: query
+        name: register
+        schema:
+          type: integer
+          minimum: 1
+      - in: query
+        name: status
+        schema:
+          enum:
+          - open
+          - closed
+          type: string
+          minLength: 1
+        description: |-
+          * `open` - Open
+          * `closed` - Closed
+      tags:
+      - register-sessions
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedRegisterSessionList'
+          description: ''
     post:
       operationId: register_sessions_create
+      description: Open a session on a till with the counted opening float (FR-050).
       tags:
       - register-sessions
       requestBody:
@@ -661,6 +715,114 @@ paths:
           description: ''
         '409':
           description: You already have an open session, or the till is in use
+  /api/register-sessions/{id}:
+    get:
+      operationId: register_sessions_retrieve
+      description: One session; a closed one comes with its closing summary, for reprinting.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - register-sessions
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterSessionDetail'
+          description: ''
+        '404':
+          description: No such session, or not one of yours
+  /api/register-sessions/{id}/close:
+    post:
+      operationId: register_sessions_close_create
+      description: |-
+        Close your session with the counted cash (FR-053..055). It becomes read-only and
+        its closing summary is frozen. A variance above the threshold needs a note and,
+        unless you hold approve, a manager's register_variance approval.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - register-sessions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionClose'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SessionClose'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SessionClose'
+        required: true
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterSessionDetail'
+          description: ''
+        '400':
+          description: Bad count, or a note is needed for the variance
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalProblem'
+          description: A manager's approval of the variance is needed (ask for a register_variance
+            approval with POST /api/approvals and resend with its token), the token
+            was refused, or the session is someone else's
+        '404':
+          description: No such session, or not one of yours
+        '409':
+          description: The session is already closed
+  /api/register-sessions/{id}/x-report:
+    get:
+      operationId: register_sessions_x_report_retrieve
+      description: |-
+        Running totals of an open session (FR-052); the session stays open. With
+        counted_cash it also gives the variance the close screen shows.
+      parameters:
+      - in: query
+        name: counted_cash
+        schema:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        description: 'Optional: the cash counted so far. The report then gives the
+          variance and whether closing with it needs a note and a manager''s approval.'
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - register-sessions
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/XReport'
+          description: ''
+        '404':
+          description: No such session, or not one of yours
+        '409':
+          description: The session is closed; read its closing summary
   /api/register-sessions/current:
     get:
       operationId: register_sessions_current_retrieve
@@ -1385,8 +1547,8 @@ components:
       properties:
         token:
           type: string
-          description: Send it with the discount, price override or void it approves.
-            Single use; expires after 15 minutes.
+          description: Send it with the discount, price override, void or register
+            close it approves. Single use; expires after 15 minutes.
         action:
           $ref: '#/components/schemas/ApprovalActionEnum'
         approver:
@@ -1407,11 +1569,13 @@ components:
       - discount_above_limit
       - price_override
       - void_sale
+      - register_variance
       type: string
       description: |-
         * `discount_above_limit` - Discount above limit
         * `price_override` - Price override
         * `void_sale` - Void sale
+        * `register_variance` - Register variance
     ApprovalProblem:
       type: object
       description: 403 from the quote or checkout when a manager's approval is missing
@@ -1493,6 +1657,13 @@ components:
           nullable: true
           description: 'For a void_sale approval: the sale and the reason, as the
             void request sends them. Nothing else is given with it.'
+        variance:
+          allOf:
+          - $ref: '#/components/schemas/VarianceSpec'
+          nullable: true
+          description: 'For a register_variance approval: the session, counted cash
+            and note, as the close request sends them. Nothing else is given with
+            it.'
       required:
       - action
       - approver
@@ -1633,6 +1804,121 @@ components:
       - idempotency_key
       - lines
       - payments
+    ClosingSummary:
+      type: object
+      description: The closing summary, frozen at close and printed on 80mm paper
+        (fiscal-ready 8).
+      properties:
+        opening_float:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        cash_received:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: Cash customers handed over, before change.
+        change_given:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        cash_voided:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: Cash paid back by voids done in this session.
+        expected_cash:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: Float + cash received - change given - cash voided.
+        sale_count:
+          type: integer
+          description: Sales made in this session, including any voided since.
+        sales_total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        void_count:
+          type: integer
+          description: Voids done in this session.
+        voids_total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        net_total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: sales_total - voids_total.
+        by_method:
+          type: array
+          items:
+            $ref: '#/components/schemas/MethodTotal'
+        by_tax:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaxTotal'
+        store_name:
+          type: string
+        branch_code:
+          type: string
+        register_code:
+          type: string
+        register_name:
+          type: string
+        cashier:
+          type: string
+          description: Username of the cashier.
+        opened_at:
+          type: string
+          format: date-time
+        closed_at:
+          type: string
+          format: date-time
+        counted_cash:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        variance:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        variance_threshold:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: As it was at close.
+        close_note:
+          type: string
+        variance_approver:
+          type: string
+          description: Username; empty when no approval was needed.
+      required:
+      - branch_code
+      - by_method
+      - by_tax
+      - cash_received
+      - cash_voided
+      - cashier
+      - change_given
+      - close_note
+      - closed_at
+      - counted_cash
+      - expected_cash
+      - net_total
+      - opened_at
+      - opening_float
+      - register_code
+      - register_name
+      - sale_count
+      - sales_total
+      - store_name
+      - variance
+      - variance_approver
+      - variance_threshold
+      - void_count
+      - voids_total
     DiscountIn:
       type: object
       properties:
@@ -1757,6 +2043,33 @@ components:
       required:
       - identifier
       - password
+    MethodTotal:
+      type: object
+      properties:
+        method:
+          $ref: '#/components/schemas/PaymentMethodTypeEnum'
+        name:
+          type: string
+        received:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: Applied to this session's sales (cash after change).
+        reversed:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: Paid back by voids in this session.
+        net:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+      required:
+      - method
+      - name
+      - net
+      - received
+      - reversed
     Movement:
       type: object
       properties:
@@ -1921,6 +2234,26 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Receipt'
+        count:
+          type: integer
+        next:
+          type: string
+          nullable: true
+        previous:
+          type: string
+          nullable: true
+      required:
+      - count
+      - next
+      - previous
+      - results
+    PaginatedRegisterSessionList:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/RegisterSession'
         count:
           type: integer
         next:
@@ -2778,10 +3111,43 @@ components:
           format: date-time
           readOnly: true
           nullable: true
+        expected_cash:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+          description: Set at close; null while open.
+        counted_cash:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+          description: Set at close; null while open.
+        variance:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+          description: Counted minus expected cash. Set at close.
+        close_note:
+          type: string
+          readOnly: true
+        variance_approver_username:
+          type: string
+          readOnly: true
+          nullable: true
+          description: Who accepted a variance above the threshold; null when none
+            was needed.
       required:
       - cashier
       - cashier_username
+      - close_note
       - closed_at
+      - counted_cash
+      - expected_cash
       - id
       - opened_at
       - opening_float
@@ -2789,6 +3155,100 @@ components:
       - register_code
       - register_name
       - status
+      - variance
+      - variance_approver_username
+    RegisterSessionDetail:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        register:
+          type: integer
+          readOnly: true
+        register_code:
+          type: string
+          readOnly: true
+        register_name:
+          type: string
+          readOnly: true
+        cashier:
+          type: integer
+          readOnly: true
+        cashier_username:
+          type: string
+          readOnly: true
+        opening_float:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/SessionStatusEnum'
+          readOnly: true
+          default: open
+        opened_at:
+          type: string
+          format: date-time
+          readOnly: true
+        closed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        expected_cash:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+          description: Set at close; null while open.
+        counted_cash:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+          description: Set at close; null while open.
+        variance:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+          description: Counted minus expected cash. Set at close.
+        close_note:
+          type: string
+          readOnly: true
+        variance_approver_username:
+          type: string
+          readOnly: true
+          nullable: true
+          description: Who accepted a variance above the threshold; null when none
+            was needed.
+        summary:
+          allOf:
+          - $ref: '#/components/schemas/ClosingSummary'
+          nullable: true
+          readOnly: true
+      required:
+      - cashier
+      - cashier_username
+      - close_note
+      - closed_at
+      - counted_cash
+      - expected_cash
+      - id
+      - opened_at
+      - opening_float
+      - register
+      - register_code
+      - register_name
+      - status
+      - summary
+      - variance
+      - variance_approver_username
     RoleEnum:
       enum:
       - owner
@@ -3220,6 +3680,26 @@ components:
       - register_session
       - status
       - total
+    SessionClose:
+      type: object
+      properties:
+        counted_cash:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        note:
+          type: string
+          default: ''
+          description: Needed when the variance is above the threshold.
+          maxLength: 500
+        approval:
+          type: string
+          default: ''
+          description: 'When the X-report says needs_approval: token from POST /api/approvals
+            (register_variance) for this session, count and note.'
+          maxLength: 100
+      required:
+      - counted_cash
     SessionOpen:
       type: object
       properties:
@@ -3418,6 +3898,50 @@ components:
       - id
       - jurisdiction
       - rate
+    TaxTotal:
+      type: object
+      properties:
+        tax_category:
+          $ref: '#/components/schemas/TaxCategoryEnum'
+        rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,4})?$
+        gross:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: VAT-inclusive, after discounts, of the sales made in this session.
+        vat:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        voided_gross:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: Of the sales voided in this session.
+        voided_vat:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        net_gross:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        net_vat:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+      required:
+      - gross
+      - net_gross
+      - net_vat
+      - rate
+      - tax_category
+      - vat
+      - voided_gross
+      - voided_vat
     Unit:
       type: object
       properties:
@@ -3530,6 +4054,26 @@ components:
       - password
       - role
       - username
+    VarianceSpec:
+      type: object
+      properties:
+        session:
+          type: integer
+          minimum: 1
+          description: Id of your open session. The approval also covers its expected
+            cash as of now, so a sale or void before the close makes it fail.
+        counted_cash:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        note:
+          type: string
+          description: Why the cash is over or short.
+          maxLength: 500
+      required:
+      - counted_cash
+      - note
+      - session
     VatGroup:
       type: object
       properties:
@@ -3617,6 +4161,123 @@ components:
       required:
       - reason
       - sale
+    XReport:
+      type: object
+      description: Running totals of an open session (FR-052). Reading it does not
+        close anything.
+      properties:
+        opening_float:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        cash_received:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: Cash customers handed over, before change.
+        change_given:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        cash_voided:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: Cash paid back by voids done in this session.
+        expected_cash:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: Float + cash received - change given - cash voided.
+        sale_count:
+          type: integer
+          description: Sales made in this session, including any voided since.
+        sales_total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        void_count:
+          type: integer
+          description: Voids done in this session.
+        voids_total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        net_total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: sales_total - voids_total.
+        by_method:
+          type: array
+          items:
+            $ref: '#/components/schemas/MethodTotal'
+        by_tax:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaxTotal'
+        session:
+          type: integer
+        register_code:
+          type: string
+        cashier_username:
+          type: string
+        opened_at:
+          type: string
+          format: date-time
+        generated_at:
+          type: string
+          format: date-time
+        variance_threshold:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        counted_cash:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          nullable: true
+          description: As sent; null when not sent.
+        variance:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          nullable: true
+          description: Counted minus expected; null without counted_cash.
+        needs_note:
+          type: boolean
+          nullable: true
+          description: The variance is above the threshold, so closing needs a note.
+            Null without counted_cash.
+        needs_approval:
+          type: boolean
+          nullable: true
+          description: Closing also needs a manager's register_variance approval,
+            because the session's cashier cannot accept the variance themselves. Null
+            without counted_cash.
+      required:
+      - by_method
+      - by_tax
+      - cash_received
+      - cash_voided
+      - cashier_username
+      - change_given
+      - counted_cash
+      - expected_cash
+      - generated_at
+      - needs_approval
+      - needs_note
+      - net_total
+      - opened_at
+      - opening_float
+      - register_code
+      - sale_count
+      - sales_total
+      - session
+      - variance
+      - variance_threshold
+      - void_count
+      - voids_total
   securitySchemes:
     csrfOnly:
       type: apiKey

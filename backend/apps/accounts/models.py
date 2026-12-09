@@ -30,12 +30,14 @@ class User(AbstractUser):
 
 
 class ApprovalAction(models.TextChoices):
-    """What a manager can approve at the till. Each value is also the permission code
-    that lets a user do it without approval, and that an approver must hold."""
+    """What a manager can approve at the till. `approvals.permission_for` names the
+    permission that lets a user do it without approval, and that an approver must hold:
+    the action's own code, except a register variance, which needs `approve` (D16)."""
 
     DISCOUNT_ABOVE_LIMIT = "discount_above_limit", "Discount above limit"
     PRICE_OVERRIDE = "price_override", "Price override"
     VOID_SALE = "void_sale", "Void sale"
+    REGISTER_VARIANCE = "register_variance", "Register variance"
 
 
 class Approval(models.Model):

@@ -12,6 +12,8 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.registers.services import variance_approval_payload
+
 from . import approvals, services
 from .authentication import CsrfOnlyAuthentication
 from .drf_permissions import Public, SignedIn, require
@@ -203,7 +205,8 @@ class ApproverListView(APIView):
 
 
 class ApprovalCreateView(APIView):
-    """A manager approves one discount, price override or void with their PIN (D4).
+    """A manager approves one discount, price override, void or register variance with
+    their PIN (D4).
 
     Five wrong PINs within 5 minutes lock that manager's PIN for 15 minutes.
     """
@@ -231,6 +234,11 @@ class ApprovalCreateView(APIView):
         if action == ApprovalAction.VOID_SALE:
             v = data["void"]
             payload = approvals.void_payload(v["sale"], v["reason"])
+        elif action == ApprovalAction.REGISTER_VARIANCE:
+            r = data["variance"]
+            payload = variance_approval_payload(
+                _actor(request), r["session"], r["counted_cash"], r["note"]
+            )
         elif action == ApprovalAction.DISCOUNT_ABOVE_LIMIT:
             d = data["discount"]
             payload = approvals.discount_payload(target, d["kind"], d["value"], d["reason"])

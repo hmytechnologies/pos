@@ -22,7 +22,8 @@ from apps.catalog.models import Product, Unit
 from apps.inventory.models import StockBalance
 from apps.inventory.services import apply_movement, reconcile
 from apps.payments.models import Payment
-from apps.registers.models import Register
+from apps.registers.models import Register, RegisterSession
+from apps.registers.services import close_session, lock_open_session
 from apps.sales.models import Sale, SaleCounter, SaleLine, Void
 from apps.store.models import Branch, PaymentMethod, Store
 from apps.tax.models import TaxRate
@@ -299,3 +300,103 @@ def test_voids_and_sales_on_the_same_products_do_not_deadlock(
     assert StockBalance.objects.get(product=x).qty == 90
     assert StockBalance.objects.get(product=y).qty == 90
     assert reconcile() == []
+
+
+@concurrent
+def test_checkout_waiting_on_a_closing_session_sells_nothing(two_tills, owner, make_product):
+    """Close holds the session row while it takes the figures. A checkout on that till
+    waits for it, then finds the session closed and is refused (D5, FR-055)."""
+    a, _ = two_tills
+    p: Product = make_product()
+    stock(owner, p, "5")
+    session = RegisterSession.objects.get(cashier=a, status="open")
+    holding = threading.Event()
+    errors: list[BaseException] = []
+    codes: list[int] = []
+
+    def closer() -> None:
+        try:
+            with transaction.atomic():
+                assert lock_open_session(a) is not None
+                holding.set()
+                _wait_for_lock_waiter()
+                close_session(a, session.pk, Decimal("50000"))
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            connection.close()
+
+    def sale() -> None:
+        try:
+            holding.wait(10)
+            codes.append(pay(login_client(a), body((p, "1"))).status_code)
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=closer), threading.Thread(target=sale)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert not errors, (errors, codes)
+    assert codes == [409]
+    assert not Sale.objects.exists()
+    session.refresh_from_db()
+    assert session.status == "closed" and session.expected_cash == Decimal("50000")
+
+
+@concurrent
+def test_sale_insert_racing_a_close_is_rejected_by_the_database(two_tills, owner, make_product):
+    """Code that skips the service's session lock still cannot add a sale to a session
+    whose close is in flight: the insert trigger waits for the close, then refuses (D7)."""
+    a, _ = two_tills
+    p: Product = make_product()
+    stock(owner, p, "5")
+    assert pay(login_client(a), body((p, "1"))).status_code == 201
+    session = RegisterSession.objects.get(cashier=a, status="open")
+    expected = Decimal("51000")
+    holding = threading.Event()
+    errors: list[BaseException] = []
+    inserted: list[BaseException | None] = []
+
+    def closer() -> None:
+        try:
+            with transaction.atomic():
+                assert lock_open_session(a) is not None
+                holding.set()
+                _wait_for_lock_waiter()
+                close_session(a, session.pk, expected)
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            connection.close()
+
+    def raw_insert() -> None:
+        try:
+            holding.wait(10)
+            copy = Sale.objects.get()
+            copy.pk = None
+            copy._state.adding = True
+            copy.number, copy.seq, copy.idempotency_key = "MAIN-999999", 999999, uuid.uuid4()
+            try:
+                with transaction.atomic():
+                    copy.save()
+                inserted.append(None)
+            except IntegrityError as exc:
+                inserted.append(exc)
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=closer), threading.Thread(target=raw_insert)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert not errors, errors
+    assert len(inserted) == 1 and inserted[0] is not None
+    assert "open register session" in str(inserted[0])
+    assert Sale.objects.count() == 1

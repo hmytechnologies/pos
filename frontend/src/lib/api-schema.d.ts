@@ -14,7 +14,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description A manager approves one discount, price override or void with their PIN (D4).
+         * @description A manager approves one discount, price override, void or register variance with
+         *     their PIN (D4).
          *
          *     Five wrong PINs within 5 minutes lock that manager's PIN for 15 minutes.
          */
@@ -375,9 +376,72 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * @description Session history, newest first. Cashiers see only their own sessions; users with
+         *     view_reports see everyone's.
+         */
+        get: operations["register_sessions_list"];
+        put?: never;
+        /** @description Open a session on a till with the counted opening float (FR-050). */
+        post: operations["register_sessions_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/register-sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description One session; a closed one comes with its closing summary, for reprinting. */
+        get: operations["register_sessions_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/register-sessions/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
         get?: never;
         put?: never;
-        post: operations["register_sessions_create"];
+        /**
+         * @description Close your session with the counted cash (FR-053..055). It becomes read-only and
+         *     its closing summary is frozen. A variance above the threshold needs a note and,
+         *     unless you hold approve, a manager's register_variance approval.
+         */
+        post: operations["register_sessions_close_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/register-sessions/{id}/x-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Running totals of an open session (FR-052); the session stays open. With
+         *     counted_cash it also gives the variance the close screen shows.
+         */
+        get: operations["register_sessions_x_report_retrieve"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -758,7 +822,7 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         Approval: {
-            /** @description Send it with the discount, price override or void it approves. Single use; expires after 15 minutes. */
+            /** @description Send it with the discount, price override, void or register close it approves. Single use; expires after 15 minutes. */
             token: string;
             action: components["schemas"]["ApprovalActionEnum"];
             approver: number;
@@ -770,9 +834,10 @@ export interface components {
          * @description * `discount_above_limit` - Discount above limit
          *     * `price_override` - Price override
          *     * `void_sale` - Void sale
+         *     * `register_variance` - Register variance
          * @enum {string}
          */
-        ApprovalActionEnum: "discount_above_limit" | "price_override" | "void_sale";
+        ApprovalActionEnum: "discount_above_limit" | "price_override" | "void_sale" | "register_variance";
         /** @description 403 from the quote or checkout when a manager's approval is missing or refused. */
         ApprovalProblem: {
             /** @description e.g. "Manager approval needed: discount above limit". */
@@ -818,6 +883,8 @@ export interface components {
             price_override?: components["schemas"]["PriceOverrideSpec"] | null;
             /** @description For a void_sale approval: the sale and the reason, as the void request sends them. Nothing else is given with it. */
             void?: components["schemas"]["VoidSpec"] | null;
+            /** @description For a register_variance approval: the session, counted cash and note, as the close request sends them. Nothing else is given with it. */
+            variance?: components["schemas"]["VarianceSpec"] | null;
         };
         Approver: {
             id: number;
@@ -894,6 +961,65 @@ export interface components {
              */
             buyer_id_number: string;
         };
+        /** @description The closing summary, frozen at close and printed on 80mm paper (fiscal-ready 8). */
+        ClosingSummary: {
+            /** Format: decimal */
+            opening_float: string;
+            /**
+             * Format: decimal
+             * @description Cash customers handed over, before change.
+             */
+            cash_received: string;
+            /** Format: decimal */
+            change_given: string;
+            /**
+             * Format: decimal
+             * @description Cash paid back by voids done in this session.
+             */
+            cash_voided: string;
+            /**
+             * Format: decimal
+             * @description Float + cash received - change given - cash voided.
+             */
+            expected_cash: string;
+            /** @description Sales made in this session, including any voided since. */
+            sale_count: number;
+            /** Format: decimal */
+            sales_total: string;
+            /** @description Voids done in this session. */
+            void_count: number;
+            /** Format: decimal */
+            voids_total: string;
+            /**
+             * Format: decimal
+             * @description sales_total - voids_total.
+             */
+            net_total: string;
+            by_method: components["schemas"]["MethodTotal"][];
+            by_tax: components["schemas"]["TaxTotal"][];
+            store_name: string;
+            branch_code: string;
+            register_code: string;
+            register_name: string;
+            /** @description Username of the cashier. */
+            cashier: string;
+            /** Format: date-time */
+            opened_at: string;
+            /** Format: date-time */
+            closed_at: string;
+            /** Format: decimal */
+            counted_cash: string;
+            /** Format: decimal */
+            variance: string;
+            /**
+             * Format: decimal
+             * @description As it was at close.
+             */
+            variance_threshold: string;
+            close_note: string;
+            /** @description Username; empty when no approval was needed. */
+            variance_approver: string;
+        };
         DiscountIn: {
             kind: components["schemas"]["DiscountKindEnum"];
             /**
@@ -966,6 +1092,22 @@ export interface components {
             identifier: string;
             password: string;
         };
+        MethodTotal: {
+            method: components["schemas"]["PaymentMethodTypeEnum"];
+            name: string;
+            /**
+             * Format: decimal
+             * @description Applied to this session's sales (cash after change).
+             */
+            received: string;
+            /**
+             * Format: decimal
+             * @description Paid back by voids in this session.
+             */
+            reversed: string;
+            /** Format: decimal */
+            net: string;
+        };
         Movement: {
             readonly id: number;
             readonly product: number;
@@ -1029,6 +1171,12 @@ export interface components {
         };
         PaginatedReceiptList: {
             results: components["schemas"]["Receipt"][];
+            count: number;
+            next: string | null;
+            previous: string | null;
+        };
+        PaginatedRegisterSessionList: {
+            results: components["schemas"]["RegisterSession"][];
             count: number;
             next: string | null;
             previous: string | null;
@@ -1384,6 +1532,59 @@ export interface components {
             readonly opened_at: string;
             /** Format: date-time */
             readonly closed_at: string | null;
+            /**
+             * Format: decimal
+             * @description Set at close; null while open.
+             */
+            readonly expected_cash: string | null;
+            /**
+             * Format: decimal
+             * @description Set at close; null while open.
+             */
+            readonly counted_cash: string | null;
+            /**
+             * Format: decimal
+             * @description Counted minus expected cash. Set at close.
+             */
+            readonly variance: string | null;
+            readonly close_note: string;
+            /** @description Who accepted a variance above the threshold; null when none was needed. */
+            readonly variance_approver_username: string | null;
+        };
+        RegisterSessionDetail: {
+            readonly id: number;
+            readonly register: number;
+            readonly register_code: string;
+            readonly register_name: string;
+            readonly cashier: number;
+            readonly cashier_username: string;
+            /** Format: decimal */
+            readonly opening_float: string;
+            /** @default open */
+            readonly status: components["schemas"]["SessionStatusEnum"];
+            /** Format: date-time */
+            readonly opened_at: string;
+            /** Format: date-time */
+            readonly closed_at: string | null;
+            /**
+             * Format: decimal
+             * @description Set at close; null while open.
+             */
+            readonly expected_cash: string | null;
+            /**
+             * Format: decimal
+             * @description Set at close; null while open.
+             */
+            readonly counted_cash: string | null;
+            /**
+             * Format: decimal
+             * @description Counted minus expected cash. Set at close.
+             */
+            readonly variance: string | null;
+            readonly close_note: string;
+            /** @description Who accepted a variance above the threshold; null when none was needed. */
+            readonly variance_approver_username: string | null;
+            readonly summary: components["schemas"]["ClosingSummary"] | null;
         };
         /**
          * @description * `owner` - Owner
@@ -1554,6 +1755,20 @@ export interface components {
             readonly total: string;
             readonly fiscal_status: components["schemas"]["FiscalStatusEnum"];
         };
+        SessionClose: {
+            /** Format: decimal */
+            counted_cash: string;
+            /**
+             * @description Needed when the variance is above the threshold.
+             * @default
+             */
+            note: string;
+            /**
+             * @description When the X-report says needs_approval: token from POST /api/approvals (register_variance) for this session, count and note.
+             * @default
+             */
+            approval: string;
+        };
         SessionOpen: {
             register: number;
             /** Format: decimal */
@@ -1639,6 +1854,29 @@ export interface components {
             /** Format: date */
             readonly effective_to: string | null;
         };
+        TaxTotal: {
+            tax_category: components["schemas"]["TaxCategoryEnum"];
+            /** Format: decimal */
+            rate: string;
+            /**
+             * Format: decimal
+             * @description VAT-inclusive, after discounts, of the sales made in this session.
+             */
+            gross: string;
+            /** Format: decimal */
+            vat: string;
+            /**
+             * Format: decimal
+             * @description Of the sales voided in this session.
+             */
+            voided_gross: string;
+            /** Format: decimal */
+            voided_vat: string;
+            /** Format: decimal */
+            net_gross: string;
+            /** Format: decimal */
+            net_vat: string;
+        };
         Unit: {
             readonly id: number;
             code: string;
@@ -1677,6 +1915,14 @@ export interface components {
             username: string;
             password: string;
         };
+        VarianceSpec: {
+            /** @description Id of your open session. The approval also covers its expected cash as of now, so a sale or void before the close makes it fail. */
+            session: number;
+            /** Format: decimal */
+            counted_cash: string;
+            /** @description Why the cash is over or short. */
+            note: string;
+        };
         VatGroup: {
             tax_category: components["schemas"]["TaxCategoryEnum"];
             /** Format: decimal */
@@ -1714,6 +1960,66 @@ export interface components {
             /** @description Id of the sale to void. */
             sale: number;
             reason: string;
+        };
+        /** @description Running totals of an open session (FR-052). Reading it does not close anything. */
+        XReport: {
+            /** Format: decimal */
+            opening_float: string;
+            /**
+             * Format: decimal
+             * @description Cash customers handed over, before change.
+             */
+            cash_received: string;
+            /** Format: decimal */
+            change_given: string;
+            /**
+             * Format: decimal
+             * @description Cash paid back by voids done in this session.
+             */
+            cash_voided: string;
+            /**
+             * Format: decimal
+             * @description Float + cash received - change given - cash voided.
+             */
+            expected_cash: string;
+            /** @description Sales made in this session, including any voided since. */
+            sale_count: number;
+            /** Format: decimal */
+            sales_total: string;
+            /** @description Voids done in this session. */
+            void_count: number;
+            /** Format: decimal */
+            voids_total: string;
+            /**
+             * Format: decimal
+             * @description sales_total - voids_total.
+             */
+            net_total: string;
+            by_method: components["schemas"]["MethodTotal"][];
+            by_tax: components["schemas"]["TaxTotal"][];
+            session: number;
+            register_code: string;
+            cashier_username: string;
+            /** Format: date-time */
+            opened_at: string;
+            /** Format: date-time */
+            generated_at: string;
+            /** Format: decimal */
+            variance_threshold: string;
+            /**
+             * Format: decimal
+             * @description As sent; null when not sent.
+             */
+            counted_cash: string | null;
+            /**
+             * Format: decimal
+             * @description Counted minus expected; null without counted_cash.
+             */
+            variance: string | null;
+            /** @description The variance is above the threshold, so closing needs a note. Null without counted_cash. */
+            needs_note: boolean | null;
+            /** @description Closing also needs a manager's register_variance approval, because the session's cashier cannot accept the variance themselves. Null without counted_cash. */
+            needs_approval: boolean | null;
         };
     };
     responses: never;
@@ -2369,6 +2675,38 @@ export interface operations {
             };
         };
     };
+    register_sessions_list: {
+        parameters: {
+            query?: {
+                /** @description User id. Users who see only their own sessions get nothing for anyone else. */
+                cashier?: number;
+                /** @description First EAT day opened, inclusive. */
+                date_from?: string;
+                /** @description Last EAT day opened, inclusive. */
+                date_to?: string;
+                register?: number;
+                /**
+                 * @description * `open` - Open
+                 *     * `closed` - Closed
+                 */
+                status?: "open" | "closed";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedRegisterSessionList"];
+                };
+            };
+        };
+    };
     register_sessions_create: {
         parameters: {
             query?: never;
@@ -2393,6 +2731,129 @@ export interface operations {
                 };
             };
             /** @description You already have an open session, or the till is in use */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    register_sessions_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterSessionDetail"];
+                };
+            };
+            /** @description No such session, or not one of yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    register_sessions_close_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionClose"];
+                "application/x-www-form-urlencoded": components["schemas"]["SessionClose"];
+                "multipart/form-data": components["schemas"]["SessionClose"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterSessionDetail"];
+                };
+            };
+            /** @description Bad count, or a note is needed for the variance */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A manager's approval of the variance is needed (ask for a register_variance approval with POST /api/approvals and resend with its token), the token was refused, or the session is someone else's */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalProblem"];
+                };
+            };
+            /** @description No such session, or not one of yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The session is already closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    register_sessions_x_report_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Optional: the cash counted so far. The report then gives the variance and whether closing with it needs a note and a manager's approval. */
+                counted_cash?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["XReport"];
+                };
+            };
+            /** @description No such session, or not one of yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The session is closed; read its closing summary */
             409: {
                 headers: {
                     [name: string]: unknown;
