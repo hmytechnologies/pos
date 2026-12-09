@@ -271,6 +271,108 @@ paths:
               schema:
                 $ref: '#/components/schemas/Health'
           description: Database unreachable
+  /api/held-carts:
+    get:
+      operationId: held_carts_list
+      description: |-
+        Held carts (FR-039). Holding never touches stock. Users with resume_held see and
+        resume everyone's held carts; others only their own.
+      tags:
+      - held-carts
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HeldCart'
+          description: ''
+    post:
+      operationId: held_carts_create
+      description: 'Hold the current cart; the till then clears it. Only products
+        and quantities are held: discounts and price overrides are not, so re-apply
+        them after resuming.'
+      tags:
+      - held-carts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HoldRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/HoldRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/HoldRequest'
+        required: true
+      security:
+      - sessionAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HeldCart'
+          description: ''
+        '409':
+          description: No tax rate is set for a product's tax category
+  /api/held-carts/{id}:
+    delete:
+      operationId: held_carts_destroy
+      description: |-
+        A manager deletes a held cart nobody will resume, such as one from an earlier day.
+        The audit log keeps its contents.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - held-carts
+      security:
+      - sessionAuth: []
+      responses:
+        '204':
+          description: No response body
+        '404':
+          description: No such held cart
+        '409':
+          description: The held cart has already been resumed
+  /api/held-carts/{id}/resume:
+    post:
+      operationId: held_carts_resume_create
+      description: |-
+        Resume a held cart, once: concurrent resumes give one winner. The lines come back
+        re-quoted at current prices and rates; lines for deactivated products are dropped and
+        listed with a reason.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - held-carts
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResumedCart'
+          description: ''
+        '404':
+          description: No such held cart, or one held by someone else and you lack
+            resume_held
+        '409':
+          description: The held cart has already been resumed, no open register session,
+            or no tax rate is set for a product's tax category (the cart stays held)
   /api/inventory/adjustments:
     get:
       operationId: adjustments_list
@@ -2560,6 +2662,28 @@ components:
       - kind
       - reason
       - value
+    DroppedLine:
+      type: object
+      properties:
+        product:
+          type: integer
+        sku:
+          type: string
+        name:
+          type: string
+        qty:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        reason:
+          type: string
+          description: Why the line was left out, to show the cashier.
+      required:
+      - name
+      - product
+      - qty
+      - reason
+      - sku
     FieldEnum:
       enum:
       - retail_price
@@ -2614,6 +2738,88 @@ components:
       required:
       - database
       - status
+    HeldCart:
+      type: object
+      description: A held cart waiting to be resumed.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        user:
+          type: integer
+          readOnly: true
+        user_username:
+          type: string
+          readOnly: true
+        item_count:
+          type: integer
+          readOnly: true
+          description: Number of lines in the cart.
+        total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+          description: The quoted total when the cart was held; resuming re-quotes.
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/HeldLine'
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - item_count
+      - lines
+      - total
+      - user
+      - user_username
+    HeldLine:
+      type: object
+      properties:
+        product:
+          type: integer
+        sku:
+          type: string
+          description: As when the cart was held.
+        name:
+          type: string
+          description: As when the cart was held.
+        qty:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+      required:
+      - name
+      - product
+      - qty
+      - sku
+    HoldLineIn:
+      type: object
+      properties:
+        product:
+          type: integer
+          minimum: 1
+        qty:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+      required:
+      - product
+      - qty
+    HoldRequest:
+      type: object
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/HoldLineIn'
+      required:
+      - lines
     ImportColumn:
       type: object
       properties:
@@ -4108,6 +4314,26 @@ components:
       - summary
       - variance
       - variance_approver_username
+    ResumedCart:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: The held cart resumed.
+        quote:
+          allOf:
+          - $ref: '#/components/schemas/Quote'
+          description: 'The cart re-quoted at current prices and rates: put these
+            lines back in the till.'
+        dropped:
+          type: array
+          items:
+            $ref: '#/components/schemas/DroppedLine'
+          description: Lines that could not be restored.
+      required:
+      - dropped
+      - id
+      - quote
     RoleEnum:
       enum:
       - owner

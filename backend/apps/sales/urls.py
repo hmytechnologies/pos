@@ -4,6 +4,9 @@ from . import views
 
 urlpatterns = [
     path("cart/quote", views.CartQuoteView.as_view(), name="cart-quote"),
+    path("held-carts", views.HeldCartListView.as_view(), name="held-cart-list"),
+    path("held-carts/<int:pk>", views.HeldCartDetailView.as_view(), name="held-cart-detail"),
+    path("held-carts/<int:pk>/resume", views.HeldCartResumeView.as_view(), name="held-cart-resume"),
     path("sales", views.SaleListView.as_view(), name="sale-list"),
     path("sales/checkout", views.CheckoutView.as_view(), name="sale-checkout"),
     path("sales/<int:pk>", views.SaleDetailView.as_view(), name="sale-detail"),

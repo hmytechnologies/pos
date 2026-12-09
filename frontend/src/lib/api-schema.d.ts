@@ -191,6 +191,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/held-carts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Held carts (FR-039). Holding never touches stock. Users with resume_held see and
+         *     resume everyone's held carts; others only their own.
+         */
+        get: operations["held_carts_list"];
+        put?: never;
+        /** @description Hold the current cart; the till then clears it. Only products and quantities are held: discounts and price overrides are not, so re-apply them after resuming. */
+        post: operations["held_carts_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/held-carts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * @description A manager deletes a held cart nobody will resume, such as one from an earlier day.
+         *     The audit log keeps its contents.
+         */
+        delete: operations["held_carts_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/held-carts/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Resume a held cart, once: concurrent resumes give one winner. The lines come back
+         *     re-quoted at current prices and rates; lines for deactivated products are dropped and
+         *     listed with a reason.
+         */
+        post: operations["held_carts_resume_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/inventory/adjustments": {
         parameters: {
             query?: never;
@@ -1397,6 +1459,15 @@ export interface components {
             /** @description Free text; the till may offer presets such as "Damaged". */
             reason: string;
         };
+        DroppedLine: {
+            product: number;
+            sku: string;
+            name: string;
+            /** Format: decimal */
+            qty: string;
+            /** @description Why the line was left out, to show the cashier. */
+            reason: string;
+        };
         /**
          * @description * `retail_price` - Retail price
          *     * `last_cost` - Cost
@@ -1423,6 +1494,39 @@ export interface components {
         Health: {
             status: string;
             database: string;
+        };
+        /** @description A held cart waiting to be resumed. */
+        HeldCart: {
+            readonly id: number;
+            /** Format: date-time */
+            readonly created_at: string;
+            readonly user: number;
+            readonly user_username: string;
+            /** @description Number of lines in the cart. */
+            readonly item_count: number;
+            /**
+             * Format: decimal
+             * @description The quoted total when the cart was held; resuming re-quotes.
+             */
+            readonly total: string;
+            readonly lines: components["schemas"]["HeldLine"][];
+        };
+        HeldLine: {
+            product: number;
+            /** @description As when the cart was held. */
+            sku: string;
+            /** @description As when the cart was held. */
+            name: string;
+            /** Format: decimal */
+            qty: string;
+        };
+        HoldLineIn: {
+            product: number;
+            /** Format: decimal */
+            qty: string;
+        };
+        HoldRequest: {
+            lines: components["schemas"]["HoldLineIn"][];
         };
         ImportColumn: {
             name: string;
@@ -2045,6 +2149,14 @@ export interface components {
             /** @description Who accepted a variance above the threshold; null when none was needed. */
             readonly variance_approver_username: string | null;
             readonly summary: components["schemas"]["ClosingSummary"] | null;
+        };
+        ResumedCart: {
+            /** @description The held cart resumed. */
+            id: number;
+            /** @description The cart re-quoted at current prices and rates: put these lines back in the till. */
+            quote: components["schemas"]["Quote"];
+            /** @description Lines that could not be restored. */
+            dropped: components["schemas"]["DroppedLine"][];
         };
         /**
          * @description * `owner` - Owner
@@ -2883,6 +2995,126 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Health"];
                 };
+            };
+        };
+    };
+    held_carts_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCart"][];
+                };
+            };
+        };
+    };
+    held_carts_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HoldRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["HoldRequest"];
+                "multipart/form-data": components["schemas"]["HoldRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCart"];
+                };
+            };
+            /** @description No tax rate is set for a product's tax category */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    held_carts_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such held cart */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The held cart has already been resumed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    held_carts_resume_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResumedCart"];
+                };
+            };
+            /** @description No such held cart, or one held by someone else and you lack resume_held */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The held cart has already been resumed, no open register session, or no tax rate is set for a product's tax category (the cart stays held) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
