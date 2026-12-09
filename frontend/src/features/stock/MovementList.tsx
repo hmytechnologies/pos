@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Alert, Card, Field, buttonClass, inputClass } from '../../components/ui'
 import { apiErrors } from '../../lib/api'
-import { formatDateTime } from '../../lib/format'
+import { formatDateTime, parseDate } from '../../lib/format'
 import { movementsQuery, type MovementFilters } from './api'
 import { formatQty, MOVEMENT_TYPES } from './format'
 import { Pagination } from './Pagination'
@@ -15,19 +15,22 @@ export function MovementList() {
   const [filters, setFilters] = useState(initialFilters)
   const movements = useQuery(movementsQuery(filters))
   const errors = movements.error ? apiErrors(movements.error) : undefined
+  const [submitted, setSubmitted] = useState(false)
+  const dateError = (field: 'date_from' | 'date_to') =>
+    submitted && draft[field].trim() && !parseDate(draft[field]) ? 'Enter a date as DD/MM/YYYY.' : errors?.fields[field]
   return (
     <div className="movement-list">
       <h2 className="mb-4 text-[17px] font-extrabold">Movements</h2>
       {errors?.message && <div className="mb-4"><Alert>{errors.message}</Alert></div>}
       <Card className="overflow-hidden">
-        <form className="movement-filters grid items-end gap-4 border-b border-line p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-[minmax(220px,1.4fr)_1fr_1fr_1fr_auto]" onSubmit={(event) => { event.preventDefault(); setFilters({ ...draft, offset: 0 }) }}>
+        <form className="movement-filters grid items-end gap-4 border-b border-line p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-[minmax(220px,1.4fr)_1fr_1fr_1fr_auto]" onSubmit={(event) => { event.preventDefault(); setSubmitted(true); if (['date_from', 'date_to'].every((field) => !draft[field as 'date_from'].trim() || parseDate(draft[field as 'date_from']))) setFilters({ ...draft, date_from: parseDate(draft.date_from) ?? '', date_to: parseDate(draft.date_to) ?? '', offset: 0 }) }}>
           <ProductPicker value={draft.product} onChange={(product) => setDraft({ ...draft, product })} optional error={errors?.fields.product} />
           <Field label="Movement type" error={errors?.fields.type}><select className={inputClass} value={draft.type} onChange={(event) => setDraft({ ...draft, type: event.target.value as MovementFilters['type'] })} aria-invalid={!!errors?.fields.type}>
             <option value="">All types</option>
             {Object.entries(MOVEMENT_TYPES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select></Field>
-          <Field label="Date from" error={errors?.fields.date_from}><input className={inputClass} type="date" value={draft.date_from} onChange={(event) => setDraft({ ...draft, date_from: event.target.value })} aria-invalid={!!errors?.fields.date_from} /></Field>
-          <Field label="Date to" error={errors?.fields.date_to}><input className={inputClass} type="date" value={draft.date_to} onChange={(event) => setDraft({ ...draft, date_to: event.target.value })} aria-invalid={!!errors?.fields.date_to} /></Field>
+          <Field label="Date from (DD/MM/YYYY)" error={dateError('date_from')}><input className={inputClass} inputMode="numeric" placeholder="DD/MM/YYYY" value={draft.date_from} onChange={(event) => setDraft({ ...draft, date_from: event.target.value })} aria-invalid={!!dateError('date_from')} /></Field>
+          <Field label="Date to (DD/MM/YYYY)" error={dateError('date_to')}><input className={inputClass} inputMode="numeric" placeholder="DD/MM/YYYY" value={draft.date_to} onChange={(event) => setDraft({ ...draft, date_to: event.target.value })} aria-invalid={!!dateError('date_to')} /></Field>
           <button className={`${buttonClass} h-11`} type="submit">Apply filters</button>
         </form>
         <div className="overflow-x-auto" role="region" aria-label="Stock movements" tabIndex={0}>
