@@ -597,6 +597,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reports/daily-sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Daily sales summary: per EAT day, the sales made that day, their discounts and
+         *     voids, net sales and VAT. Days without sales show zeros.
+         */
+        get: operations["reports_daily_sales"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Today's (EAT) sales for the whole store, its best sellers and the low-stock count.
+         *     Its totals equal the daily summary of today.
+         */
+        get: operations["reports_dashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Per payment method, what the filtered sales took and their voids paid back. The
+         *     nets add up to net sales.
+         */
+        get: operations["reports_payments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports/sales-detail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Each sale behind the daily summary, oldest first, voided ones marked `voided` with
+         *     a net of 0. `totals` covers every matching sale and equals the daily summary's.
+         */
+        get: operations["reports_sales_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sales": {
         parameters: {
             query?: never;
@@ -699,6 +779,23 @@ export interface paths {
         put?: never;
         /** @description Complete a sale: lines, payments (cash, non-cash, split), stock and fiscal outbox. */
         post: operations["sales_checkout_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup-checklist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What is done and what is missing before the store goes live. */
+        get: operations["setup_checklist"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1110,6 +1207,13 @@ export interface components {
             readonly id: number;
             name: string;
         };
+        ChecklistItem: {
+            key: components["schemas"]["KeyEnum"];
+            title: string;
+            done: boolean;
+            /** @description What is still to do; empty when done. */
+            missing: string[];
+        };
         CheckoutRequest: {
             /**
              * Format: uuid
@@ -1206,6 +1310,57 @@ export interface components {
             close_note: string;
             /** @description Username; empty when no approval was needed. */
             variance_approver: string;
+        };
+        DailySummary: {
+            /** @description Every day of the range, oldest first. */
+            days: components["schemas"]["DayTotals"][];
+            totals: components["schemas"]["SalesTotals"];
+        };
+        Dashboard: {
+            /**
+             * Format: date
+             * @description Today (EAT).
+             */
+            date: string;
+            totals: components["schemas"]["SalesTotals"];
+            payment_mix: components["schemas"]["PaymentMethodTotal"][];
+            /** @description At most 10, sales that stand only. */
+            top_by_qty: components["schemas"]["TopProduct"][];
+            /** @description At most 10, sales that stand only. */
+            top_by_value: components["schemas"]["TopProduct"][];
+            /** @description Active products at or below their minimum stock. */
+            low_stock_count: number;
+        };
+        DayTotals: {
+            /** @description Sales made, voided later or not. */
+            sale_count: number;
+            void_count: number;
+            /** @description Sales that stand (not voided). */
+            transaction_count: number;
+            /**
+             * Format: decimal
+             * @description VAT-inclusive line totals before discounts and voids.
+             */
+            gross: string;
+            /** Format: decimal */
+            discounts: string;
+            /**
+             * Format: decimal
+             * @description What the voided sales came to.
+             */
+            voids: string;
+            /**
+             * Format: decimal
+             * @description gross − discounts − voids.
+             */
+            net: string;
+            /**
+             * Format: decimal
+             * @description VAT included in net sales.
+             */
+            vat: string;
+            /** Format: date */
+            date: string;
         };
         DiscountIn: {
             kind: components["schemas"]["DiscountKindEnum"];
@@ -1343,6 +1498,16 @@ export interface components {
          * @enum {string}
          */
         JurisdictionEnum: "ZNZ" | "TZ_MAINLAND";
+        /**
+         * @description * `store_profile` - store_profile
+         *     * `tax_rates` - tax_rates
+         *     * `payment_methods` - payment_methods
+         *     * `products` - products
+         *     * `users` - users
+         *     * `registers` - registers
+         * @enum {string}
+         */
+        KeyEnum: "store_profile" | "tax_rates" | "payment_methods" | "products" | "users" | "registers";
         Login: {
             /** @description Username or phone number */
             identifier: string;
@@ -1555,6 +1720,24 @@ export interface components {
             readonly type: components["schemas"]["PaymentMethodTypeEnum"];
             readonly name: string;
             is_active?: boolean;
+        };
+        PaymentMethodTotal: {
+            method: components["schemas"]["PaymentMethodTypeEnum"];
+            name: string;
+            /** @description Sales this method paid towards. */
+            sale_count: number;
+            /**
+             * Format: decimal
+             * @description Applied to sales (cash after change).
+             */
+            received: string;
+            /**
+             * Format: decimal
+             * @description Paid back by voids.
+             */
+            reversed: string;
+            /** Format: decimal */
+            net: string;
         };
         /**
          * @description * `cash` - Cash
@@ -2031,6 +2214,65 @@ export interface components {
             readonly total: string;
             readonly fiscal_status: components["schemas"]["FiscalStatusEnum"];
         };
+        SalesDetailPage: {
+            count: number;
+            next: string | null;
+            previous: string | null;
+            results: components["schemas"]["SalesDetailRow"][];
+            /** @description Of every sale the filters match, not only this page. */
+            totals: components["schemas"]["SalesTotals"];
+        };
+        SalesDetailRow: {
+            readonly id: number;
+            readonly number: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            readonly cashier: number;
+            readonly cashier_username: string;
+            readonly status: components["schemas"]["SaleStatusEnum"];
+            /** Format: decimal */
+            readonly gross: string;
+            /** Format: decimal */
+            readonly discount: string;
+            /** Format: decimal */
+            readonly total: string;
+            /** Format: decimal */
+            readonly vat: string;
+            /**
+             * Format: decimal
+             * @description The total, or 0 once voided.
+             */
+            readonly net: string;
+        };
+        SalesTotals: {
+            /** @description Sales made, voided later or not. */
+            sale_count: number;
+            void_count: number;
+            /** @description Sales that stand (not voided). */
+            transaction_count: number;
+            /**
+             * Format: decimal
+             * @description VAT-inclusive line totals before discounts and voids.
+             */
+            gross: string;
+            /** Format: decimal */
+            discounts: string;
+            /**
+             * Format: decimal
+             * @description What the voided sales came to.
+             */
+            voids: string;
+            /**
+             * Format: decimal
+             * @description gross − discounts − voids.
+             */
+            net: string;
+            /**
+             * Format: decimal
+             * @description VAT included in net sales.
+             */
+            vat: string;
+        };
         SessionClose: {
             /** Format: decimal */
             counted_cash: string;
@@ -2074,6 +2316,11 @@ export interface components {
             /** Format: decimal */
             cashier_discount_limit_pct?: string;
             allow_negative_stock?: boolean;
+        };
+        SetupChecklist: {
+            /** @description Every step is done. */
+            ready: boolean;
+            items: components["schemas"]["ChecklistItem"][];
         };
         /**
          * @description * `draft` - Draft
@@ -2152,6 +2399,19 @@ export interface components {
             net_gross: string;
             /** Format: decimal */
             net_vat: string;
+        };
+        TopProduct: {
+            product: number;
+            sku: string;
+            name: string;
+            unit_code: string;
+            /** Format: decimal */
+            qty: string;
+            /**
+             * Format: decimal
+             * @description VAT-inclusive, after discounts.
+             */
+            value: string;
         };
         Unit: {
             readonly id: number;
@@ -2710,6 +2970,8 @@ export interface operations {
                  *     * `adjustment` - Adjustment
                  */
                 type?: "opening" | "receipt" | "sale" | "void" | "adjustment";
+                /** @description Only movements this user made (user id). */
+                user?: number;
             };
             header?: never;
             path?: never;
@@ -3355,6 +3617,103 @@ export interface operations {
             };
         };
     };
+    reports_daily_sales: {
+        parameters: {
+            query?: {
+                /** @description Only this cashier's sales (user id). */
+                cashier?: number;
+                /** @description First EAT day, inclusive. */
+                date_from?: string;
+                /** @description Last EAT day, inclusive. */
+                date_to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailySummary"];
+                };
+            };
+        };
+    };
+    reports_dashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dashboard"];
+                };
+            };
+        };
+    };
+    reports_payments: {
+        parameters: {
+            query?: {
+                /** @description Only this cashier's sales (user id). */
+                cashier?: number;
+                /** @description First EAT day, inclusive. */
+                date_from?: string;
+                /** @description Last EAT day, inclusive. */
+                date_to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentMethodTotal"][];
+                };
+            };
+        };
+    };
+    reports_sales_detail: {
+        parameters: {
+            query?: {
+                /** @description Only this cashier's sales (user id). */
+                cashier?: number;
+                /** @description First EAT day, inclusive. */
+                date_from?: string;
+                /** @description Last EAT day, inclusive. */
+                date_to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesDetailPage"];
+                };
+            };
+        };
+    };
     sales_list: {
         parameters: {
             query?: {
@@ -3571,6 +3930,25 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    setup_checklist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupChecklist"];
+                };
             };
         };
     };

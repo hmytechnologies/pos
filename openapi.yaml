@@ -396,6 +396,12 @@ paths:
           * `sale` - Sale
           * `void` - Void
           * `adjustment` - Adjustment
+      - in: query
+        name: user
+        schema:
+          type: integer
+          minimum: 1
+        description: Only movements this user made (user id).
       tags:
       - inventory
       security:
@@ -1026,6 +1032,133 @@ paths:
                 items:
                   $ref: '#/components/schemas/Register'
           description: ''
+  /api/reports/daily-sales:
+    get:
+      operationId: reports_daily_sales
+      description: |-
+        Daily sales summary: per EAT day, the sales made that day, their discounts and
+        voids, net sales and VAT. Days without sales show zeros.
+      parameters:
+      - in: query
+        name: cashier
+        schema:
+          type: integer
+          minimum: 1
+        description: Only this cashier's sales (user id).
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+        description: First EAT day, inclusive.
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+        description: Last EAT day, inclusive.
+      tags:
+      - reports
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DailySummary'
+          description: ''
+  /api/reports/dashboard:
+    get:
+      operationId: reports_dashboard
+      description: |-
+        Today's (EAT) sales for the whole store, its best sellers and the low-stock count.
+        Its totals equal the daily summary of today.
+      tags:
+      - reports
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dashboard'
+          description: ''
+  /api/reports/payments:
+    get:
+      operationId: reports_payments
+      description: |-
+        Per payment method, what the filtered sales took and their voids paid back. The
+        nets add up to net sales.
+      parameters:
+      - in: query
+        name: cashier
+        schema:
+          type: integer
+          minimum: 1
+        description: Only this cashier's sales (user id).
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+        description: First EAT day, inclusive.
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+        description: Last EAT day, inclusive.
+      tags:
+      - reports
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PaymentMethodTotal'
+          description: ''
+  /api/reports/sales-detail:
+    get:
+      operationId: reports_sales_detail
+      description: |-
+        Each sale behind the daily summary, oldest first, voided ones marked `voided` with
+        a net of 0. `totals` covers every matching sale and equals the daily summary's.
+      parameters:
+      - in: query
+        name: cashier
+        schema:
+          type: integer
+          minimum: 1
+        description: Only this cashier's sales (user id).
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+        description: First EAT day, inclusive.
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+        description: Last EAT day, inclusive.
+      tags:
+      - reports
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesDetailPage'
+          description: ''
   /api/sales:
     get:
       operationId: sales_list
@@ -1258,6 +1391,21 @@ paths:
           description: No open register session, the idempotency key was used for
             a different sale, prices changed since the quote (re-quote and retry),
             or a tax rate is missing
+  /api/setup-checklist:
+    get:
+      operationId: setup_checklist
+      description: What is done and what is missing before the store goes live.
+      tags:
+      - setup-checklist
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetupChecklist'
+          description: ''
   /api/store/payment-methods:
     get:
       operationId: store_payment_methods_list
@@ -2075,6 +2223,25 @@ components:
       required:
       - id
       - name
+    ChecklistItem:
+      type: object
+      properties:
+        key:
+          $ref: '#/components/schemas/KeyEnum'
+        title:
+          type: string
+        done:
+          type: boolean
+        missing:
+          type: array
+          items:
+            type: string
+          description: What is still to do; empty when done.
+      required:
+      - done
+      - key
+      - missing
+      - title
     CheckoutRequest:
       type: object
       properties:
@@ -2246,6 +2413,100 @@ components:
       - variance_threshold
       - void_count
       - voids_total
+    DailySummary:
+      type: object
+      properties:
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/DayTotals'
+          description: Every day of the range, oldest first.
+        totals:
+          $ref: '#/components/schemas/SalesTotals'
+      required:
+      - days
+      - totals
+    Dashboard:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+          description: Today (EAT).
+        totals:
+          $ref: '#/components/schemas/SalesTotals'
+        payment_mix:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaymentMethodTotal'
+        top_by_qty:
+          type: array
+          items:
+            $ref: '#/components/schemas/TopProduct'
+          description: At most 10, sales that stand only.
+        top_by_value:
+          type: array
+          items:
+            $ref: '#/components/schemas/TopProduct'
+          description: At most 10, sales that stand only.
+        low_stock_count:
+          type: integer
+          description: Active products at or below their minimum stock.
+      required:
+      - date
+      - low_stock_count
+      - payment_mix
+      - top_by_qty
+      - top_by_value
+      - totals
+    DayTotals:
+      type: object
+      properties:
+        sale_count:
+          type: integer
+          description: Sales made, voided later or not.
+        void_count:
+          type: integer
+        transaction_count:
+          type: integer
+          description: Sales that stand (not voided).
+        gross:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: VAT-inclusive line totals before discounts and voids.
+        discounts:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        voids:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: What the voided sales came to.
+        net:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: gross − discounts − voids.
+        vat:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: VAT included in net sales.
+        date:
+          type: string
+          format: date
+      required:
+      - date
+      - discounts
+      - gross
+      - net
+      - sale_count
+      - transaction_count
+      - vat
+      - void_count
+      - voids
     DiscountIn:
       type: object
       properties:
@@ -2529,6 +2790,22 @@ components:
       description: |-
         * `ZNZ` - Zanzibar
         * `TZ_MAINLAND` - Mainland
+    KeyEnum:
+      enum:
+      - store_profile
+      - tax_rates
+      - payment_methods
+      - products
+      - users
+      - registers
+      type: string
+      description: |-
+        * `store_profile` - store_profile
+        * `tax_rates` - tax_rates
+        * `payment_methods` - payment_methods
+        * `products` - products
+        * `users` - users
+        * `registers` - registers
     Login:
       type: object
       properties:
@@ -3073,6 +3350,37 @@ components:
       - id
       - name
       - type
+    PaymentMethodTotal:
+      type: object
+      properties:
+        method:
+          $ref: '#/components/schemas/PaymentMethodTypeEnum'
+        name:
+          type: string
+        sale_count:
+          type: integer
+          description: Sales this method paid towards.
+        received:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: Applied to sales (cash after change).
+        reversed:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: Paid back by voids.
+        net:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+      required:
+      - method
+      - name
+      - net
+      - received
+      - reversed
+      - sale_count
     PaymentMethodTypeEnum:
       enum:
       - cash
@@ -4229,6 +4537,136 @@ components:
       - register_session
       - status
       - total
+    SalesDetailPage:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          nullable: true
+        previous:
+          type: string
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SalesDetailRow'
+        totals:
+          allOf:
+          - $ref: '#/components/schemas/SalesTotals'
+          description: Of every sale the filters match, not only this page.
+      required:
+      - count
+      - next
+      - previous
+      - results
+      - totals
+    SalesDetailRow:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        number:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        cashier:
+          type: integer
+          readOnly: true
+        cashier_username:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/SaleStatusEnum'
+          readOnly: true
+        gross:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        discount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        vat:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        net:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+          description: The total, or 0 once voided.
+      required:
+      - cashier
+      - cashier_username
+      - created_at
+      - discount
+      - gross
+      - id
+      - net
+      - number
+      - status
+      - total
+      - vat
+    SalesTotals:
+      type: object
+      properties:
+        sale_count:
+          type: integer
+          description: Sales made, voided later or not.
+        void_count:
+          type: integer
+        transaction_count:
+          type: integer
+          description: Sales that stand (not voided).
+        gross:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: VAT-inclusive line totals before discounts and voids.
+        discounts:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        voids:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: What the voided sales came to.
+        net:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: gross − discounts − voids.
+        vat:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: VAT included in net sales.
+      required:
+      - discounts
+      - gross
+      - net
+      - sale_count
+      - transaction_count
+      - vat
+      - void_count
+      - voids
     SessionClose:
       type: object
       properties:
@@ -4318,6 +4756,19 @@ components:
           pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
         allow_negative_stock:
           type: boolean
+    SetupChecklist:
+      type: object
+      properties:
+        ready:
+          type: boolean
+          description: Every step is done.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChecklistItem'
+      required:
+      - items
+      - ready
     StatusEnum:
       enum:
       - draft
@@ -4491,6 +4942,33 @@ components:
       - vat
       - voided_gross
       - voided_vat
+    TopProduct:
+      type: object
+      properties:
+        product:
+          type: integer
+        sku:
+          type: string
+        name:
+          type: string
+        unit_code:
+          type: string
+        qty:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: VAT-inclusive, after discounts.
+      required:
+      - name
+      - product
+      - qty
+      - sku
+      - unit_code
+      - value
     Unit:
       type: object
       properties:

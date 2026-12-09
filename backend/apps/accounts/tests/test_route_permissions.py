@@ -73,6 +73,11 @@ EXPECTED: dict[str, str] = {
     "sale-void": SIGNED_IN,
     "sale-receipt": SIGNED_IN,
     "sale-receipt-reprint": SIGNED_IN,
+    "report-dashboard": "view_reports",
+    "report-daily-sales": "view_reports",
+    "report-sales-detail": "view_reports",
+    "report-payments": "view_reports",
+    "setup-checklist": "manage_settings",
 }
 
 

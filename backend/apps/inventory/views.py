@@ -1,8 +1,6 @@
-from decimal import Decimal
 from typing import Any
 
-from django.db.models import DecimalField, F, OuterRef, QuerySet, Subquery, Value
-from django.db.models.functions import Coalesce
+from django.db.models import QuerySet
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.generics import get_object_or_404
@@ -19,10 +17,9 @@ from apps.core.dates import eat_day_bounds
 from apps.core.exceptions import Conflict
 from apps.core.pagination import Pagination, paginated
 from apps.sales.serializers import ApprovalProblemSerializer
-from apps.store.services import default_branch
 
 from . import services
-from .models import GoodsReceipt, StockAdjustment, StockBalance, StockMovement
+from .models import GoodsReceipt, StockAdjustment, StockMovement
 from .serializers import (
     AdjustmentCreateSerializer,
     AdjustmentQuerySerializer,
@@ -109,20 +106,6 @@ class ReceiptConfirmView(APIView):
         return Response(ReceiptSerializer(_receipts().get(pk=pk)).data)
 
 
-def _stock_rows() -> QuerySet[Product]:
-    """Products with their `qty` in the store's branch; no balance row counts as 0."""
-    qty = Coalesce(
-        Subquery(
-            StockBalance.objects.filter(product=OuterRef("pk"), branch=default_branch()).values(
-                "qty"
-            )[:1]
-        ),
-        Value(Decimal(0)),
-        output_field=DecimalField(max_digits=12, decimal_places=3),
-    )
-    return Product.objects.select_related("unit").annotate(qty=qty)
-
-
 def _stock_page(request: Request, qs: QuerySet[Product]) -> Response:
     paginator = Pagination()
     page = paginator.paginate_queryset(qs, request)
@@ -143,7 +126,7 @@ class StockOnHandView(APIView):
         query = StockQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
         params = query.validated_data
-        qs = _stock_rows()
+        qs = services.stock_rows()
         if not params["include_inactive"]:
             qs = qs.filter(is_active=True)
         if params.get("q", "").strip():
@@ -162,12 +145,7 @@ class LowStockView(APIView):
         responses=paginated("PaginatedLowStockList", StockRowSerializer(many=True)),
     )
     def get(self, request: Request) -> Response:
-        qs = (
-            _stock_rows()  # type: ignore[misc]  # `qty` is annotated by _stock_rows
-            .filter(is_active=True, qty__lte=F("min_stock"))
-            .order_by(F("qty") - F("min_stock"), "name", "id")
-        )
-        return _stock_page(request, qs)
+        return _stock_page(request, services.low_stock())
 
 
 class AdjustmentListCreateView(APIView):
@@ -269,6 +247,8 @@ class MovementListView(APIView):
             qs = qs.filter(product_id=params["product"])
         if "type" in params:
             qs = qs.filter(type=params["type"])
+        if "user" in params:
+            qs = qs.filter(user_id=params["user"])
         if "date_from" in params:
             start, _ = eat_day_bounds(params["date_from"], params["date_from"])
             qs = qs.filter(created_at__gte=start)
