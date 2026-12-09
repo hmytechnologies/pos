@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { AxiosError, type AxiosResponse } from 'axios'
@@ -6,6 +7,10 @@ import { api, type Schemas } from '../../lib/api'
 import { PointOfSale, QuoteTotals } from './PointOfSale'
 import { prepareCheckout } from './pendingCheckout'
 import { receiptFixture } from '../receipts/receipt.fixture'
+
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children, to, className }: { children: ReactNode; to: string; className?: string }) => <a href={to} className={className}>{children}</a>,
+}))
 
 const product: Schemas['ProductSearchResult'] = {
   id: 1, name: 'Fresh milk', sku: 'MILK', unit_code: 'piece', allows_fraction: false,

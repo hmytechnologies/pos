@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useRef, useState, type SubmitEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { isAxiosError } from 'axios'
 import { Icon } from '../../components/Icon'
 import { Alert, buttonClass, inputClass, primaryButtonClass } from '../../components/ui'
@@ -221,7 +222,11 @@ export function PointOfSale({ session }: { session: Schemas['RegisterSession'] }
     <div className="sell-page">
       <div className="sell-heading">
         <div><h1>Point of sale</h1><p>{session.register_name} <span aria-hidden="true">/</span> {session.cashier_username}</p></div>
-        <button className={buttonClass} type="button" disabled={!cart.length} onClick={newSale}>New sale</button>
+        <div className="flex flex-wrap gap-2">
+          <Link className={buttonClass} to="/register/x-report">X-report</Link>
+          <Link className={buttonClass} to="/register/close">Close register</Link>
+          <button className={buttonClass} type="button" disabled={!cart.length} onClick={newSale}>New sale</button>
+        </div>
       </div>
       <div className="pos-workspace">
         <section className="pos-catalog" aria-label="Find products">

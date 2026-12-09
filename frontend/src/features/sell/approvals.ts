@@ -15,7 +15,12 @@ export function approvalProblem(error: unknown): Schemas['ApprovalProblem'] | nu
     && typeof data.detail === 'string' && Array.isArray(data.approvals) && data.approvals.length ? data : null
 }
 
-export function approvalPayload(needed: Schemas['NeededApproval'], lines: Schemas['CartLineIn'][], saleDiscount?: Schemas['DiscountIn'] | null, voidSpec?: Schemas['VoidSpec']): Omit<Schemas['ApprovalRequest'], 'pin' | 'approver'> {
+export function approvalPayload(needed: Schemas['NeededApproval'], lines: Schemas['CartLineIn'][], saleDiscount?: Schemas['DiscountIn'] | null, voidSpec?: Schemas['VoidSpec'], varianceSpec?: Schemas['VarianceSpec']): Omit<Schemas['ApprovalRequest'], 'pin' | 'approver'> {
+  if (needed.action === 'register_variance') {
+    if (!varianceSpec?.note.trim() || !Number.isSafeInteger(varianceSpec.session) || varianceSpec.session < 1
+      || !/^\d{1,12}(?:\.\d{1,2})?$/.test(varianceSpec.counted_cash) || varianceSpec.note.length > 500) throw new Error('The count changed. Cancel and check the cash again.')
+    return { action: 'register_variance', variance: varianceSpec }
+  }
   if (needed.action === 'void_sale') {
     if (!voidSpec?.reason.trim() || !Number.isInteger(voidSpec.sale) || voidSpec.sale < 1) throw new Error('The sale changed. Cancel and retry the void.')
     return { action: 'void_sale', void: voidSpec }

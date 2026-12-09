@@ -8,6 +8,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/', label: 'Home', icon: 'grid' },
   { to: '/sell', label: 'Sell', icon: 'checkout' },
   { to: '/sales', label: 'Sales', icon: 'receipt' },
+  { to: '/sessions', label: 'Sessions', icon: 'checkout' },
   { to: '/products', label: 'Products', icon: 'box', permission: 'manage_products' },
   { to: '/stock', label: 'Stock', icon: 'layers', permission: 'receive_stock' },
   { to: '/users', label: 'Users', icon: 'users', permission: 'manage_users' },

@@ -10,6 +10,17 @@ const needed: Schemas['NeededApproval'] = { action: 'discount_above_limit', line
 const discount: Schemas['DiscountIn'] = { kind: 'percent', value: '10', reason: 'Damaged packaging', approval: 'old-token' }
 const lines: Schemas['CartLineIn'][] = [{ product: 7, qty: '2.500', discount }]
 const problem: Schemas['ApprovalProblem'] = { code: 'approval_required', detail: 'Manager approval needed: discount above limit', approvals: [needed] }
+
+it('binds register variance approval to the exact session, count and note', () => {
+  const varianceSpec: Schemas['VarianceSpec'] = { session: 7, counted_cash: '159500.00', note: 'Counted twice; short cash.' }
+  const varianceNeeded = { ...needed, action: 'register_variance' as const }
+  expect(approvalPayload(varianceNeeded, [], null, undefined, varianceSpec)).toEqual({ action: 'register_variance', variance: varianceSpec })
+  expect(() => approvalPayload(varianceNeeded, [])).toThrow(/count changed/)
+  for (const invalid of [{ ...varianceSpec, session: 0 }, { ...varianceSpec, counted_cash: '-1' }, { ...varianceSpec, counted_cash: '1e3' },
+    { ...varianceSpec, note: ' ' }, { ...varianceSpec, note: 'x'.repeat(501) }]) {
+    expect(() => approvalPayload(varianceNeeded, [], null, undefined, invalid)).toThrow(/count changed/)
+  }
+})
 const httpError = (status: number, data: unknown, headers = {}) => new AxiosError('Request failed', 'ERR', undefined, undefined, {
   status, statusText: '', data, headers, config: { headers: new AxiosHeaders() },
 })

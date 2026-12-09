@@ -35,6 +35,10 @@ export const salesQuery = (filters: SalesFilters) => queryOptions({
   queryKey: ['sales', 'history', filters],
   queryFn: async () => (await api.get<Schemas['PaginatedSaleList']>('/sales', { params: salesParams(filters) })).data,
 })
+export const saleCashiersQuery = queryOptions({
+  queryKey: ['sales', 'cashiers'],
+  queryFn: async () => (await api.get<Schemas['SaleCashier'][]>('/sales/cashiers')).data,
+})
 export const saleQuery = (id: number) => queryOptions({
   queryKey: ['sales', id],
   queryFn: async () => (await api.get<Schemas['Sale']>(`/sales/${id}`)).data,
