@@ -38,7 +38,7 @@ VOIDED = Q(status=SaleStatus.VOIDED)
 STANDS = Q(status=SaleStatus.COMPLETED)
 
 
-def _money_field() -> DecimalField[Decimal]:
+def _money_field() -> "DecimalField[Decimal]":
     return DecimalField(max_digits=14, decimal_places=2)
 
 
