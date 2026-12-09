@@ -22,6 +22,7 @@ import { Route as AppStockRouteImport } from './routes/_app/stock'
 import { Route as AppUsersRouteImport } from './routes/_app/users'
 import { Route as AppProductsIndexRouteImport } from './routes/_app/products/index'
 import { Route as AppProductsProductIdRouteImport } from './routes/_app/products/$productId'
+import { Route as AppProductsImportRouteImport } from './routes/_app/products/import'
 import { Route as AppProductsNewRouteImport } from './routes/_app/products/new'
 import { Route as AppReceiptsSaleIdRouteImport } from './routes/_app/receipts/$saleId'
 import { Route as AppRegisterCloseRouteImport } from './routes/_app/register/close'
@@ -108,6 +109,11 @@ const AppProductsIndexRoute = AppProductsIndexRouteImport.update({
 const AppProductsProductIdRoute = AppProductsProductIdRouteImport.update({
   id: '/$productId',
   path: '/$productId',
+  getParentRoute: () => AppProductsRoute,
+} as any)
+const AppProductsImportRoute = AppProductsImportRouteImport.update({
+  id: '/import',
+  path: '/import',
   getParentRoute: () => AppProductsRoute,
 } as any)
 const AppProductsNewRoute = AppProductsNewRouteImport.update({
@@ -239,6 +245,7 @@ export interface FileRoutesByFullPath {
   '/stock': typeof AppStockRouteWithChildren
   '/users': typeof AppUsersRouteWithChildren
   '/products/$productId': typeof AppProductsProductIdRoute
+  '/products/import': typeof AppProductsImportRoute
   '/products/new': typeof AppProductsNewRoute
   '/receipts/$saleId': typeof AppReceiptsSaleIdRoute
   '/register/close': typeof AppRegisterCloseRoute
@@ -270,6 +277,7 @@ export interface FileRoutesByTo {
   '/sell': typeof AppSellRoute
   '/': typeof AppIndexRoute
   '/products/$productId': typeof AppProductsProductIdRoute
+  '/products/import': typeof AppProductsImportRoute
   '/products/new': typeof AppProductsNewRoute
   '/receipts/$saleId': typeof AppReceiptsSaleIdRoute
   '/register/close': typeof AppRegisterCloseRoute
@@ -308,6 +316,7 @@ export interface FileRoutesById {
   '/_app/users': typeof AppUsersRouteWithChildren
   '/_app/': typeof AppIndexRoute
   '/_app/products/$productId': typeof AppProductsProductIdRoute
+  '/_app/products/import': typeof AppProductsImportRoute
   '/_app/products/new': typeof AppProductsNewRoute
   '/_app/receipts/$saleId': typeof AppReceiptsSaleIdRoute
   '/_app/register/close': typeof AppRegisterCloseRoute
@@ -347,6 +356,7 @@ export interface FileRouteTypes {
     | '/stock'
     | '/users'
     | '/products/$productId'
+    | '/products/import'
     | '/products/new'
     | '/receipts/$saleId'
     | '/register/close'
@@ -378,6 +388,7 @@ export interface FileRouteTypes {
     | '/sell'
     | '/'
     | '/products/$productId'
+    | '/products/import'
     | '/products/new'
     | '/receipts/$saleId'
     | '/register/close'
@@ -415,6 +426,7 @@ export interface FileRouteTypes {
     | '/_app/users'
     | '/_app/'
     | '/_app/products/$productId'
+    | '/_app/products/import'
     | '/_app/products/new'
     | '/_app/receipts/$saleId'
     | '/_app/register/close'
@@ -537,6 +549,13 @@ declare module '@tanstack/react-router' {
       path: '/$productId'
       fullPath: '/products/$productId'
       preLoaderRoute: typeof AppProductsProductIdRouteImport
+      parentRoute: typeof AppProductsRoute
+    }
+    '/_app/products/import': {
+      id: '/_app/products/import'
+      path: '/import'
+      fullPath: '/products/import'
+      preLoaderRoute: typeof AppProductsImportRouteImport
       parentRoute: typeof AppProductsRoute
     }
     '/_app/products/new': {
@@ -705,12 +724,14 @@ declare module '@tanstack/react-router' {
 
 interface AppProductsRouteChildren {
   AppProductsProductIdRoute: typeof AppProductsProductIdRoute
+  AppProductsImportRoute: typeof AppProductsImportRoute
   AppProductsNewRoute: typeof AppProductsNewRoute
   AppProductsIndexRoute: typeof AppProductsIndexRoute
 }
 
 const AppProductsRouteChildren: AppProductsRouteChildren = {
   AppProductsProductIdRoute: AppProductsProductIdRoute,
+  AppProductsImportRoute: AppProductsImportRoute,
   AppProductsNewRoute: AppProductsNewRoute,
   AppProductsIndexRoute: AppProductsIndexRoute,
 }

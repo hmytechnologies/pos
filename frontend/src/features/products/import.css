@@ -1,0 +1,95 @@
+.import-setup {
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+}
+
+.import-setup.import-reviewed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.import-file {
+  border-style: dashed;
+}
+
+.import-file p {
+  overflow-wrap: anywhere;
+}
+
+.import-file input::file-selector-button {
+  margin-right: 12px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  padding: 8px 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.import-file input:disabled::file-selector-button {
+  cursor: not-allowed;
+}
+
+.import-counts {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-block: 1px solid var(--color-line);
+}
+
+.import-counts dt {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.import-counts dd {
+  margin-top: 4px;
+  font-size: 20px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.import-products {
+  min-width: 1080px;
+}
+
+.import-product-name {
+  min-width: 160px;
+}
+
+.import-guide th:first-child {
+  width: 150px;
+}
+
+.import-guide th:nth-child(2) {
+  width: 100px;
+}
+
+.import-guide th:last-child {
+  width: 220px;
+}
+
+.import-errors th:first-child {
+  width: 80px;
+}
+
+.import-errors th:nth-child(2) {
+  width: 160px;
+}
+
+@media (max-width: 759px) {
+  .import-setup {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .import-products {
+    min-width: 0;
+  }
+
+  .import-products .import-product-name {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  .import-guide td:nth-child(3),
+  .import-guide td:nth-child(4),
+  .import-errors td:last-child {
+    grid-column: 1 / -1;
+  }
+}
