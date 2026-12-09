@@ -36,6 +36,12 @@ class Product(models.Model):
         Category, null=True, blank=True, on_delete=models.PROTECT, related_name="products"
     )
     unit = models.ForeignKey(Unit, on_delete=models.PROTECT, related_name="products")
+    # Goods can be received in the purchase unit: 1 purchase unit = conversion_factor sale
+    # units. Both are set or both are empty (FR-015).
+    purchase_unit = models.ForeignKey(
+        Unit, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    conversion_factor = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
     retail_price = models.DecimalField(max_digits=14, decimal_places=2)
     last_cost = models.DecimalField(max_digits=14, decimal_places=2)
     min_stock = models.DecimalField(max_digits=12, decimal_places=3, default=0)
@@ -51,6 +57,15 @@ class Product(models.Model):
             models.CheckConstraint(
                 condition=Q(retail_price__gte=0) & Q(last_cost__gte=0) & Q(min_stock__gte=0),
                 name="product_amounts_non_negative",
+            ),
+            models.CheckConstraint(
+                condition=Q(purchase_unit__isnull=True, conversion_factor__isnull=True)
+                | Q(
+                    purchase_unit__isnull=False,
+                    conversion_factor__isnull=False,
+                    conversion_factor__gt=0,
+                ),
+                name="product_conversion_complete",
             ),
         ]
 

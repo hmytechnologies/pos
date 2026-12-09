@@ -16,9 +16,21 @@ class OpeningStockSerializer(serializers.Serializer[dict[str, Any]]):
 
 
 class ReceiptLineInSerializer(serializers.Serializer[dict[str, Any]]):
-    product = serializers.PrimaryKeyRelatedField(queryset=Product.objects.select_related("unit"))
+    product = serializers.PrimaryKeyRelatedField(
+        queryset=Product.objects.select_related("unit", "purchase_unit")
+    )
     qty = serializers.DecimalField(**QTY)  # type: ignore[arg-type]
-    unit_cost = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=0)
+    unit_cost = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        min_value=0,
+        help_text="Cost of one unit as received: per purchase unit when in_purchase_unit.",
+    )
+    in_purchase_unit = serializers.BooleanField(
+        required=False,
+        default=False,
+        help_text="qty and unit_cost are in the product's purchase unit (e.g. cartons).",
+    )
 
 
 class ReceiptCreateSerializer(serializers.Serializer[dict[str, Any]]):
@@ -31,8 +43,25 @@ class ReceiptLineSerializer(serializers.Serializer[dict[str, Any]]):
     product = serializers.IntegerField(source="product_id")
     sku = serializers.CharField(source="product.sku")
     name = serializers.CharField(source="product.name")
-    qty = serializers.DecimalField(max_digits=12, decimal_places=3)
-    unit_cost = serializers.DecimalField(max_digits=14, decimal_places=2)
+    qty = serializers.DecimalField(
+        max_digits=12, decimal_places=3, help_text="As received, in unit_code."
+    )
+    unit_cost = serializers.DecimalField(
+        max_digits=14, decimal_places=2, help_text="As received, per unit_code."
+    )
+    in_purchase_unit = serializers.BooleanField()
+    unit_code = serializers.CharField(help_text="The unit qty was received in.")
+    factor = serializers.DecimalField(
+        max_digits=12, decimal_places=3, help_text="Sale units per unit_code, as at the draft."
+    )
+    sale_qty = serializers.DecimalField(
+        max_digits=12, decimal_places=3, help_text="qty × factor: what the stock rises by."
+    )
+    sale_unit_cost = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        help_text="unit_cost ÷ factor, half-up to 2 dp: the product's new last_cost.",
+    )
 
 
 class ReceiptSerializer(serializers.ModelSerializer[GoodsReceipt]):
@@ -72,10 +101,15 @@ class MovementSerializer(serializers.ModelSerializer[StockMovement]):
             "qty_after",
             "reference_type",
             "reference_id",
+            "purchase_qty",
+            "purchase_unit",
             "username",
             "created_at",
         ]
         read_only_fields = fields
+        extra_kwargs: dict[str, dict[str, Any]] = {
+            "purchase_qty": {"help_text": "Qty in the purchase unit, for goods received in one."}
+        }
 
 
 class MovementQuerySerializer(serializers.Serializer[dict[str, Any]]):

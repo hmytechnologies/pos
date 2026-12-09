@@ -1,7 +1,7 @@
 """The only place stock changes. Every change writes a StockMovement (conventions)."""
 
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import connection, transaction
 from django.db.models import DecimalField, F, OuterRef, QuerySet, Subquery, Sum, Value
@@ -13,7 +13,7 @@ from apps.accounts import approvals
 from apps.accounts.models import Approval, ApprovalAction, User
 from apps.accounts.permissions import has_permission
 from apps.catalog import services as catalog_services
-from apps.catalog.models import Product
+from apps.catalog.models import Product, Unit
 from apps.store import audit
 from apps.store.models import Branch, Setting
 from apps.store.services import default_branch
@@ -30,6 +30,9 @@ from .models import (
 )
 
 QTY_STEP = Decimal("0.001")
+QTY_MAX = Decimal("999999999.999")  # numeric(12,3)
+CENT = Decimal("0.01")
+COST_MAX = Decimal("999999999999.99")  # numeric(14,2)
 
 
 class InsufficientStockError(Exception):
@@ -50,9 +53,13 @@ class AdjustmentApprovalInvalidError(Exception):
 
 @dataclass(frozen=True)
 class ReceiptLineInput:
+    """`qty` and `unit_cost` are in the purchase unit when `in_purchase_unit`, else in
+    the sale unit."""
+
     product: Product
     qty: Decimal
     unit_cost: Decimal
+    in_purchase_unit: bool = False
 
 
 def qty_problem(product: Product, qty: Decimal, allows_fraction: bool | None = None) -> str | None:
@@ -61,10 +68,16 @@ def qty_problem(product: Product, qty: Decimal, allows_fraction: bool | None = N
     `allows_fraction` replaces the unit's own flag, for a qty recorded under an earlier unit."""
     if allows_fraction is None:
         allows_fraction = product.unit.allows_fraction
+    return _unit_qty_problem(product, product.unit.code, allows_fraction, qty)
+
+
+def _unit_qty_problem(
+    product: Product, unit_code: str, allows_fraction: bool, qty: Decimal
+) -> str | None:
     if qty != qty.quantize(QTY_STEP):
         return "At most 3 decimal places."
     if not allows_fraction and qty != qty.to_integral_value():
-        return f"{product.name} is counted in whole {product.unit.code}; no fractions."
+        return f"{product.name} is counted in whole {unit_code}; no fractions."
     return None
 
 
@@ -84,12 +97,15 @@ def apply_movement(
     reference_type: str = "",
     reference_id: int | str = "",
     allows_fraction: bool | None = None,
+    purchase_qty: Decimal | None = None,
+    purchase_unit: str = "",
 ) -> StockMovement:
     """Lock the balance row, apply `delta` and write the movement. Must run in a transaction.
 
     `allows_fraction` overrides the product's current unit when `delta` undoes a qty
     recorded earlier: a void returns what the sale line recorded, even if the unit
-    has since changed from kg to piece.
+    has since changed from kg to piece. `purchase_qty` and `purchase_unit` record, for
+    reference, the qty as received in a purchase unit; `delta` is in the sale unit.
 
     Callers touching several products lock them in `product_id` order (D5), and lock
     every balance before inserting rows that reference the products (sale lines), so
@@ -116,6 +132,8 @@ def apply_movement(
         qty_after=after,
         reference_type=reference_type,
         reference_id=str(reference_id),
+        purchase_qty=purchase_qty,
+        purchase_unit=purchase_unit,
         user=user,
     )
     if delta < 0 and after < 0:
@@ -210,26 +228,60 @@ def record_opening_stock_for_new_products(
     return len(items)
 
 
+def _receipt_line(line: ReceiptLineInput) -> GoodsReceiptLine | dict[str, list[str]]:
+    """The line converted to sale units, or its errors keyed by field. Goods received in
+    the purchase unit raise the balance by qty × factor sale units, and cost
+    unit_cost ÷ factor per sale unit, half-up to 2 dp (FR-015)."""
+    product = line.product
+    sale_unit: Unit = product.unit
+    if not line.in_purchase_unit:
+        unit, factor = sale_unit, Decimal(1)
+    elif product.purchase_unit is None or product.conversion_factor is None:
+        return {"in_purchase_unit": [f"{product.name} has no purchase unit."]}
+    else:
+        unit, factor = product.purchase_unit, product.conversion_factor
+    if problem := _unit_qty_problem(product, unit.code, unit.allows_fraction, line.qty):
+        return {"qty": [problem]}
+    sale_qty = line.qty * factor
+    if sale_qty > QTY_MAX:
+        return {"qty": [f"At most {QTY_MAX} {sale_unit.code} in one line."]}
+    if problem := qty_problem(product, sale_qty):
+        return {
+            "qty": [f"{line.qty} {unit.code} is {sale_qty.normalize()} {sale_unit.code}: {problem}"]
+        }
+    sale_unit_cost = (line.unit_cost / factor).quantize(CENT, ROUND_HALF_UP)
+    if sale_unit_cost > COST_MAX:
+        return {"unit_cost": [f"Cost per {sale_unit.code} would exceed {COST_MAX}."]}
+    return GoodsReceiptLine(
+        product=product,
+        qty=line.qty,
+        unit_cost=line.unit_cost,
+        in_purchase_unit=line.in_purchase_unit,
+        unit_code=unit.code,
+        factor=factor,
+        sale_qty=sale_qty,
+        sale_unit_cost=sale_unit_cost,
+    )
+
+
 @transaction.atomic
 def create_receipt(
     actor: User, supplier_name: str, reference: str, lines: list[ReceiptLineInput]
 ) -> GoodsReceipt:
-    """Save a draft. It changes no stock until confirmed (BR-008)."""
-    problems = [qty_problem(line.product, line.qty) for line in lines]
-    if any(problems):
+    """Save a draft. It changes no stock until confirmed (BR-008). Each line keeps the
+    unit, factor and sale-unit qty and cost it was entered with, so a later change to the
+    product's conversion does not alter it."""
+    rows = [_receipt_line(line) for line in lines]
+    if any(isinstance(row, dict) for row in rows):
         # Same shape as the serializer's nested errors, so the form marks the exact line.
-        raise ValidationError({"lines": [{"qty": [p]} if p else {} for p in problems]})
+        raise ValidationError({"lines": [row if isinstance(row, dict) else {} for row in rows]})
     receipt = GoodsReceipt.objects.create(
         branch=default_branch(), supplier_name=supplier_name, reference=reference, user=actor
     )
-    GoodsReceiptLine.objects.bulk_create(
-        [
-            GoodsReceiptLine(
-                receipt=receipt, product=line.product, qty=line.qty, unit_cost=line.unit_cost
-            )
-            for line in lines
-        ]
-    )
+    for row in rows:
+        assert isinstance(row, GoodsReceiptLine)
+        row.receipt = receipt
+    GoodsReceiptLine.objects.bulk_create(rows)  # type: ignore[arg-type]
     audit.record(
         actor=actor,
         action="receipt.create",
@@ -242,24 +294,26 @@ def create_receipt(
 
 @transaction.atomic
 def confirm_receipt(actor: User, receipt_id: int) -> GoodsReceipt:
-    """Raise each product's balance, write one `receipt` movement per line and set the
-    product's cost to the line's unit cost (with price history)."""
+    """Raise each product's balance by the line's sale-unit qty, write one `receipt`
+    movement per line and set the product's cost to the line's sale-unit cost (with
+    price history)."""
     receipt = GoodsReceipt.objects.select_for_update().get(pk=receipt_id)
     if receipt.status != ReceiptStatus.DRAFT:
         raise ReceiptStateError("This receipt is already confirmed.")
     lines = list(receipt.lines.select_related("product__unit").order_by("product_id", "id"))
     for line in lines:
-        check_qty(line.product, line.qty)
         apply_movement(
             product=line.product,
             branch=receipt.branch,
             type=MovementType.RECEIPT,
-            delta=line.qty,
+            delta=line.sale_qty,
             user=actor,
             reference_type="GoodsReceipt",
             reference_id=receipt.pk,
+            purchase_qty=line.qty if line.in_purchase_unit else None,
+            purchase_unit=line.unit_code if line.in_purchase_unit else "",
         )
-        catalog_services.set_last_cost(actor, line.product_id, line.unit_cost)
+        catalog_services.set_last_cost(actor, line.product_id, line.sale_unit_cost)
     receipt.status = ReceiptStatus.CONFIRMED
     receipt.confirmed_at = timezone.now()
     receipt.save(update_fields=["status", "confirmed_at"])

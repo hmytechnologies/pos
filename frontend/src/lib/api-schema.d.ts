@@ -1648,6 +1648,12 @@ export interface components {
             readonly qty_after: string;
             readonly reference_type: string;
             readonly reference_id: string;
+            /**
+             * Format: decimal
+             * @description Qty in the purchase unit, for goods received in one.
+             */
+            readonly purchase_qty: string | null;
+            readonly purchase_unit: string;
             readonly username: string;
             /** Format: date-time */
             readonly created_at: string;
@@ -1749,6 +1755,13 @@ export interface components {
             name?: string;
             category?: number | null;
             unit?: number;
+            /** @description Unit goods may be received in, e.g. carton. */
+            purchase_unit?: number | null;
+            /**
+             * Format: decimal
+             * @description Sale units in one purchase unit, e.g. 24. Set with purchase_unit.
+             */
+            conversion_factor?: string | null;
             /** Format: decimal */
             retail_price?: string;
             /** Format: decimal */
@@ -1910,6 +1923,10 @@ export interface components {
             readonly unit: number;
             readonly unit_code: string;
             readonly allows_fraction: boolean;
+            readonly purchase_unit: number | null;
+            readonly purchase_unit_code: string;
+            /** Format: decimal */
+            readonly conversion_factor: string | null;
             /** Format: decimal */
             readonly retail_price: string;
             /** Format: decimal */
@@ -1942,6 +1959,13 @@ export interface components {
             name: string;
             category?: number | null;
             unit: number;
+            /** @description Unit goods may be received in, e.g. carton. */
+            purchase_unit?: number | null;
+            /**
+             * Format: decimal
+             * @description Sale units in one purchase unit, e.g. 24. Set with purchase_unit.
+             */
+            conversion_factor?: string | null;
             /** Format: decimal */
             retail_price: string;
             /** Format: decimal */
@@ -2062,17 +2086,49 @@ export interface components {
             product: number;
             sku: string;
             name: string;
-            /** Format: decimal */
+            /**
+             * Format: decimal
+             * @description As received, in unit_code.
+             */
             qty: string;
-            /** Format: decimal */
+            /**
+             * Format: decimal
+             * @description As received, per unit_code.
+             */
             unit_cost: string;
+            in_purchase_unit: boolean;
+            /** @description The unit qty was received in. */
+            unit_code: string;
+            /**
+             * Format: decimal
+             * @description Sale units per unit_code, as at the draft.
+             */
+            factor: string;
+            /**
+             * Format: decimal
+             * @description qty × factor: what the stock rises by.
+             */
+            sale_qty: string;
+            /**
+             * Format: decimal
+             * @description unit_cost ÷ factor, half-up to 2 dp: the product's new last_cost.
+             */
+            sale_unit_cost: string;
         };
         ReceiptLineIn: {
             product: number;
             /** Format: decimal */
             qty: string;
-            /** Format: decimal */
+            /**
+             * Format: decimal
+             * @description Cost of one unit as received: per purchase unit when in_purchase_unit.
+             */
             unit_cost: string;
+            /**
+             * @description qty and unit_cost are in the product's purchase unit (e.g. cartons).
+             * @default false
+             */
+            in_purchase_unit: boolean;
         };
         Register: {
             readonly id: number;
