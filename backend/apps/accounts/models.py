@@ -38,6 +38,7 @@ class ApprovalAction(models.TextChoices):
     PRICE_OVERRIDE = "price_override", "Price override"
     VOID_SALE = "void_sale", "Void sale"
     REGISTER_VARIANCE = "register_variance", "Register variance"
+    STOCK_ADJUST = "stock_adjust", "Stock adjustment"
 
 
 class Approval(models.Model):

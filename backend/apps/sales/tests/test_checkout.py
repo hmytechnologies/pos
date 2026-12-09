@@ -11,7 +11,7 @@ from apps.inventory.models import StockBalance, StockMovement
 from apps.payments.models import Payment
 from apps.registers.models import RegisterSession
 from apps.sales.models import Sale, SaleCounter, SaleLine
-from apps.store.models import PaymentMethod, Setting
+from apps.store.models import AuditLog, PaymentMethod, Setting
 from apps.tax.models import TaxRate
 
 from .conftest import body, close_till, pay, seller
@@ -256,9 +256,29 @@ def test_negative_stock_allowed_when_setting_is_on(till_client, stocked):
     s = Setting.load()
     s.allow_negative_stock = True
     s.save()
-    p = stocked("1")
-    assert pay(till_client, body((p, "3"))).status_code == 201
+    p, q = stocked("1"), stocked("5")
+    resp = pay(till_client, body((p, "3"), (q, "2")))
+    assert resp.status_code == 201
     assert StockBalance.objects.get(product=p).qty == -2
+    # FR-025: the override is audited for the product it took negative, and only that one.
+    log = AuditLog.objects.get(action="stock.negative_override")
+    assert (log.object_type, log.object_id, log.actor.username) == (
+        "product",
+        str(p.pk),
+        resp.json()["cashier_username"],
+    )
+    assert log.after is not None
+    assert (log.after["sku"], log.after["name"], log.after["qty"]) == (p.sku, p.name, "-2.000")
+    assert (log.after["reference_type"], log.after["reference_id"]) == (
+        "Sale",
+        str(resp.json()["id"]),
+    )
+
+
+def test_negative_stock_blocked_writes_no_override_audit(till_client, stocked):
+    p = stocked("1")
+    assert pay(till_client, body((p, "3"))).status_code == 400
+    assert not AuditLog.objects.filter(action="stock.negative_override").exists()
 
 
 def test_tendered_below_total_is_refused(till_client, stocked):

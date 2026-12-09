@@ -1,8 +1,9 @@
 from decimal import Decimal
+from typing import Any
 
-from django.db.models import DecimalField, OuterRef, QuerySet, Subquery, Value
+from django.db.models import DecimalField, F, OuterRef, QuerySet, Subquery, Value
 from django.db.models.functions import Coalesce
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.generics import get_object_or_404
 from rest_framework.request import Request
@@ -10,18 +11,22 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.drf_permissions import require
-from apps.accounts.models import User
+from apps.accounts.models import ApprovalAction, User
 from apps.accounts.permissions import has_permission
 from apps.catalog import services as catalog_services
 from apps.catalog.models import Product
 from apps.core.dates import eat_day_bounds
 from apps.core.exceptions import Conflict
 from apps.core.pagination import Pagination, paginated
+from apps.sales.serializers import ApprovalProblemSerializer
 from apps.store.services import default_branch
 
 from . import services
-from .models import GoodsReceipt, StockBalance, StockMovement
+from .models import GoodsReceipt, StockAdjustment, StockBalance, StockMovement
 from .serializers import (
+    AdjustmentCreateSerializer,
+    AdjustmentQuerySerializer,
+    AdjustmentSerializer,
     MovementQuerySerializer,
     MovementSerializer,
     OpeningStockSerializer,
@@ -104,6 +109,29 @@ class ReceiptConfirmView(APIView):
         return Response(ReceiptSerializer(_receipts().get(pk=pk)).data)
 
 
+def _stock_rows() -> QuerySet[Product]:
+    """Products with their `qty` in the store's branch; no balance row counts as 0."""
+    qty = Coalesce(
+        Subquery(
+            StockBalance.objects.filter(product=OuterRef("pk"), branch=default_branch()).values(
+                "qty"
+            )[:1]
+        ),
+        Value(Decimal(0)),
+        output_field=DecimalField(max_digits=12, decimal_places=3),
+    )
+    return Product.objects.select_related("unit").annotate(qty=qty)
+
+
+def _stock_page(request: Request, qs: QuerySet[Product]) -> Response:
+    paginator = Pagination()
+    page = paginator.paginate_queryset(qs, request)
+    show_cost = has_permission(_actor(request), "view_cost_profit")
+    return paginator.get_paginated_response(
+        StockRowSerializer(list(page or []), many=True, context={"show_cost": show_cost}).data
+    )
+
+
 class StockOnHandView(APIView):
     permission_classes = [require("receive_stock")]
 
@@ -115,25 +143,114 @@ class StockOnHandView(APIView):
         query = StockQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
         params = query.validated_data
-        branch = default_branch()
-        qty = Coalesce(
-            Subquery(
-                StockBalance.objects.filter(product=OuterRef("pk"), branch=branch).values("qty")[:1]
-            ),
-            Value(Decimal(0)),
-            output_field=DecimalField(max_digits=12, decimal_places=3),
-        )
-        qs = Product.objects.select_related("unit").annotate(qty=qty)
+        qs = _stock_rows()
         if not params["include_inactive"]:
             qs = qs.filter(is_active=True)
         if params.get("q", "").strip():
             qs = qs.filter(catalog_services.search_filter(params["q"]))
+        return _stock_page(request, qs)
+
+
+class LowStockView(APIView):
+    """Active products at or below their minimum stock (FR-026), lowest against their
+    minimum first. A product with minimum 0 is listed once it has none left."""
+
+    permission_classes = [require("receive_stock")]
+
+    @extend_schema(
+        operation_id="inventory_low_stock_list",
+        responses=paginated("PaginatedLowStockList", StockRowSerializer(many=True)),
+    )
+    def get(self, request: Request) -> Response:
+        qs = (
+            _stock_rows()  # type: ignore[misc]  # `qty` is annotated by _stock_rows
+            .filter(is_active=True, qty__lte=F("min_stock"))
+            .order_by(F("qty") - F("min_stock"), "name", "id")
+        )
+        return _stock_page(request, qs)
+
+
+class AdjustmentListCreateView(APIView):
+    """Stock adjustments with a reason (FR-024). Anyone who handles stock may record
+    one; without `stock_adjust` it needs a manager's `stock_adjust` approval by PIN."""
+
+    permission_classes = [require("receive_stock")]
+
+    @extend_schema(
+        operation_id="adjustments_list",
+        parameters=[AdjustmentQuerySerializer],
+        responses=paginated("PaginatedAdjustmentList", AdjustmentSerializer(many=True)),
+    )
+    def get(self, request: Request) -> Response:
+        query = AdjustmentQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        params = query.validated_data
+        qs = StockAdjustment.objects.select_related("product", "user", "approver")
+        if "product" in params:
+            qs = qs.filter(product_id=params["product"])
+        if "reason" in params:
+            qs = qs.filter(reason=params["reason"])
         paginator = Pagination()
         page = paginator.paginate_queryset(qs, request)
-        show_cost = has_permission(_actor(request), "view_cost_profit")
-        return paginator.get_paginated_response(
-            StockRowSerializer(list(page or []), many=True, context={"show_cost": show_cost}).data
+        return paginator.get_paginated_response(AdjustmentSerializer(page, many=True).data)
+
+    @extend_schema(
+        request=AdjustmentCreateSerializer,
+        responses={
+            201: AdjustmentSerializer,
+            403: OpenApiResponse(
+                ApprovalProblemSerializer,
+                description="A manager's approval is needed (ask for a stock_adjust approval "
+                "with POST /api/approvals and resend with its token), or the token was refused",
+            ),
+        },
+    )
+    def post(self, request: Request) -> Response:
+        serializer = AdjustmentCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            adjustment = services.adjust_stock(
+                _actor(request),
+                services.AdjustmentInput(
+                    product=data["product"],
+                    reason=data["reason"],
+                    counted_qty=data.get("counted_qty"),
+                    expected_qty=data.get("expected_qty"),
+                    delta=data.get("delta"),
+                    note=data["note"],
+                ),
+                approval=data["approval"],
+            )
+        except (
+            services.AdjustmentApprovalRequiredError,
+            services.AdjustmentApprovalInvalidError,
+        ) as exc:
+            code = (
+                "approval_required"
+                if isinstance(exc, services.AdjustmentApprovalRequiredError)
+                else "approval_invalid"
+            )
+            problem: dict[str, Any] = {
+                "detail": str(exc),
+                "code": code,
+                "approvals": [
+                    {
+                        "action": ApprovalAction.STOCK_ADJUST,
+                        "line": None,
+                        "product": data["product"].pk,
+                        "qty": None,
+                        "sale_total": None,
+                    }
+                ],
+            }
+            return Response(
+                ApprovalProblemSerializer(problem).data, status=status.HTTP_403_FORBIDDEN
+            )
+        adjustment = StockAdjustment.objects.select_related("product", "user", "approver").get(
+            pk=adjustment.pk
         )
+        return Response(AdjustmentSerializer(adjustment).data, status=status.HTTP_201_CREATED)
 
 
 class MovementListView(APIView):

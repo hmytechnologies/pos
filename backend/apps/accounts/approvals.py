@@ -123,6 +123,31 @@ def variance_payload(
     }
 
 
+def adjustment_payload(
+    product: int,
+    counted_qty: Decimal | None,
+    expected_qty: Decimal | None,
+    delta: Decimal | None,
+    reason: str,
+    note: str,
+) -> dict[str, Any]:
+    """A stock adjustment approval covers that product, counted at that qty while the
+    stock showed `expected_qty`, or changed by that delta, for that reason and note.
+    It does not cover the live balance, so sales in the meantime leave it valid."""
+
+    def qty(value: Decimal | None) -> str | None:
+        return None if value is None else str(value.quantize(_QTY))
+
+    return {
+        "product": product,
+        "counted_qty": qty(counted_qty),
+        "expected_qty": qty(expected_qty),
+        "delta": qty(delta),
+        "reason": reason,
+        "note": note.strip(),
+    }
+
+
 def payload_hash(action: str, payload: dict[str, Any]) -> str:
     raw = json.dumps({"action": action, "payload": payload}, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(raw.encode()).hexdigest()
