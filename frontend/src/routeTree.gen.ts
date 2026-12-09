@@ -13,8 +13,10 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppProductsRouteImport } from './routes/_app/products'
+import { Route as AppRegisterRouteImport } from './routes/_app/register'
 import { Route as AppSalesRouteImport } from './routes/_app/sales'
 import { Route as AppSellRouteImport } from './routes/_app/sell'
+import { Route as AppSessionsRouteImport } from './routes/_app/sessions'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppStockRouteImport } from './routes/_app/stock'
 import { Route as AppUsersRouteImport } from './routes/_app/users'
@@ -22,8 +24,12 @@ import { Route as AppProductsIndexRouteImport } from './routes/_app/products/ind
 import { Route as AppProductsProductIdRouteImport } from './routes/_app/products/$productId'
 import { Route as AppProductsNewRouteImport } from './routes/_app/products/new'
 import { Route as AppReceiptsSaleIdRouteImport } from './routes/_app/receipts/$saleId'
+import { Route as AppRegisterCloseRouteImport } from './routes/_app/register/close'
+import { Route as AppRegisterXReportRouteImport } from './routes/_app/register/x-report'
 import { Route as AppSalesIndexRouteImport } from './routes/_app/sales/index'
 import { Route as AppSalesSaleIdRouteImport } from './routes/_app/sales/$saleId'
+import { Route as AppSessionsIndexRouteImport } from './routes/_app/sessions/index'
+import { Route as AppSessionsSessionIdRouteImport } from './routes/_app/sessions/$sessionId'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/index'
 import { Route as AppSettingsReceiptRouteImport } from './routes/_app/settings/receipt'
 import { Route as AppSettingsTaxRouteImport } from './routes/_app/settings/tax'
@@ -57,6 +63,11 @@ const AppProductsRoute = AppProductsRouteImport.update({
   path: '/products',
   getParentRoute: () => AppRoute,
 } as any)
+const AppRegisterRoute = AppRegisterRouteImport.update({
+  id: '/register',
+  path: '/register',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSalesRoute = AppSalesRouteImport.update({
   id: '/sales',
   path: '/sales',
@@ -65,6 +76,11 @@ const AppSalesRoute = AppSalesRouteImport.update({
 const AppSellRoute = AppSellRouteImport.update({
   id: '/sell',
   path: '/sell',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSessionsRoute = AppSessionsRouteImport.update({
+  id: '/sessions',
+  path: '/sessions',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
@@ -102,6 +118,16 @@ const AppReceiptsSaleIdRoute = AppReceiptsSaleIdRouteImport.update({
   path: '/receipts/$saleId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppRegisterCloseRoute = AppRegisterCloseRouteImport.update({
+  id: '/close',
+  path: '/close',
+  getParentRoute: () => AppRegisterRoute,
+} as any)
+const AppRegisterXReportRoute = AppRegisterXReportRouteImport.update({
+  id: '/x-report',
+  path: '/x-report',
+  getParentRoute: () => AppRegisterRoute,
+} as any)
 const AppSalesIndexRoute = AppSalesIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -111,6 +137,16 @@ const AppSalesSaleIdRoute = AppSalesSaleIdRouteImport.update({
   id: '/$saleId',
   path: '/$saleId',
   getParentRoute: () => AppSalesRoute,
+} as any)
+const AppSessionsIndexRoute = AppSessionsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppSessionsRoute,
+} as any)
+const AppSessionsSessionIdRoute = AppSessionsSessionIdRouteImport.update({
+  id: '/$sessionId',
+  path: '/$sessionId',
+  getParentRoute: () => AppSessionsRoute,
 } as any)
 const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
   id: '/',
@@ -183,15 +219,20 @@ export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/login': typeof LoginRoute
   '/products': typeof AppProductsRouteWithChildren
+  '/register': typeof AppRegisterRouteWithChildren
   '/sales': typeof AppSalesRouteWithChildren
   '/sell': typeof AppSellRoute
+  '/sessions': typeof AppSessionsRouteWithChildren
   '/settings': typeof AppSettingsRouteWithChildren
   '/stock': typeof AppStockRouteWithChildren
   '/users': typeof AppUsersRouteWithChildren
   '/products/$productId': typeof AppProductsProductIdRoute
   '/products/new': typeof AppProductsNewRoute
   '/receipts/$saleId': typeof AppReceiptsSaleIdRoute
+  '/register/close': typeof AppRegisterCloseRoute
+  '/register/x-report': typeof AppRegisterXReportRoute
   '/sales/$saleId': typeof AppSalesSaleIdRoute
+  '/sessions/$sessionId': typeof AppSessionsSessionIdRoute
   '/settings/receipt': typeof AppSettingsReceiptRoute
   '/settings/tax': typeof AppSettingsTaxRoute
   '/stock/movements': typeof AppStockMovementsRoute
@@ -201,6 +242,7 @@ export interface FileRoutesByFullPath {
   '/users/new': typeof AppUsersNewRoute
   '/products/': typeof AppProductsIndexRoute
   '/sales/': typeof AppSalesIndexRoute
+  '/sessions/': typeof AppSessionsIndexRoute
   '/settings/': typeof AppSettingsIndexRoute
   '/stock/': typeof AppStockIndexRoute
   '/users/': typeof AppUsersIndexRoute
@@ -210,12 +252,16 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
+  '/register': typeof AppRegisterRouteWithChildren
   '/sell': typeof AppSellRoute
   '/': typeof AppIndexRoute
   '/products/$productId': typeof AppProductsProductIdRoute
   '/products/new': typeof AppProductsNewRoute
   '/receipts/$saleId': typeof AppReceiptsSaleIdRoute
+  '/register/close': typeof AppRegisterCloseRoute
+  '/register/x-report': typeof AppRegisterXReportRoute
   '/sales/$saleId': typeof AppSalesSaleIdRoute
+  '/sessions/$sessionId': typeof AppSessionsSessionIdRoute
   '/settings/receipt': typeof AppSettingsReceiptRoute
   '/settings/tax': typeof AppSettingsTaxRoute
   '/stock/movements': typeof AppStockMovementsRoute
@@ -224,6 +270,7 @@ export interface FileRoutesByTo {
   '/users/new': typeof AppUsersNewRoute
   '/products': typeof AppProductsIndexRoute
   '/sales': typeof AppSalesIndexRoute
+  '/sessions': typeof AppSessionsIndexRoute
   '/settings': typeof AppSettingsIndexRoute
   '/stock': typeof AppStockIndexRoute
   '/users': typeof AppUsersIndexRoute
@@ -236,8 +283,10 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
   '/_app/products': typeof AppProductsRouteWithChildren
+  '/_app/register': typeof AppRegisterRouteWithChildren
   '/_app/sales': typeof AppSalesRouteWithChildren
   '/_app/sell': typeof AppSellRoute
+  '/_app/sessions': typeof AppSessionsRouteWithChildren
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/stock': typeof AppStockRouteWithChildren
   '/_app/users': typeof AppUsersRouteWithChildren
@@ -245,7 +294,10 @@ export interface FileRoutesById {
   '/_app/products/$productId': typeof AppProductsProductIdRoute
   '/_app/products/new': typeof AppProductsNewRoute
   '/_app/receipts/$saleId': typeof AppReceiptsSaleIdRoute
+  '/_app/register/close': typeof AppRegisterCloseRoute
+  '/_app/register/x-report': typeof AppRegisterXReportRoute
   '/_app/sales/$saleId': typeof AppSalesSaleIdRoute
+  '/_app/sessions/$sessionId': typeof AppSessionsSessionIdRoute
   '/_app/settings/receipt': typeof AppSettingsReceiptRoute
   '/_app/settings/tax': typeof AppSettingsTaxRoute
   '/_app/stock/movements': typeof AppStockMovementsRoute
@@ -255,6 +307,7 @@ export interface FileRoutesById {
   '/_app/users/new': typeof AppUsersNewRoute
   '/_app/products/': typeof AppProductsIndexRoute
   '/_app/sales/': typeof AppSalesIndexRoute
+  '/_app/sessions/': typeof AppSessionsIndexRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
   '/_app/stock/': typeof AppStockIndexRoute
   '/_app/users/': typeof AppUsersIndexRoute
@@ -268,15 +321,20 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/products'
+    | '/register'
     | '/sales'
     | '/sell'
+    | '/sessions'
     | '/settings'
     | '/stock'
     | '/users'
     | '/products/$productId'
     | '/products/new'
     | '/receipts/$saleId'
+    | '/register/close'
+    | '/register/x-report'
     | '/sales/$saleId'
+    | '/sessions/$sessionId'
     | '/settings/receipt'
     | '/settings/tax'
     | '/stock/movements'
@@ -286,6 +344,7 @@ export interface FileRouteTypes {
     | '/users/new'
     | '/products/'
     | '/sales/'
+    | '/sessions/'
     | '/settings/'
     | '/stock/'
     | '/users/'
@@ -295,12 +354,16 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
+    | '/register'
     | '/sell'
     | '/'
     | '/products/$productId'
     | '/products/new'
     | '/receipts/$saleId'
+    | '/register/close'
+    | '/register/x-report'
     | '/sales/$saleId'
+    | '/sessions/$sessionId'
     | '/settings/receipt'
     | '/settings/tax'
     | '/stock/movements'
@@ -309,6 +372,7 @@ export interface FileRouteTypes {
     | '/users/new'
     | '/products'
     | '/sales'
+    | '/sessions'
     | '/settings'
     | '/stock'
     | '/users'
@@ -320,8 +384,10 @@ export interface FileRouteTypes {
     | '/_app'
     | '/login'
     | '/_app/products'
+    | '/_app/register'
     | '/_app/sales'
     | '/_app/sell'
+    | '/_app/sessions'
     | '/_app/settings'
     | '/_app/stock'
     | '/_app/users'
@@ -329,7 +395,10 @@ export interface FileRouteTypes {
     | '/_app/products/$productId'
     | '/_app/products/new'
     | '/_app/receipts/$saleId'
+    | '/_app/register/close'
+    | '/_app/register/x-report'
     | '/_app/sales/$saleId'
+    | '/_app/sessions/$sessionId'
     | '/_app/settings/receipt'
     | '/_app/settings/tax'
     | '/_app/stock/movements'
@@ -339,6 +408,7 @@ export interface FileRouteTypes {
     | '/_app/users/new'
     | '/_app/products/'
     | '/_app/sales/'
+    | '/_app/sessions/'
     | '/_app/settings/'
     | '/_app/stock/'
     | '/_app/users/'
@@ -382,6 +452,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProductsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/register': {
+      id: '/_app/register'
+      path: '/register'
+      fullPath: '/register'
+      preLoaderRoute: typeof AppRegisterRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/sales': {
       id: '/_app/sales'
       path: '/sales'
@@ -394,6 +471,13 @@ declare module '@tanstack/react-router' {
       path: '/sell'
       fullPath: '/sell'
       preLoaderRoute: typeof AppSellRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/sessions': {
+      id: '/_app/sessions'
+      path: '/sessions'
+      fullPath: '/sessions'
+      preLoaderRoute: typeof AppSessionsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/settings': {
@@ -445,6 +529,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppReceiptsSaleIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/register/close': {
+      id: '/_app/register/close'
+      path: '/close'
+      fullPath: '/register/close'
+      preLoaderRoute: typeof AppRegisterCloseRouteImport
+      parentRoute: typeof AppRegisterRoute
+    }
+    '/_app/register/x-report': {
+      id: '/_app/register/x-report'
+      path: '/x-report'
+      fullPath: '/register/x-report'
+      preLoaderRoute: typeof AppRegisterXReportRouteImport
+      parentRoute: typeof AppRegisterRoute
+    }
     '/_app/sales/': {
       id: '/_app/sales/'
       path: '/'
@@ -458,6 +556,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/sales/$saleId'
       preLoaderRoute: typeof AppSalesSaleIdRouteImport
       parentRoute: typeof AppSalesRoute
+    }
+    '/_app/sessions/': {
+      id: '/_app/sessions/'
+      path: '/'
+      fullPath: '/sessions/'
+      preLoaderRoute: typeof AppSessionsIndexRouteImport
+      parentRoute: typeof AppSessionsRoute
+    }
+    '/_app/sessions/$sessionId': {
+      id: '/_app/sessions/$sessionId'
+      path: '/$sessionId'
+      fullPath: '/sessions/$sessionId'
+      preLoaderRoute: typeof AppSessionsSessionIdRouteImport
+      parentRoute: typeof AppSessionsRoute
     }
     '/_app/settings/': {
       id: '/_app/settings/'
@@ -569,6 +681,20 @@ const AppProductsRouteWithChildren = AppProductsRoute._addFileChildren(
   AppProductsRouteChildren,
 )
 
+interface AppRegisterRouteChildren {
+  AppRegisterCloseRoute: typeof AppRegisterCloseRoute
+  AppRegisterXReportRoute: typeof AppRegisterXReportRoute
+}
+
+const AppRegisterRouteChildren: AppRegisterRouteChildren = {
+  AppRegisterCloseRoute: AppRegisterCloseRoute,
+  AppRegisterXReportRoute: AppRegisterXReportRoute,
+}
+
+const AppRegisterRouteWithChildren = AppRegisterRoute._addFileChildren(
+  AppRegisterRouteChildren,
+)
+
 interface AppSalesRouteChildren {
   AppSalesSaleIdRoute: typeof AppSalesSaleIdRoute
   AppSalesIndexRoute: typeof AppSalesIndexRoute
@@ -581,6 +707,20 @@ const AppSalesRouteChildren: AppSalesRouteChildren = {
 
 const AppSalesRouteWithChildren = AppSalesRoute._addFileChildren(
   AppSalesRouteChildren,
+)
+
+interface AppSessionsRouteChildren {
+  AppSessionsSessionIdRoute: typeof AppSessionsSessionIdRoute
+  AppSessionsIndexRoute: typeof AppSessionsIndexRoute
+}
+
+const AppSessionsRouteChildren: AppSessionsRouteChildren = {
+  AppSessionsSessionIdRoute: AppSessionsSessionIdRoute,
+  AppSessionsIndexRoute: AppSessionsIndexRoute,
+}
+
+const AppSessionsRouteWithChildren = AppSessionsRoute._addFileChildren(
+  AppSessionsRouteChildren,
 )
 
 interface AppSettingsRouteChildren {
@@ -650,8 +790,10 @@ const AppUsersRouteWithChildren = AppUsersRoute._addFileChildren(
 
 interface AppRouteChildren {
   AppProductsRoute: typeof AppProductsRouteWithChildren
+  AppRegisterRoute: typeof AppRegisterRouteWithChildren
   AppSalesRoute: typeof AppSalesRouteWithChildren
   AppSellRoute: typeof AppSellRoute
+  AppSessionsRoute: typeof AppSessionsRouteWithChildren
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppStockRoute: typeof AppStockRouteWithChildren
   AppUsersRoute: typeof AppUsersRouteWithChildren
@@ -661,8 +803,10 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppProductsRoute: AppProductsRouteWithChildren,
+  AppRegisterRoute: AppRegisterRouteWithChildren,
   AppSalesRoute: AppSalesRouteWithChildren,
   AppSellRoute: AppSellRoute,
+  AppSessionsRoute: AppSessionsRouteWithChildren,
   AppSettingsRoute: AppSettingsRouteWithChildren,
   AppStockRoute: AppStockRouteWithChildren,
   AppUsersRoute: AppUsersRouteWithChildren,

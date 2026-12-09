@@ -1,0 +1,59 @@
+.register-screen { min-width: 0; }
+.register-back { display: inline-block; margin-bottom: 16px; color: var(--color-primary); font-size: 12px; font-weight: 700; text-underline-offset: 4px; }
+.register-back:hover { text-decoration: underline; }
+.register-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 20px; font-size: 12px; color: var(--color-muted); }
+.register-report-grid, .register-close-layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.register-section { padding: 24px; min-width: 0; }
+.register-section h2, .register-section-heading h2 { font-size: 15px; font-weight: 800; }
+.register-section h2 { margin-bottom: 20px; }
+.register-amounts { display: grid; gap: 16px; font-size: 13px; }
+.register-amounts > div { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; }
+.register-amounts dt span { font-size: 12px; color: var(--color-muted); }
+.register-amounts dd { flex-shrink: 0; font-variant-numeric: tabular-nums; font-weight: 700; }
+.register-amounts .register-total { margin-top: 4px; padding-top: 20px; border-top: 1px solid var(--color-line); font-size: 17px; font-weight: 800; }
+.register-help { font-size: 12px; line-height: 1.7; color: var(--color-muted); }
+.register-amounts + .register-help { margin-top: 20px; }
+.register-close-form { display: grid; gap: 16px; }
+.register-close-form > .register-help { margin-top: -6px; }
+.register-note { height: auto; min-height: 104px; padding-block: 12px; resize: vertical; }
+.register-reconciliation { display: grid; gap: 14px; padding-block: 20px; border-block: 1px solid var(--color-line); font-size: 13px; }
+.register-reconciliation > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; }
+.register-reconciliation dt { font-weight: 700; }
+.register-reconciliation dd { font-weight: 800; font-variant-numeric: tabular-nums; }
+.register-amounts + .register-reconciliation { margin-top: 20px; }
+.register-variance-notice { font-size: 12px; line-height: 1.7; color: var(--color-warning); }
+.register-section-heading { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 20px 24px; }
+.register-section-heading > span { color: var(--color-muted); font-size: 12px; }
+.register-totals-table { width: 100%; border-collapse: collapse; text-align: right; font-size: 12px; }
+.register-totals-table th, .register-totals-table td { border-top: 1px solid var(--color-line); padding: 14px 20px; font-variant-numeric: tabular-nums; }
+.register-totals-table th { font-weight: 700; }
+.register-totals-table thead { background: #f8fafc; color: var(--color-muted); }
+.register-totals-table th:first-child { text-align: left; }
+.register-totals-table td { white-space: nowrap; }
+.register-breakdown, .register-tax { grid-column: 1 / -1; min-width: 0; overflow: hidden; }
+.register-record { margin-bottom: 20px; }
+.register-record dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; font-size: 12px; }
+.register-record dt { margin-bottom: 6px; color: var(--color-muted); }
+.register-record dd { overflow-wrap: anywhere; white-space: pre-line; }
+.session-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: 16px; padding: 20px; border-bottom: 1px solid var(--color-line); }
+.session-filter-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.session-amount { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.session-table th:nth-last-child(-n+3) { text-align: right; }
+.session-results { min-width: 0; }
+@media (max-width: 1099px) {
+  .session-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 899px) {
+  .register-report-grid, .register-close-layout { grid-template-columns: minmax(0, 1fr); }
+  .register-record dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 759px) {
+  .session-amount { text-align: left; }
+}
+@media (max-width: 479px) {
+  .session-filters, .register-record dl { grid-template-columns: minmax(0, 1fr); }
+  .register-section { padding: 20px; }
+  .register-section-heading { padding-inline: 20px; }
+  .register-amounts > div { flex-wrap: wrap; gap: 8px; }
+  .register-close-form > button { width: 100%; }
+}

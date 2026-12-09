@@ -1,25 +1,23 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useNavigate, useRouteContext } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { Alert, Card, Field, PageHeading, buttonClass, inputClass } from '../../components/ui'
 import { apiErrors } from '../../lib/api'
 import { formatDateTime, formatTZS } from '../../lib/format'
-import { can } from '../auth/permissions'
-import { usersQuery } from '../users/api'
 import { Pagination } from '../stock/Pagination'
-import { EMPTY_FILTERS, historyFilters, salesQuery } from './api'
+import { EMPTY_FILTERS, historyFilters, saleCashiersQuery, salesQuery } from './api'
 import '../products/products.css'
 import './sales.css'
 
 export function SalesList() {
-  const { user } = useRouteContext({ from: '/_app' })
   const navigate = useNavigate()
   const [draft, setDraft] = useState(EMPTY_FILTERS)
   const [filters, setFilters] = useState(EMPTY_FILTERS)
   const [fields, setFields] = useState<Record<string, string>>({})
   const sales = useQuery(salesQuery(filters))
-  // shortcut: managers cannot list users, switch to GET /api/sales/cashiers when the backend PR merges
-  const cashiers = useQuery({ ...usersQuery, enabled: can(user, 'manage_users') })
+  const cashiers = useQuery(saleCashiersQuery)
+  // A cashier's list holds only themselves, so the filter shows once there is a choice.
+  const pickCashier = (cashiers.data?.length ?? 0) > 1
   const errors = { ...apiErrors(sales.error).fields, ...fields }
   const textFilter = (field: 'date_from' | 'date_to' | 'number' | 'min_total' | 'max_total', label: string, placeholder?: string) =>
     <Field label={label} error={errors[field]}><input className={inputClass} value={draft[field]} placeholder={placeholder}
@@ -43,10 +41,10 @@ export function SalesList() {
         </select></Field>
         {textFilter('date_from', 'Date from (DD/MM/YYYY)', 'DD/MM/YYYY')}
         {textFilter('date_to', 'Date to (DD/MM/YYYY)', 'DD/MM/YYYY')}
-        {can(user, 'manage_users') && <Field label="Cashier" error={errors.cashier}><select className={inputClass} value={draft.cashier}
-          disabled={cashiers.isPending || cashiers.isError} aria-invalid={Boolean(errors.cashier)}
+        {pickCashier && <Field label="Cashier" error={errors.cashier}><select className={inputClass} value={draft.cashier}
+          aria-invalid={Boolean(errors.cashier)}
           onChange={(event) => setDraft({ ...draft, cashier: event.target.value })}>
-          <option value="">{cashiers.isPending ? 'Loading cashiers...' : 'All cashiers'}</option>
+          <option value="">All cashiers</option>
           {cashiers.data?.map((cashier) => <option key={cashier.id} value={cashier.id}>{cashier.username}</option>)}
         </select></Field>}
         {textFilter('min_total', 'Minimum total (TZS)', 'No minimum')}
@@ -56,7 +54,7 @@ export function SalesList() {
           <button className="text-xs font-bold underline underline-offset-4 min-h-10 px-2" type="button"
             onClick={() => { setDraft(EMPTY_FILTERS); setFilters(EMPTY_FILTERS); setFields({}) }}>Clear</button>
         </div>
-        {cashiers.isError && can(user, 'manage_users') && <Alert>Cashiers could not load. <button className="underline" type="button" onClick={() => void cashiers.refetch()}>Retry cashiers</button></Alert>}
+        {cashiers.isError && <Alert>Cashiers could not load. <button className="underline" type="button" onClick={() => void cashiers.refetch()}>Retry cashiers</button></Alert>}
       </form>
       <div className="sales-results">
         <div className="overflow-x-auto" role="region" aria-label="Sales history" tabIndex={0}>
