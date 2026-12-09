@@ -215,8 +215,10 @@ def create_receipt(
     actor: User, supplier_name: str, reference: str, lines: list[ReceiptLineInput]
 ) -> GoodsReceipt:
     """Save a draft. It changes no stock until confirmed (BR-008)."""
-    for line in lines:
-        check_qty(line.product, line.qty)
+    problems = [qty_problem(line.product, line.qty) for line in lines]
+    if any(problems):
+        # Same shape as the serializer's nested errors, so the form marks the exact line.
+        raise ValidationError({"lines": [{"qty": [p]} if p else {} for p in problems]})
     receipt = GoodsReceipt.objects.create(
         branch=default_branch(), supplier_name=supplier_name, reference=reference, user=actor
     )

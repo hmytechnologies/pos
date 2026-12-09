@@ -148,6 +148,13 @@ def test_fractional_quantities_follow_the_unit(keeper_client: APIClient, make_pr
         "/api/inventory/receipts", receipt_body((piece, "1.5", "5")), format="json"
     )
     assert bad.status_code == 400 and "qty" in str(bad.json())
+    mixed = keeper_client.post(
+        "/api/inventory/receipts",
+        receipt_body((kg, "1.5", "5"), (piece, "1.5", "5")),
+        format="json",
+    )
+    assert mixed.status_code == 400 and mixed.json()["lines"][0] == {}  # error sits on line 2
+    assert "qty" in mixed.json()["lines"][1]
     bad_open = keeper_client.post(
         "/api/inventory/opening-stock", {"product": piece.pk, "qty": "1.5"}
     )

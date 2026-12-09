@@ -191,7 +191,7 @@ def test_non_owner_cannot_read_or_write_settings(make_user: UserFactory, role: s
     for url in ("/api/store/profile", "/api/store/settings"):
         assert c.get(url).status_code == 403
         assert c.patch(url, {}, format="json").status_code == 403
-    assert c.get("/api/store/payment-methods").status_code == 403
+    assert c.get("/api/store/payment-methods").status_code == 200  # the till needs active methods
     assert c.patch(f"/api/store/payment-methods/{pm.pk}", {}, format="json").status_code == 403
 
 

@@ -1409,6 +1409,8 @@ paths:
   /api/store/payment-methods:
     get:
       operationId: store_payment_methods_list
+      description: Any signed-in user may read which methods are active, so the till
+        offers only those.
       tags:
       - store
       security:
@@ -4148,9 +4150,19 @@ components:
           type: string
           readOnly: true
         buyer_id_type:
-          allOf:
-          - $ref: '#/components/schemas/BuyerIdTypeEnum'
           readOnly: true
+          description: |-
+            Empty when not given.
+
+            * `tin` - TIN
+            * `vrn` - VRN
+            * `national_id` - National ID
+            * `passport` - Passport
+            * `driving_licence` - Driving licence
+            * `voters_id` - Voter's ID
+          oneOf:
+          - $ref: '#/components/schemas/BuyerIdTypeEnum'
+          - $ref: '#/components/schemas/BlankEnum'
         buyer_id_number:
           type: string
           readOnly: true

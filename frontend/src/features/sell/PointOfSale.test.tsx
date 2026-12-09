@@ -14,6 +14,7 @@ const product: Schemas['ProductSearchResult'] = {
 const session: Schemas['RegisterSession'] = {
   id: 1, register: 1, register_code: 'TILL1', register_name: 'Till 1', cashier: 2,
   cashier_username: 'cashier', opening_float: '50000.00', status: 'open', opened_at: '2026-12-08T08:00:00Z', closed_at: null,
+  expected_cash: null, counted_cash: null, variance: null, close_note: '', variance_approver_username: null,
 }
 const quote: Schemas['Quote'] = {
   lines: [{ product: 1, name: 'Fresh milk', sku: 'MILK', unit_code: 'piece', allows_fraction: false,
@@ -25,7 +26,8 @@ const quote: Schemas['Quote'] = {
 const sale: Schemas['Sale'] = {
   ...quote, lines: [], id: 1, number: 'ZNZ1-000001', status: 'completed', created_at: '2026-12-08T08:00:00Z',
   cashier: 2, cashier_username: 'cashier', register_session: 1, fiscal_status: 'not_configured', change_due: '2700.00',
-  payments: [{ method: 'cash', tendered: '5000.00', amount: '2300.00', change_given: '2700.00', reference: '', manually_recorded: false }],
+  buyer_name: '', buyer_id_type: '', buyer_id_number: '', void: null,
+  payments: [{ method: 'cash', tendered: '5000.00', amount: '2300.00', change_given: '2700.00', reference: '', manually_recorded: false, is_reversal: false }],
 }
 
 beforeAll(() => {
