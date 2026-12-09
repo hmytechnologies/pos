@@ -1,8 +1,9 @@
 import type { Schemas } from '../../lib/api'
+import { BUYER_ID_LABELS, EMPTY_BUYER, type Buyer } from './buyer'
 
 const storageKey = 'pos.checkout'
 type Lines = Pick<Schemas['CheckoutRequest'], 'lines'>['lines']
-export type PendingCheckout = { key: string; session: number; lines: Lines; payments: Schemas['PaymentIn'][]; expected_total: string; sale_discount?: Schemas['DiscountIn'] | null }
+export type PendingCheckout = Buyer & { key: string; session: number; lines: Lines; payments: Schemas['PaymentIn'][]; expected_total: string; sale_discount?: Schemas['DiscountIn'] | null }
 const decimal = /^\d{1,12}(?:\.\d{1,2})?$/
 
 function validDiscount(value: unknown): boolean {
@@ -21,6 +22,7 @@ function validOverride(value: unknown): boolean {
 export function readPendingCheckout(session: number): PendingCheckout | null {
   try {
     const value = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null')
+    if (value && !('buyer_name' in value) && !('buyer_id_type' in value) && !('buyer_id_number' in value)) Object.assign(value, EMPTY_BUYER)
     if (value && !value.payments && typeof value.tendered === 'string' && decimal.test(value.tendered)) {
       value.payments = [{ method: 'cash', tendered: value.tendered, reference: '' }]
       delete value.tendered
@@ -34,6 +36,10 @@ export function readPendingCheckout(session: number): PendingCheckout | null {
         && typeof payment.reference === 'string'
         && (payment.method === 'cash' ? payment.reference === '' : payment.reference.trim()))
       && typeof value.expected_total === 'string' && decimal.test(value.expected_total)
+      && typeof value.buyer_name === 'string' && value.buyer_name.length <= 200
+      && typeof value.buyer_id_type === 'string' && (value.buyer_id_type === '' || Object.hasOwn(BUYER_ID_LABELS, value.buyer_id_type))
+      && typeof value.buyer_id_number === 'string' && value.buyer_id_number.length <= 50
+      && Boolean(value.buyer_id_type) === Boolean(value.buyer_id_number.trim())
       && validDiscount(value.sale_discount)
       && Array.isArray(value.lines) && value.lines.length > 0
       && value.lines.every((line: { product?: unknown; qty?: unknown; discount?: unknown; price_override?: unknown }) => Number.isInteger(line?.product)
@@ -48,12 +54,15 @@ export function readPendingCheckout(session: number): PendingCheckout | null {
   return null
 }
 
-export function prepareCheckout(session: number, lines: Lines, payments: Schemas['PaymentIn'][], expected_total: string, sale_discount?: Schemas['DiscountIn'] | null): PendingCheckout {
+export function prepareCheckout(session: number, lines: Lines, payments: Schemas['PaymentIn'][], expected_total: string, sale_discount?: Schemas['DiscountIn'] | null, buyer: Buyer = EMPTY_BUYER): PendingCheckout {
   const previous = readPendingCheckout(session)
   if (previous && JSON.stringify(previous.lines) === JSON.stringify(lines)
     && JSON.stringify(previous.payments) === JSON.stringify(payments) && previous.expected_total === expected_total
+    && previous.buyer_name === buyer.buyer_name && previous.buyer_id_type === buyer.buyer_id_type && previous.buyer_id_number === buyer.buyer_id_number
     && JSON.stringify(previous.sale_discount ?? null) === JSON.stringify(sale_discount ?? null)) return previous
-  const pending = { key: crypto.randomUUID(), session, lines, payments, expected_total, ...(sale_discount ? { sale_discount } : {}) }
+  const pending = { key: crypto.randomUUID(), session, lines, payments, expected_total,
+    buyer_name: buyer.buyer_name, buyer_id_type: buyer.buyer_id_type, buyer_id_number: buyer.buyer_id_number,
+    ...(sale_discount ? { sale_discount } : {}) }
   sessionStorage.setItem(storageKey, JSON.stringify(pending))
   return pending
 }
@@ -64,7 +73,6 @@ export function clearPendingCheckout() {
 
 export function checkoutRequest(pending: PendingCheckout): Schemas['CheckoutRequest'] {
   return { idempotency_key: pending.key, lines: pending.lines, payments: pending.payments, expected_total: pending.expected_total, price_tier: 'retail',
-    // shortcut: no buyer details yet, the M10 buyer form will fill these
-    buyer_name: '', buyer_id_type: '', buyer_id_number: '',
+    buyer_name: pending.buyer_name, buyer_id_type: pending.buyer_id_type, buyer_id_number: pending.buyer_id_number,
     ...(pending.sale_discount ? { sale_discount: pending.sale_discount } : {}) }
 }

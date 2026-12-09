@@ -15,7 +15,11 @@ export function approvalProblem(error: unknown): Schemas['ApprovalProblem'] | nu
     && typeof data.detail === 'string' && Array.isArray(data.approvals) && data.approvals.length ? data : null
 }
 
-export function approvalPayload(needed: Schemas['NeededApproval'], lines: Schemas['CartLineIn'][], saleDiscount?: Schemas['DiscountIn'] | null): Omit<Schemas['ApprovalRequest'], 'pin' | 'approver'> {
+export function approvalPayload(needed: Schemas['NeededApproval'], lines: Schemas['CartLineIn'][], saleDiscount?: Schemas['DiscountIn'] | null, voidSpec?: Schemas['VoidSpec']): Omit<Schemas['ApprovalRequest'], 'pin' | 'approver'> {
+  if (needed.action === 'void_sale') {
+    if (!voidSpec?.reason.trim() || !Number.isInteger(voidSpec.sale) || voidSpec.sale < 1) throw new Error('The sale changed. Cancel and retry the void.')
+    return { action: 'void_sale', void: voidSpec }
+  }
   const line = needed.line === null ? undefined : lines[needed.line]
   if (needed.action === 'price_override') {
     if (!line?.price_override) throw new Error('The item changed. Cancel and retry the quote.')

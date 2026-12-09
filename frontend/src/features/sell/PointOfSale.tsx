@@ -10,6 +10,7 @@ import { quoteQuery } from './api'
 import { cartLines, cartReducer, validQty, withoutApproval, type CartAction, type SellProduct } from './cart'
 import { Checkout } from './Checkout'
 import { clearPendingCheckout, readPendingCheckout } from './pendingCheckout'
+import { EMPTY_BUYER, type Buyer } from './buyer'
 import { AdjustmentDialog, type AdjustmentTarget } from './AdjustmentDialog'
 import { approvalProblem } from './approvals'
 import { ManagerApproval } from './ManagerApproval'
@@ -38,6 +39,7 @@ export function QuoteTotals({ quote, updating = false, canPay = false, onPay }: 
 export function PointOfSale({ session }: { session: Schemas['RegisterSession'] }) {
   const [cart, dispatch] = useReducer(cartReducer, [])
   const [recovery, setRecovery] = useState(() => readPendingCheckout(session.id))
+  const [checkoutBuyer, setCheckoutBuyer] = useState<Buyer>(EMPTY_BUYER)
   const [paying, setPaying] = useState(Boolean(recovery))
   const [search, setSearch] = useState('')
   const [results, setResults] = useState<SellProduct[]>([])
@@ -101,6 +103,7 @@ export function PointOfSale({ session }: { session: Schemas['RegisterSession'] }
   }
 
   function newSale() {
+    setCheckoutBuyer(EMPTY_BUYER)
     clearPendingCheckout()
     changeCart({ type: 'clear' })
     setSaleDiscount(null)
@@ -306,7 +309,7 @@ export function PointOfSale({ session }: { session: Schemas['RegisterSession'] }
           setCheckoutProblem(null); setDismissedError(null)
         }} />}
       {paying && <Checkout session={session.id} cart={cart} saleDiscount={activeSaleDiscount} total={quote.data?.total ?? recovery?.expected_total ?? ''}
-        refreshing={quote.isFetching} quoteReady={quote.isSuccess && !quote.isPlaceholderData} recovery={recovery} onCancel={closePayment} onNewSale={newSale}
+        refreshing={quote.isFetching} quoteReady={quote.isSuccess && !quote.isPlaceholderData} recovery={recovery} initialBuyer={checkoutBuyer} onCancel={closePayment} onNewSale={newSale}
         onApproval={async (failure, attempt) => {
           if (!cart.length) {
             const restored = (await api.post<Schemas['Quote']>('/cart/quote', { lines: attempt.lines.map(({ product, qty }) => ({ product, qty })) })).data
@@ -317,6 +320,7 @@ export function PointOfSale({ session }: { session: Schemas['RegisterSession'] }
             }) })
           }
           setSaleDiscount(attempt.sale_discount ?? null)
+          setCheckoutBuyer({ buyer_name: attempt.buyer_name, buyer_id_type: attempt.buyer_id_type, buyer_id_number: attempt.buyer_id_number })
           setCheckoutProblem(failure); setPaying(false); setRecovery(null); setDismissedError(null)
         }}
         onComplete={() => { setResults([]); setResultTerm('') }} onRequote={() => quote.refetch()} />}

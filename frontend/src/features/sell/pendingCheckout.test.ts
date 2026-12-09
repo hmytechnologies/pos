@@ -3,6 +3,29 @@ import type { Schemas } from '../../lib/api'
 import { checkoutRequest, clearPendingCheckout, prepareCheckout, readPendingCheckout } from './pendingCheckout'
 
 afterEach(() => sessionStorage.clear())
+
+it('persists buyer details on the same attempt and uses a new key when the buyer changes', () => {
+  const buyer = { buyer_name: 'Zanzibar Supplies', buyer_id_type: 'tin' as const, buyer_id_number: '123456789' }
+  const first = prepareCheckout(1, lines, cash, '2300.00', null, buyer)
+  expect(readPendingCheckout(1)).toEqual(first)
+  expect(checkoutRequest(first)).toMatchObject(buyer)
+  expect(prepareCheckout(1, lines, cash, '2300.00', null, buyer).key).toBe(first.key)
+  for (const changed of [{ ...buyer, buyer_name: 'Other buyer' }, { ...buyer, buyer_id_type: 'vrn' as const }, { ...buyer, buyer_id_number: '987654321' }]) {
+    expect(prepareCheckout(1, lines, cash, '2300.00', null, changed).key).not.toBe(first.key)
+  }
+})
+
+it('rejects malformed or unpaired stored buyer fields', () => {
+  const base = prepareCheckout(1, lines, cash, '2300.00')
+  for (const buyer of [
+    { buyer_name: 7 }, { buyer_id_type: 'unknown', buyer_id_number: '123' },
+    { buyer_id_type: 'tin' }, { buyer_id_number: '123' }, { buyer_id_number: null },
+    { buyer_name: 'x'.repeat(201) }, { buyer_id_type: 'tin', buyer_id_number: 'x'.repeat(51) },
+  ]) {
+    sessionStorage.setItem('pos.checkout', JSON.stringify({ ...base, ...buyer }))
+    expect(readPendingCheckout(1)).toBeNull()
+  }
+})
 const lines = [{ product: 1, qty: '2' }]
 const cash: Schemas['PaymentIn'][] = [{ method: 'cash', tendered: '5000', reference: '' }]
 const split: Schemas['PaymentIn'][] = [
@@ -39,7 +62,7 @@ it('starts a new attempt if the cart, payments, reference, method or expected to
 it('keeps an interrupted legacy cash payment and its idempotency key after upgrading', () => {
   const key = crypto.randomUUID()
   sessionStorage.setItem('pos.checkout', JSON.stringify({ key, session: 1, lines, tendered: '5000', expected_total: '2300.00' }))
-  expect(readPendingCheckout(1)).toEqual({ key, session: 1, lines, payments: cash, expected_total: '2300.00' })
+  expect(readPendingCheckout(1)).toEqual({ key, session: 1, lines, payments: cash, expected_total: '2300.00', buyer_name: '', buyer_id_type: '', buyer_id_number: '' })
 })
 
 it('carries exact line and sale adjustments and approval tokens through recovery and idempotent retries', () => {

@@ -1,0 +1,40 @@
+.sales-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: 16px; padding: 20px; border-bottom: 1px solid var(--color-line); }
+.sales-filter-actions { display: flex; align-items: center; gap: 8px; }
+.sales-table td:last-child, .sales-table th:last-child { text-align: right; }
+.sale-detail-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+.sale-section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 20px; }
+.sale-section-heading h2, .sale-record h2 { font-size: 15px; font-weight: 800; }
+.sale-section-heading span { font-size: 12px; color: var(--color-muted); }
+.sale-detail-totals { display: grid; gap: 12px; padding: 20px; border-top: 1px solid var(--color-line); font-size: 12px; }
+.sale-detail-totals > div { display: flex; justify-content: space-between; gap: 20px; }
+.sale-detail-totals dd { font-variant-numeric: tabular-nums; font-weight: 700; }
+.sale-grand-total { border-top: 1px solid var(--color-line); padding-top: 16px; font-size: 18px; font-weight: 800; }
+.sale-record { padding: 20px; overflow-wrap: anywhere; }
+.sale-record h2 { margin-bottom: 16px; }
+.sale-record dl { display: grid; gap: 16px; font-size: 12px; }
+.sale-record dt { color: var(--color-muted); margin-bottom: 4px; }
+.sale-record p + dl { margin-top: 20px; }
+.sale-payments { padding: 0 20px; }
+.sale-payment { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 16px 0; border-top: 1px solid var(--color-line); font-size: 12px; overflow-wrap: anywhere; }
+.sale-payment > strong { white-space: nowrap; }
+.checkout-dialog.void-dialog { max-width: 480px; padding: 0; }
+.void-form { display: grid; gap: 20px; padding: 24px; }
+.void-context { display: flex; justify-content: space-between; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--color-line); font-size: 13px; font-variant-numeric: tabular-nums; }
+.void-reason { height: auto; min-height: 112px; padding-top: 12px; resize: vertical; }
+.void-actions { display: flex; justify-content: flex-end; }
+.void-confirm { color: white; background: var(--color-danger); border-color: var(--color-danger); }
+.void-confirm:hover { color: var(--color-danger); }
+@media (max-width: 1100px) {
+  .sales-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sale-detail-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 759px) {
+  .sales-table td:last-child { text-align: left; }
+  .sale-record { padding: 20px; }
+}
+@media (max-width: 479px) {
+  .sales-filters { grid-template-columns: minmax(0, 1fr); }
+  .void-form { padding: 20px; }
+  .void-actions > button { width: 100%; }
+  .sale-payment { flex-wrap: wrap; }
+}
