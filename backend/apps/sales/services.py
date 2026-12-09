@@ -11,6 +11,7 @@ from uuid import UUID
 
 from django.db import IntegrityError, connection, transaction
 from django.db.models import QuerySet
+from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from apps.accounts import approvals
@@ -31,7 +32,7 @@ from apps.store import audit
 from apps.store.models import Store
 from apps.tax.services import rate_for
 
-from .models import Sale, SaleCounter, SaleLine, SaleStatus, Void
+from .models import HeldCart, Sale, SaleCounter, SaleLine, SaleStatus, Void
 from .pricing import (
     CENT,
     ZERO,
@@ -816,3 +817,151 @@ def void_sale(actor: User, sale_id: int, reason: str, approval: str = "") -> Sal
         },
     )
     return sale
+
+
+# Held carts (FR-039). A held cart is a list of products and quantities: it never
+# touches stock, and it carries no discounts or price overrides, whose approvals are
+# bound to the prices of the moment. Resuming re-quotes it at current prices and rates.
+
+
+class HeldCartNotFoundError(Exception):
+    """No such waiting held cart, or one the user may not resume."""
+
+
+class AlreadyResumedError(Exception):
+    """Someone resumed the cart first (409)."""
+
+
+@dataclass(frozen=True)
+class DroppedLine:
+    """A held line left out on resume, and why."""
+
+    product: int
+    sku: str
+    name: str
+    qty: Decimal
+    reason: str
+
+
+@dataclass(frozen=True)
+class Resumed:
+    held: HeldCart
+    quote: Quote
+    dropped: list[DroppedLine]
+
+
+def resumes_any_held(user: User) -> bool:
+    """`resume_held` resumes anyone's held cart; everyone resumes their own."""
+    return has_permission(user, "resume_held")
+
+
+def visible_held_carts(user: User) -> QuerySet[HeldCart]:
+    """Held carts still waiting that `user` may resume, newest first. Carts from earlier
+    EAT days stay listed until resumed or deleted."""
+    carts = HeldCart.objects.filter(resumed_at__isnull=True).select_related("user")
+    return carts if resumes_any_held(user) else carts.filter(user=user)
+
+
+def hold_cart(actor: User, lines: list[CartLineInput]) -> HeldCart:
+    """Park the cart. It is quoted first, so a cart that could not be sold now (unknown or
+    inactive product, bad quantity, missing tax rate) is refused rather than held."""
+    if not lines:
+        raise ValidationError({"lines": ["The cart is empty."]})
+    plain = [CartLineInput(product_id=line.product_id, qty=line.qty) for line in lines]
+    priced = quote(actor, plain)
+    cart = {
+        "lines": [
+            {
+                "product": p.product.pk,
+                "sku": p.product.sku,
+                "name": p.product.name,
+                "qty": str(p.qty),
+            }
+            for p in priced.lines
+        ]
+    }
+    return HeldCart.objects.create(
+        user=actor, cart=cart, item_count=len(priced.lines), total=priced.totals.total
+    )
+
+
+def _lock_waiting(actor: User, held_id: int) -> HeldCart:
+    """The held cart, locked FOR UPDATE, if `actor` may resume it. A cart someone else
+    has just resumed raises AlreadyResumedError once their transaction commits."""
+    held = HeldCart.objects.select_for_update().filter(pk=held_id).first()
+    if held is None or (held.user_id != actor.pk and not resumes_any_held(actor)):
+        raise HeldCartNotFoundError("No such held cart.")
+    if held.resumed_at is not None:
+        raise AlreadyResumedError("This held cart has already been resumed.")
+    return held
+
+
+def resume_held_cart(actor: User, held_id: int) -> Resumed:
+    """Take the cart back to the till, once. Lines whose product was removed or deactivated,
+    or whose quantity no longer suits the product's unit, are dropped with a reason; the
+    rest are quoted at today's prices and rates. Needs an open register session. If the
+    quote fails nothing changes, so the cart stays held."""
+    with transaction.atomic():
+        # D5: the session row first. A cart resumed away from an open till would leave
+        # the held list with nowhere to be sold.
+        if lock_open_session(actor) is None:
+            raise NoOpenSessionError("Open the register before resuming a held cart.")
+        held = _lock_waiting(actor, held_id)
+        stored: list[dict[str, Any]] = held.cart.get("lines", [])
+        products = Product.objects.select_related("unit").in_bulk(
+            {int(line["product"]) for line in stored}
+        )
+        kept: list[CartLineInput] = []
+        dropped: list[DroppedLine] = []
+        for line in stored:
+            qty = Decimal(line["qty"])
+            product = products.get(int(line["product"]))
+            reason = ""
+            if product is None:
+                reason = f"{line['name']} is no longer in the catalogue."
+            elif not product.is_active:
+                reason = f"{product.name} is no longer sold."
+            elif problem := qty_problem(product, qty):
+                reason = problem
+            if reason:
+                dropped.append(
+                    DroppedLine(
+                        product=int(line["product"]),
+                        sku=line["sku"],
+                        name=line["name"],
+                        qty=qty,
+                        reason=reason,
+                    )
+                )
+            else:
+                kept.append(CartLineInput(product_id=int(line["product"]), qty=qty))
+        priced = quote(actor, kept)
+        held.resumed_at = timezone.now()
+        held.resumed_by = actor
+        held.save(update_fields=["resumed_at", "resumed_by"])
+    return Resumed(held=held, quote=priced, dropped=dropped)
+
+
+def delete_held_cart(actor: User, held_id: int) -> None:
+    """A manager discards a waiting held cart, such as one left from an earlier day.
+    The audit log keeps what it held."""
+    with transaction.atomic():
+        held = HeldCart.objects.select_for_update().filter(pk=held_id).first()
+        if held is None:
+            raise HeldCartNotFoundError("No such held cart.")
+        if held.resumed_at is not None:
+            raise AlreadyResumedError("This held cart has already been resumed.")
+        audit.record(
+            actor=actor,
+            action="held_cart.delete",
+            object_type="held_cart",
+            object_id=held.pk,
+            before={
+                "user": held.user_id,
+                "created_at": held.created_at.isoformat(),
+                "item_count": held.item_count,
+                "total": str(held.total),
+                "cart": held.cart,
+            },
+        )
+        held.delete()

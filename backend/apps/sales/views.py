@@ -9,7 +9,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.drf_permissions import SignedIn
+from apps.accounts.drf_permissions import SignedIn, require
 from apps.accounts.models import User
 from apps.core.dates import eat_day_bounds
 from apps.core.exceptions import Conflict
@@ -24,8 +24,11 @@ from .receipt import build_receipt
 from .serializers import (
     ApprovalProblemSerializer,
     CheckoutRequestSerializer,
+    HeldCartSerializer,
+    HoldRequestSerializer,
     QuoteRequestSerializer,
     QuoteSerializer,
+    ResumedCartSerializer,
     SaleQuerySerializer,
     SaleReceiptSerializer,
     SaleSerializer,
@@ -318,3 +321,98 @@ class ReceiptReprintView(APIView):
                 after={"number": sale.number},
             )
         return Response(SaleReceiptSerializer(build_receipt(sale, copy=True)).data)
+
+
+NO_SUCH_HELD = OpenApiResponse(
+    description="No such held cart, or one held by someone else and you lack resume_held"
+)
+ALREADY_RESUMED = "The held cart has already been resumed"
+
+
+class HeldCartListView(APIView):
+    """Held carts (FR-039). Holding never touches stock. Users with resume_held see and
+    resume everyone's held carts; others only their own."""
+
+    permission_classes = [SignedIn]
+
+    @extend_schema(operation_id="held_carts_list", responses=HeldCartSerializer(many=True))
+    def get(self, request: Request) -> Response:
+        carts = services.visible_held_carts(_actor(request))
+        return Response(HeldCartSerializer(carts, many=True).data)
+
+    @extend_schema(
+        operation_id="held_carts_create",
+        request=HoldRequestSerializer,
+        responses={
+            201: HeldCartSerializer,
+            409: OpenApiResponse(description="No tax rate is set for a product's tax category"),
+        },
+        description="Hold the current cart; the till then clears it. Only products and "
+        "quantities are held: discounts and price overrides are not, so re-apply them "
+        "after resuming.",
+    )
+    def post(self, request: Request) -> Response:
+        serializer = HoldRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        lines = [
+            services.CartLineInput(product_id=line["product"], qty=line["qty"])
+            for line in serializer.validated_data["lines"]
+        ]
+        try:
+            held = services.hold_cart(_actor(request), lines)
+        except NoTaxRateError as exc:
+            raise Conflict(f"{exc} Ask the owner to set it.") from exc
+        return Response(HeldCartSerializer(held).data, status=status.HTTP_201_CREATED)
+
+
+class HeldCartResumeView(APIView):
+    """Resume a held cart, once: concurrent resumes give one winner. The lines come back
+    re-quoted at current prices and rates; lines for deactivated products are dropped and
+    listed with a reason."""
+
+    permission_classes = [SignedIn]
+
+    @extend_schema(
+        request=None,
+        responses={
+            200: ResumedCartSerializer,
+            404: NO_SUCH_HELD,
+            409: OpenApiResponse(
+                description=f"{ALREADY_RESUMED}, no open register session, or no tax "
+                "rate is set for a product's tax category (the cart stays held)"
+            ),
+        },
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        try:
+            resumed = services.resume_held_cart(_actor(request), pk)
+        except services.HeldCartNotFoundError as exc:
+            raise NotFound(str(exc)) from exc
+        except (services.AlreadyResumedError, services.NoOpenSessionError) as exc:
+            raise Conflict(str(exc)) from exc
+        except NoTaxRateError as exc:
+            raise Conflict(f"{exc} Ask the owner to set it.") from exc
+        return Response(ResumedCartSerializer(resumed).data)
+
+
+class HeldCartDetailView(APIView):
+    """A manager deletes a held cart nobody will resume, such as one from an earlier day.
+    The audit log keeps its contents."""
+
+    permission_classes = [require("approve")]
+
+    @extend_schema(
+        responses={
+            204: None,
+            404: OpenApiResponse(description="No such held cart"),
+            409: OpenApiResponse(description=ALREADY_RESUMED),
+        }
+    )
+    def delete(self, request: Request, pk: int) -> Response:
+        try:
+            services.delete_held_cart(_actor(request), pk)
+        except services.HeldCartNotFoundError as exc:
+            raise NotFound(str(exc)) from exc
+        except services.AlreadyResumedError as exc:
+            raise Conflict(str(exc)) from exc
+        return Response(status=status.HTTP_204_NO_CONTENT)

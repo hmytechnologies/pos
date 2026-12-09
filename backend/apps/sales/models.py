@@ -220,3 +220,41 @@ class Void(models.Model):
 
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         raise RuntimeError("Voids are immutable.")
+
+
+class HeldCart(models.Model):
+    """A parked cart (FR-039). It holds products and quantities only: no prices, no
+    discounts and no stock. Resuming re-quotes it at current prices and rates, and a cart
+    is resumed at most once (`resumed_at` set under a row lock)."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    cart = models.JSONField(
+        help_text='{"lines": [{product, sku, name, qty}]}; sku and name as at hold time.'
+    )
+    item_count = models.PositiveSmallIntegerField()
+    total = models.DecimalField(**MONEY, help_text="The quoted total when the cart was held.")
+    created_at = models.DateTimeField(auto_now_add=True)
+    resumed_at = models.DateTimeField(null=True, blank=True)
+    resumed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(resumed_at__isnull=True, resumed_by__isnull=True)
+                | Q(resumed_at__isnull=False, resumed_by__isnull=False),
+                name="heldcart_resumed_with_user",
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=["created_at"],
+                condition=Q(resumed_at__isnull=True),
+                name="heldcart_waiting",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Held cart {self.pk} ({self.item_count} lines)"

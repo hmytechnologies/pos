@@ -8,9 +8,9 @@ from apps.payments.models import Payment
 from apps.store.models import PaymentMethod
 from apps.tax.models import TaxCategory
 
-from .models import MONEY, QTY, RATE, BuyerIdType, Sale, SaleLine, SaleStatus, Void
+from .models import MONEY, QTY, RATE, BuyerIdType, HeldCart, Sale, SaleLine, SaleStatus, Void
 from .receipt import ReceiptDocument
-from .services import MAX_LINES, Quote
+from .services import MAX_LINES, Quote, Resumed
 
 APPROVAL_HELP = (
     "Token from POST /api/approvals, when this needs a manager's approval. The "
@@ -423,3 +423,52 @@ class SaleReceiptSerializer(serializers.Serializer[ReceiptDocument]):
     total = serializers.DecimalField(**MONEY)
     payments = SaleReceiptPaymentSerializer(many=True)
     change_due = serializers.DecimalField(**MONEY)
+
+
+class HoldLineInSerializer(serializers.Serializer[dict[str, Any]]):
+    product = serializers.IntegerField(min_value=1)
+    qty = serializers.DecimalField(**QTY)
+
+
+class HoldRequestSerializer(serializers.Serializer[dict[str, Any]]):
+    lines = HoldLineInSerializer(many=True, max_length=MAX_LINES)  # type: ignore[call-arg]
+
+
+class HeldLineSerializer(serializers.Serializer[dict[str, Any]]):
+    product = serializers.IntegerField()
+    sku = serializers.CharField(help_text="As when the cart was held.")
+    name = serializers.CharField(help_text="As when the cart was held.")
+    qty = serializers.DecimalField(**QTY)
+
+
+class HeldCartSerializer(serializers.ModelSerializer[HeldCart]):
+    """A held cart waiting to be resumed."""
+
+    user_username = serializers.CharField(source="user.username", read_only=True)
+    lines = HeldLineSerializer(many=True, source="cart.lines", read_only=True)
+
+    class Meta:
+        model = HeldCart
+        fields = ["id", "created_at", "user", "user_username", "item_count", "total", "lines"]
+        read_only_fields = fields
+        extra_kwargs = {
+            "item_count": {"help_text": "Number of lines in the cart."},
+            "total": {"help_text": "The quoted total when the cart was held; resuming re-quotes."},
+        }
+
+
+class DroppedLineSerializer(serializers.Serializer[dict[str, Any]]):
+    product = serializers.IntegerField()
+    sku = serializers.CharField()
+    name = serializers.CharField()
+    qty = serializers.DecimalField(**QTY)
+    reason = serializers.CharField(help_text="Why the line was left out, to show the cashier.")
+
+
+class ResumedCartSerializer(serializers.Serializer[Resumed]):
+    id = serializers.IntegerField(source="held.id", help_text="The held cart resumed.")
+    quote = QuoteSerializer(
+        help_text="The cart re-quoted at current prices and rates: put these lines back "
+        "in the till."
+    )
+    dropped = DroppedLineSerializer(many=True, help_text="Lines that could not be restored.")
