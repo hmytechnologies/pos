@@ -2,6 +2,8 @@ from typing import Any
 
 from rest_framework import serializers
 
+from apps.tax.models import TaxCategory
+
 from .models import Category, PriceHistory, Product, Unit
 
 
@@ -145,3 +147,67 @@ class PriceHistorySerializer(serializers.ModelSerializer[PriceHistory]):
         model = PriceHistory
         fields = ["id", "field", "old_value", "new_value", "username", "created_at"]
         read_only_fields = fields
+
+
+class ImportUploadSerializer(serializers.Serializer[dict[str, Any]]):
+    file = serializers.FileField(help_text="The CSV file, UTF-8, comma-separated.")
+    confirm_zero_price = serializers.BooleanField(
+        required=False, default=False, help_text="Import rows whose retail_price is 0."
+    )
+
+
+class ImportColumnSerializer(serializers.Serializer[Any]):
+    name = serializers.CharField()
+    # Declared fields are popped off the class by DRF, so these names are safe.
+    required = serializers.BooleanField()  # type: ignore[assignment]
+    description = serializers.CharField()
+    example = serializers.CharField()
+
+
+class ImportErrorSerializer(serializers.Serializer[Any]):
+    row = serializers.IntegerField(help_text="Spreadsheet row number; the header is row 1.")
+    column = serializers.CharField(help_text="Column name; blank when it is about the whole row.")
+    message = serializers.CharField()
+
+
+class ImportRowSerializer(serializers.Serializer[Any]):
+    row = serializers.IntegerField()
+    sku = serializers.CharField()
+    name = serializers.CharField()
+    barcodes = serializers.ListField(child=serializers.CharField())
+    category = serializers.CharField(allow_null=True)
+    unit = serializers.CharField()
+    retail_price = serializers.DecimalField(max_digits=14, decimal_places=2)
+    cost = serializers.DecimalField(max_digits=14, decimal_places=2)
+    tax_category = serializers.ChoiceField(choices=TaxCategory.choices)
+    min_stock = serializers.DecimalField(max_digits=12, decimal_places=3)
+    opening_qty = serializers.DecimalField(max_digits=12, decimal_places=3, allow_null=True)
+
+
+class ImportPreviewSerializer(serializers.Serializer[Any]):
+    total_rows = serializers.IntegerField(help_text="Non-blank data rows in the file.")
+    valid_count = serializers.IntegerField()
+    skipped_count = serializers.IntegerField(help_text="Rows with at least one error.")
+    new_categories = serializers.ListField(
+        child=serializers.CharField(), help_text="Categories the import would create."
+    )
+    rows = ImportRowSerializer(many=True, help_text="The valid rows, as they would be saved.")
+    errors = ImportErrorSerializer(many=True)  # type: ignore[assignment]  # see above
+
+
+class ImportedProductSerializer(serializers.Serializer[Any]):
+    row = serializers.IntegerField()
+    id = serializers.IntegerField()
+    sku = serializers.CharField()
+
+
+class ImportResultSerializer(serializers.Serializer[Any]):
+    total_rows = serializers.IntegerField()
+    created_count = serializers.IntegerField()
+    skipped_count = serializers.IntegerField()
+    opening_movements = serializers.IntegerField()
+    new_categories = serializers.ListField(child=serializers.CharField())
+    products = ImportedProductSerializer(many=True)
+    errors = ImportErrorSerializer(  # type: ignore[assignment]  # see ImportColumnSerializer
+        many=True, help_text="Why each skipped row was skipped."
+    )

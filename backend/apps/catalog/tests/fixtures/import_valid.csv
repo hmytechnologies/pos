@@ -1,0 +1,6 @@
+sku,name,barcodes,category,unit,retail_price,cost,tax_category,min_stock,opening_qty
+SUG-1KG,Sugar 1kg,6001234567890|6001234567891,Groceries,piece,2500,2000,standard,5,50
+RICE-KG,"Rice, loose",,groceries,kg,3200.50,2800,zero_rated,10.5,25.250
+SOAP-1,Bar soap,6009999000001,Household,piece,1200,,special,,
+WATER-1,Water 1L,,,litre,800,600,exempt,0,0
+,,,,,,,,,

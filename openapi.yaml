@@ -696,6 +696,84 @@ paths:
           description: ''
         '404':
           description: No active product has this barcode
+  /api/products/import/columns:
+    get:
+      operationId: products_import_columns_list
+      description: What each template column means, for the import screen.
+      tags:
+      - products
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ImportColumn'
+          description: ''
+  /api/products/import/confirm:
+    post:
+      operationId: products_import_confirm_create
+      description: |-
+        Import the valid rows of a CSV file. Send the same file the preview checked; it is
+        checked again, and rows that have errors now are skipped and listed.
+      tags:
+      - products
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ImportUpload'
+        required: true
+      security:
+      - sessionAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportResult'
+          description: ''
+        '409':
+          description: Another request took a SKU or barcode; retry.
+  /api/products/import/preview:
+    post:
+      operationId: products_import_preview_create
+      description: Check a CSV file and show what would be imported. Saves nothing.
+      tags:
+      - products
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ImportUpload'
+        required: true
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportPreview'
+          description: ''
+  /api/products/import/template:
+    get:
+      operationId: products_import_template_retrieve
+      description: 'The CSV template: the header row and two example rows to replace.'
+      tags:
+      - products
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            text/csv:
+              schema:
+                type: string
+          description: ''
   /api/products/search:
     get:
       operationId: products_search_list
@@ -2273,6 +2351,176 @@ components:
       required:
       - database
       - status
+    ImportColumn:
+      type: object
+      properties:
+        name:
+          type: string
+        required:
+          type: boolean
+        description:
+          type: string
+        example:
+          type: string
+      required:
+      - description
+      - example
+      - name
+      - required
+    ImportError:
+      type: object
+      properties:
+        row:
+          type: integer
+          description: Spreadsheet row number; the header is row 1.
+        column:
+          type: string
+          description: Column name; blank when it is about the whole row.
+        message:
+          type: string
+      required:
+      - column
+      - message
+      - row
+    ImportPreview:
+      type: object
+      properties:
+        total_rows:
+          type: integer
+          description: Non-blank data rows in the file.
+        valid_count:
+          type: integer
+        skipped_count:
+          type: integer
+          description: Rows with at least one error.
+        new_categories:
+          type: array
+          items:
+            type: string
+          description: Categories the import would create.
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportRow'
+          description: The valid rows, as they would be saved.
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportError'
+      required:
+      - errors
+      - new_categories
+      - rows
+      - skipped_count
+      - total_rows
+      - valid_count
+    ImportResult:
+      type: object
+      properties:
+        total_rows:
+          type: integer
+        created_count:
+          type: integer
+        skipped_count:
+          type: integer
+        opening_movements:
+          type: integer
+        new_categories:
+          type: array
+          items:
+            type: string
+        products:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportedProduct'
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportError'
+          description: Why each skipped row was skipped.
+      required:
+      - created_count
+      - errors
+      - new_categories
+      - opening_movements
+      - products
+      - skipped_count
+      - total_rows
+    ImportRow:
+      type: object
+      properties:
+        row:
+          type: integer
+        sku:
+          type: string
+        name:
+          type: string
+        barcodes:
+          type: array
+          items:
+            type: string
+        category:
+          type: string
+          nullable: true
+        unit:
+          type: string
+        retail_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        tax_category:
+          $ref: '#/components/schemas/TaxCategoryEnum'
+        min_stock:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        opening_qty:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+      required:
+      - barcodes
+      - category
+      - cost
+      - min_stock
+      - name
+      - opening_qty
+      - retail_price
+      - row
+      - sku
+      - tax_category
+      - unit
+    ImportUpload:
+      type: object
+      properties:
+        file:
+          type: string
+          format: uri
+          description: The CSV file, UTF-8, comma-separated.
+        confirm_zero_price:
+          type: boolean
+          default: false
+          description: Import rows whose retail_price is 0.
+      required:
+      - file
+    ImportedProduct:
+      type: object
+      properties:
+        row:
+          type: integer
+        id:
+          type: integer
+        sku:
+          type: string
+      required:
+      - id
+      - row
+      - sku
     JurisdictionEnum:
       enum:
       - ZNZ
