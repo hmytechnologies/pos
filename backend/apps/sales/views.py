@@ -29,6 +29,7 @@ from .serializers import (
     QuoteRequestSerializer,
     QuoteSerializer,
     ResumedCartSerializer,
+    SaleCashierSerializer,
     SaleQuerySerializer,
     SaleReceiptSerializer,
     SaleSerializer,
@@ -246,6 +247,19 @@ class SaleListView(APIView):
         paginator = Pagination()
         page = paginator.paginate_queryset(sales, request)
         return paginator.get_paginated_response(SaleSummarySerializer(page, many=True).data)
+
+
+class SaleCashierListView(APIView):
+    """Who made the sales you can see, by username: the sales history's cashier filter.
+    Cashiers get only themselves."""
+
+    permission_classes = [SignedIn]
+
+    @extend_schema(operation_id="sales_cashiers_list", responses=SaleCashierSerializer(many=True))
+    def get(self, request: Request) -> Response:
+        sales = services.visible_sales(_actor(request))
+        cashiers = User.objects.filter(pk__in=sales.values("cashier")).order_by("username")
+        return Response(SaleCashierSerializer(cashiers, many=True).data)
 
 
 class SaleDetailView(APIView):

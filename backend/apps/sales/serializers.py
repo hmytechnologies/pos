@@ -3,7 +3,7 @@ from typing import Any
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from apps.accounts.models import ApprovalAction
+from apps.accounts.models import ApprovalAction, User
 from apps.accounts.serializers import DiscountSpecSerializer, PriceOverrideSpecSerializer
 from apps.catalog.models import PriceTier
 from apps.payments.models import Payment
@@ -366,6 +366,15 @@ class SaleSummarySerializer(serializers.ModelSerializer[Sale]):
             "total",
             "fiscal_status",
         ]
+        read_only_fields = fields
+
+
+class SaleCashierSerializer(serializers.ModelSerializer[User]):
+    """Someone who made a sale, for the sales history's cashier filter."""
+
+    class Meta:
+        model = User
+        fields = ["id", "username"]
         read_only_fields = fields
 
 
