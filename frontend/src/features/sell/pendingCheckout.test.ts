@@ -16,7 +16,7 @@ it('persists the same key and immutable multi-payment payload for retries, then 
   expect(prepareCheckout(1, lines, split, '10000.00')).toEqual(first)
   expect(readPendingCheckout(1)).toEqual(first)
   expect(checkoutRequest(first)).toEqual({
-    idempotency_key: first.key, lines, payments: split, expected_total: '10000.00', buyer_name: '', buyer_id_type: '', buyer_id_number: '',
+    idempotency_key: first.key, lines, payments: split, expected_total: '10000.00', price_tier: 'retail', buyer_name: '', buyer_id_type: '', buyer_id_number: '',
   })
   clearPendingCheckout()
   expect(readPendingCheckout(1)).toBeNull()
@@ -50,7 +50,7 @@ it('carries exact line and sale adjustments and approval tokens through recovery
   const first = prepareCheckout(1, adjusted, cash, '15700.00', sale_discount)
   expect(prepareCheckout(1, adjusted, cash, '15700.00', sale_discount).key).toBe(first.key)
   expect(readPendingCheckout(1)).toEqual(first)
-  expect(checkoutRequest(first)).toEqual({ idempotency_key: first.key, lines: adjusted, payments: cash, expected_total: '15700.00', sale_discount,
+  expect(checkoutRequest(first)).toEqual({ idempotency_key: first.key, lines: adjusted, payments: cash, expected_total: '15700.00', price_tier: 'retail', sale_discount,
     buyer_name: '', buyer_id_type: '', buyer_id_number: '' })
   expect(prepareCheckout(1, adjusted, cash, '15700.00', { ...sale_discount, approval: 'replacement' }).key).not.toBe(first.key)
   const changed = prepareCheckout(1, [{ ...adjusted[0], discount: { ...discount, value: '11' } }], cash, '15700.00', sale_discount)

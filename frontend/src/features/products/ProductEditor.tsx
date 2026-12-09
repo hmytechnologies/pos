@@ -56,16 +56,16 @@ function PriceHistory({ id }: { id: number }) {
     <Card className="product-history min-w-0">
       <div className="border-b border-line px-5 py-4">
         <h2 className="text-[15px] font-extrabold">Price history</h2>
-        <p className="mt-1 text-xs text-muted">Retail price and cost changes, newest first.</p>
+        <p className="mt-1 text-xs text-muted">Retail price, wholesale price and cost changes, newest first.</p>
       </div>
       {history.isError && <div className="p-5"><Alert>{apiErrors(history.error).message}</Alert></div>}
       {history.isPending && <p className="p-5 text-xs text-muted">Loading price history...</p>}
-      {history.data?.length === 0 && <p className="p-5 text-xs leading-relaxed text-muted">No price changes yet. Changes to retail price or cost will appear here.</p>}
+      {history.data?.length === 0 && <p className="p-5 text-xs leading-relaxed text-muted">No price changes yet. Changes to retail price, wholesale price or cost will appear here.</p>}
       <ol className="divide-y divide-line" aria-label="Price changes">
         {history.data?.map((entry) => <li key={entry.id} className="px-5 py-4 text-xs">
-          <p className="font-bold">{entry.field === 'retail_price' ? 'Retail price' : 'Cost'}</p>
+          <p className="font-bold">{{ retail_price: 'Retail price', wholesale_price: 'Wholesale price', last_cost: 'Cost' }[entry.field]}</p>
           <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
-            <span className="text-muted">{formatTZS(entry.old_value)}</span><span aria-label="to">→</span><span className="font-bold">{formatTZS(entry.new_value)}</span>
+            <span className="text-muted">{entry.old_value === null ? 'Not set' : formatTZS(entry.old_value)}</span><span aria-label="to">→</span><span className="font-bold">{entry.new_value === null ? 'Not set' : formatTZS(entry.new_value)}</span>
           </p>
           <p className="mt-2 break-words text-muted">{entry.username}<span aria-hidden> · </span><time dateTime={entry.created_at} className="tabular-nums">{formatDateTime(entry.created_at)}</time></p>
         </li>)}

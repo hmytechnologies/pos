@@ -63,7 +63,7 @@ export function clearPendingCheckout() {
 }
 
 export function checkoutRequest(pending: PendingCheckout): Schemas['CheckoutRequest'] {
-  return { idempotency_key: pending.key, lines: pending.lines, payments: pending.payments, expected_total: pending.expected_total,
+  return { idempotency_key: pending.key, lines: pending.lines, payments: pending.payments, expected_total: pending.expected_total, price_tier: 'retail',
     // shortcut: no buyer details yet, the M10 buyer form will fill these
     buyer_name: '', buyer_id_type: '', buyer_id_number: '',
     ...(pending.sale_discount ? { sale_discount: pending.sale_discount } : {}) }

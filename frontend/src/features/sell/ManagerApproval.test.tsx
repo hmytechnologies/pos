@@ -6,7 +6,7 @@ import { api, type Schemas } from '../../lib/api'
 import { approvalPayload, approvalProblem, retryAt } from './approvals'
 import { ManagerApproval } from './ManagerApproval'
 
-const needed: Schemas['NeededApproval'] = { action: 'discount_above_limit', line: 0, product: 7, qty: '2.500', sale_total: null }
+const needed: Schemas['NeededApproval'] = { action: 'discount_above_limit', line: 0, product: 7, qty: '2.500', sale_total: null, price_tier: null }
 const discount: Schemas['DiscountIn'] = { kind: 'percent', value: '10', reason: 'Damaged packaging', approval: 'old-token' }
 const lines: Schemas['CartLineIn'][] = [{ product: 7, qty: '2.500', discount }]
 const problem: Schemas['ApprovalProblem'] = { code: 'approval_required', detail: 'Manager approval needed: discount above limit', approvals: [needed] }
