@@ -25,7 +25,10 @@ export function ProductList() {
       <PageHeading
         title="Products"
         subtitle="Manage your catalog, prices and product details."
-        actions={<Link to="/products/new" className={primaryButtonClass}><Icon name="plus" className="size-4" />Add product</Link>}
+        actions={<div className="flex gap-2">
+          <Link to="/products/import" className={buttonClass}>Import CSV</Link>
+          <Link to="/products/new" className={primaryButtonClass}><Icon name="plus" className="size-4" />Add product</Link>
+        </div>}
       />
       {products.isError && <div className="mb-4"><Alert>{apiErrors(products.error).message}</Alert></div>}
       {categories.isError && <div className="mb-4"><Alert>{apiErrors(categories.error).message}</Alert></div>}
