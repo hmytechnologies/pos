@@ -10,6 +10,7 @@ export function SettingsLayout() {
           { to: '/settings', label: 'Store profile' },
           { to: '/settings/receipt', label: 'Receipt and till' },
           { to: '/settings/tax', label: 'Tax rates' },
+          { to: '/settings/setup', label: 'Setup checklist' },
         ].map((item) => (
           <Link
             key={item.to}
