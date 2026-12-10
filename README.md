@@ -49,4 +49,6 @@ cd backend && uv run pytest tests/test_nfr_performance.py -s   # NFR-001 with 10
 cd e2e
 bun install && bunx playwright install chromium
 bun run test                               # starts the Vite dev server itself
+E2E_BASE_URL=https://localhost:8443 bun run test   # against a production stack (deploy/README.md); starts nothing
 ```
+The tests sign in as `E2E_OWNER` / `E2E_OWNER_PASSWORD` (default `owner` / `owner-pass-1234`); create it with `manage.py create_owner`. CI runs the whole suite on Chromium against the production build in the `deploy` workflow.

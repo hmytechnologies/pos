@@ -9,12 +9,31 @@ jobs:
   deploy:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      # Throwaway CI stack only; the smoke test creates this owner and e2e signs in with it.
+      E2E_OWNER_PASSWORD: ci-owner-pass-1234
     steps:
       - uses: actions/checkout@v4
       - name: Deploy with one command
         run: sudo deploy/deploy.sh localhost
       - name: HTTPS, deploy checks, and a sale and a void through Caddy
-        run: sudo .github/scripts/deploy-smoke.sh
+        run: sudo --preserve-env=E2E_OWNER_PASSWORD .github/scripts/deploy-smoke.sh
+      - uses: oven-sh/setup-bun@v2
+      - name: Full e2e suite on Chromium against the production build
+        working-directory: e2e
+        env:
+          E2E_BASE_URL: https://localhost
+        run: |
+          bun install --frozen-lockfile
+          bunx playwright install --with-deps chromium
+          bunx playwright test
+      - name: Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: e2e/test-results
+          retention-days: 7
       - name: Restore test
         run: sudo deploy/restore-test.sh
       - name: Restart policy

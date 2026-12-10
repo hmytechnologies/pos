@@ -37,7 +37,8 @@ api() { # METHOD PATH [JSON BODY]
 }
 
 echo "Sign in, sell and void through Caddy"
-password="Smoke-$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 16 || true)"
+# The e2e suite signs in as this owner too when it runs next (E2E_OWNER_PASSWORD).
+password=${E2E_OWNER_PASSWORD:-"Smoke-$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 16 || true)"}
 compose exec -T -e POS_OWNER_PASSWORD="$password" app \
   python manage.py create_owner --username owner >/dev/null
 api GET /api/auth/csrf >/dev/null
@@ -61,4 +62,9 @@ sell() { # QTY TOTAL
 sell 2 2300.00 >/dev/null
 voided=$(sell 1 1150.00)
 api POST "/api/sales/$voided/void" '{"reason": "Smoke test"}' >/dev/null
-echo "OK: 2 sales made through HTTPS, 1 voided"
+
+# Close the till so it is free for whatever runs next.
+session=$(api GET /api/register-sessions/current | jq .id)
+expected=$(api GET "/api/register-sessions/$session/x-report" | jq -r .expected_cash)
+api POST "/api/register-sessions/$session/close" "{\"counted_cash\": \"$expected\"}" >/dev/null
+echo "OK: 2 sales made through HTTPS, 1 voided, till closed"

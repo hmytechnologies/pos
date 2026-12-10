@@ -124,3 +124,14 @@ cd deploy && docker compose up -d --build --wait
 docker compose run --rm app python manage.py migrate
 curl -k https://localhost:8443/api/health
 ```
+To run the e2e suite against this production build:
+```
+docker compose exec -e POS_OWNER_PASSWORD=owner-pass-1234 app python manage.py create_owner --username owner
+cd ../e2e && E2E_BASE_URL=https://localhost:8443 bunx playwright test
+```
+
+## Browser check on Edge (before go-live)
+CI runs the e2e suite on Chromium. Run it once by hand on Edge on the store's Windows PC, with the store's scanner and printer, against the staging server:
+1. Sign in, open the register, scan three products with the scanner, and pay in cash. The receipt prints on the 80mm printer and reads "NOT A FISCAL RECEIPT".
+2. Void that sale with a manager PIN, then close the register and print the closing summary.
+3. Record the Edge version, the scanner and printer models (OQ-08) and the results in the release notes.
