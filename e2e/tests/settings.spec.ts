@@ -19,14 +19,14 @@ test('owner saves the store profile and switches the jurisdiction tax table', as
   try {
     await page.getByLabel('Trading name').fill(tradingName)
     await page.getByRole('button', { name: 'Save changes' }).click()
-    await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: 'Store profile saved' })).toBeVisible()
     await page.reload()
     await expect(page.getByLabel('Trading name')).toHaveValue(tradingName)
 
     for (const [jurisdiction, rate] of [['TZ_MAINLAND', '18%'], ['ZNZ', '15%']] as const) {
       await page.getByLabel('Store jurisdiction').selectOption(jurisdiction)
       await page.getByRole('button', { name: 'Save changes' }).click()
-      await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible()
+      await expect(page.getByRole('status').filter({ hasText: 'Store profile saved' })).toBeVisible()
       await page.getByRole('link', { name: 'Tax rates', exact: true }).click()
       await expect(page.getByLabel('View jurisdiction')).toHaveValue(jurisdiction)
       const standard = page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'Standard', exact: true }) }).filter({ hasText: 'Current' })
@@ -71,7 +71,7 @@ test('receipt and till preferences and payment activation persist, with server v
     await page.getByLabel('Variance threshold (TZS)').fill('2500.00')
     await page.getByLabel('Allow negative stock').setChecked(!original.allow_negative_stock)
     await page.getByRole('button', { name: 'Save changes' }).click()
-    await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: 'Receipt and till settings saved' })).toBeVisible()
     await page.reload()
     await expect(page.getByLabel('Receipt header')).toHaveValue('Retail POS test receipt')
     await expect(page.getByLabel('Cashier discount limit (%)')).toHaveValue('2.50')
@@ -101,6 +101,18 @@ test('owner schedules, edits and deletes a future tax rate', async ({ page }) =>
   await page.getByLabel('Username or phone').fill(owner)
   await page.getByLabel('Password', { exact: true }).fill(ownerPassword)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByLabel('View jurisdiction')).toBeVisible()
+  // A run that failed before its delete step leaves a scheduled rate, and a new rate must
+  // start after every scheduled one, so remove leftovers first.
+  const csrf = (await page.context().cookies()).find((cookie) => cookie.name === 'csrftoken')!.value
+  const rates: { id: number; category: string; effective_from: string }[] =
+    await (await page.request.get('/api/tax/rates?jurisdiction=TZ_MAINLAND')).json()
+  const today = new Date().toISOString().slice(0, 10)
+  for (const leftover of rates.filter((rate) => rate.category === 'special' && rate.effective_from > today)) {
+    const deleted = await page.request.delete(`/api/tax/rates/${leftover.id}`, { headers: { 'X-CSRFToken': csrf } })
+    expect(deleted.ok(), await deleted.text()).toBeTruthy()
+  }
+  await page.reload()
   await page.getByLabel('View jurisdiction').selectOption('TZ_MAINLAND')
   // A unique far-future day keeps reruns from overlapping a rate left by an earlier run.
   const day = new Date(Date.UTC(2090, 0, 1) + (Date.now() % 3000) * 86_400_000)
@@ -118,7 +130,7 @@ test('owner schedules, edits and deletes a future tax rate', async ({ page }) =>
   await page.getByRole('button', { name: 'Save rate' }).click()
   await expect(row).toContainText('13%')
 
-  page.once('dialog', (dialog) => void dialog.accept())
   await row.getByRole('button', { name: /^Delete Special rate/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete rate' }).click()
   await expect(row).toHaveCount(0)
 })

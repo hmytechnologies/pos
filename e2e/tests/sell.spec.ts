@@ -87,8 +87,10 @@ test('cashier opens a register, scans products and sees the server VAT-inclusive
   await search.fill(`SELL-${unique}`)
   await search.press('Enter')
   await expect(results.getByRole('listitem')).toHaveCount(3)
+  // Escape clears the search; the till goes back to browsing all products.
   await search.press('Escape')
-  await expect(results).toHaveCount(0)
+  await expect(search).toHaveValue('')
+  await expect(page.getByRole('heading', { name: 'All products' })).toBeVisible()
   await search.press('F4')
   await expect(page.getByLabel(`Quantity for ${products[2].name}`)).toBeFocused()
   await page.getByLabel(`Quantity for ${products[2].name}`).fill('2.5')

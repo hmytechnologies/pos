@@ -43,7 +43,7 @@ test('owner sets a wholesale price; cashier switches the sale to wholesale with 
   await owner.goto(`/products/${rice.id}`)
   await owner.getByLabel('Wholesale price (TZS)').fill('2400')
   await owner.getByRole('button', { name: 'Save changes' }).click()
-  await expect(owner.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible()
+  await expect(owner.getByRole('status').filter({ hasText: 'Product saved' })).toBeVisible()
   const change = owner.getByRole('list', { name: 'Price changes' }).getByRole('listitem').filter({ hasText: 'Wholesale price' })
   await expect(change).toContainText('Not set')
   await expect(change).toContainText('TZS 2,400')

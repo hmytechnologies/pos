@@ -92,8 +92,11 @@ test('cashier opens, sells, closes short with a manager PIN and prints the closi
 
   await expect(page.getByRole('heading', { name: 'Closing summary', level: 1 })).toBeVisible()
   await expect(page.getByText('Closed · read-only')).toBeVisible()
+  // The sale's receipt may already have printed itself, depending on how fast it loaded.
+  const printedCount = () => page.evaluate(() => (window as Window & { __printed: number }).__printed)
+  const printsBefore = await printedCount()
   await page.getByRole('button', { name: 'Print' }).click()
-  await expect.poll(() => page.evaluate(() => (window as Window & { __printed: number }).__printed)).toBe(1)
+  await expect.poll(printedCount).toBe(printsBefore + 1)
   await page.emulateMedia({ media: 'print' })
   const printed = page.getByRole('article', { name: 'Printed closing summary' })
   await expect(printed).toBeVisible()

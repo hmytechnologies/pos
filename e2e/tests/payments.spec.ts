@@ -68,7 +68,7 @@ test('cashier splits mobile money and cash, then three methods, with cash change
     await dialog.getByRole('button', { name: 'Complete sale (Enter)' }).click()
     await expect(mobile.getByText('Enter the payment reference.', { exact: true })).toBeVisible()
     await mobile.getByLabel('M-Pesa / Lipa Namba ref (required)').fill('MP123')
-    await expect(dialog.getByRole('status')).toHaveText('Remaining balanceTZS 4,000')
+    await expect(dialog.locator('.checkout-balance')).toHaveText('Remaining balanceTZS 4,000')
     await dialog.getByRole('button', { name: 'Add payment' }).click()
     await dialog.getByLabel('Cash received (TZS)').fill(threeMethods ? '3000' : '5000')
     if (threeMethods) {
@@ -78,7 +78,7 @@ test('cashier splits mobile money and cash, then three methods, with cash change
       await card.getByLabel('Amount (TZS)').fill('2000')
       await card.getByLabel('Card reference (required)').fill('CARD123')
     }
-    await expect(dialog.getByRole('status')).toHaveText('Remaining balanceTZS 0')
+    await expect(dialog.locator('.checkout-balance')).toHaveText('Remaining balanceTZS 0')
     const response = page.waitForResponse((response) => response.url().endsWith('/api/sales/checkout') && response.request().method() === 'POST')
     await dialog.getByRole('button', { name: 'Complete sale (Enter)' }).click()
     const completed = await response

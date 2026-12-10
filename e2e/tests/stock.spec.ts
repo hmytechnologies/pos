@@ -27,7 +27,7 @@ test('opening stock and confirmed goods receipts update the stock ledger', async
   await page.getByRole('combobox', { name: 'Product', exact: true }).selectOption({ label: `${name} / STOCK-${unique} / piece` })
   await page.getByLabel('Opening quantity').fill('50')
   await page.getByRole('button', { name: 'Record opening stock' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'Opening stock recorded.' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Opening stock recorded' })).toBeVisible()
   await page.getByRole('link', { name: 'View stock' }).click()
   await page.getByLabel('Search stock').fill(name)
   await page.getByRole('button', { name: 'Search', exact: true }).click()

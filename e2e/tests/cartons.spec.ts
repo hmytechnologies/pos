@@ -61,7 +61,7 @@ test('owner sets 1 carton = 24 pieces, receives 3 cartons as 72 pieces at a per-
   await page.getByLabel('Sale units per purchase unit').fill('12')
   await expect(page.getByText('Past receipts keep their original conversion factor.')).toBeVisible()
   await page.getByRole('button', { name: 'Save changes' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Product saved' })).toBeVisible()
   await page.goto(receiptUrl)
   await expect(line).toContainText('72 sale units')
   await expect(line).toContainText('1 carton = 24 sale units')
