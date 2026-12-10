@@ -181,8 +181,16 @@ def test_search_ranks_exact_barcode_then_sku_first(owner_client: APIClient):
 
 
 @pytest.mark.django_db
-def test_search_requires_query(owner_client: APIClient):
-    assert owner_client.get("/api/products/search").status_code == 400
+def test_search_without_query_browses_active_products_by_name(owner_client: APIClient):
+    for sku, name in [("B", "Bread"), ("A", "Apples"), ("C", "Cola")]:
+        owner_client.post("/api/products", payload(sku=sku, name=name, barcodes=[]), format="json")
+    Product.objects.filter(sku="C").update(is_active=False)
+    for params in ({}, {"q": ""}, {"q": "  "}):
+        rows = owner_client.get("/api/products/search", params).json()
+        assert [r["name"] for r in rows] == ["Apples", "Bread"], params
+    one = owner_client.get("/api/products/search", {"limit": 1}).json()
+    assert [r["name"] for r in one] == ["Apples"]
+    assert owner_client.get("/api/products/search", {"limit": 101}).status_code == 400
 
 
 @pytest.mark.django_db

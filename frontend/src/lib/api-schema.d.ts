@@ -150,8 +150,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Open to every signed-in user, for the till's category tabs. */
         get: operations["categories_list"];
         put?: never;
+        /** @description Needs `manage_products`. */
         post: operations["categories_create"];
         delete?: never;
         options?: never;
@@ -423,6 +425,24 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["products_partial_update"];
+        trace?: never;
+    };
+    "/api/products/{id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Set or replace the product photo. The old file is deleted. */
+        put: operations["products_image_update"];
+        post?: never;
+        /** @description Remove the product photo, if it has one, and delete its file. */
+        delete: operations["products_image_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/products/{id}/price-history": {
@@ -2003,6 +2023,15 @@ export interface components {
             readonly tax_category: components["schemas"]["TaxCategoryEnum"];
             readonly is_active: boolean;
             readonly barcodes: string[];
+            /** @description Site-relative URL of the product photo, e.g. /media/products/12-ab.jpg; null if none. */
+            readonly image: string | null;
+        };
+        ProductImageUpload: {
+            /**
+             * Format: uri
+             * @description A JPEG, PNG or WebP image, at most 2 MB.
+             */
+            image: string;
         };
         /** @description What the till gets. Never carries cost. */
         ProductSearchResult: {
@@ -2022,6 +2051,10 @@ export interface components {
              * @description Stock on hand.
              */
             readonly stock_qty: string;
+            /** @description Stock on hand is at or below the product's minimum stock. */
+            readonly low_stock: boolean;
+            /** @description Site-relative URL of the product photo, e.g. /media/products/12-ab.jpg; null if none. */
+            readonly image: string | null;
         };
         ProductWrite: {
             sku: string;
@@ -3647,6 +3680,52 @@ export interface operations {
             };
         };
     };
+    products_image_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ProductImageUpload"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+        };
+    };
+    products_image_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+        };
+    };
     products_price_history_list: {
         parameters: {
             query?: never;
@@ -3789,9 +3868,12 @@ export interface operations {
     };
     products_search_list: {
         parameters: {
-            query: {
+            query?: {
+                /** @description Only this category. */
+                category?: number;
                 limit?: number;
-                q: string;
+                /** @description Name, SKU or barcode. Empty: every active product by name, for browsing. */
+                q?: string;
             };
             header?: never;
             path?: never;
