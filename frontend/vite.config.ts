@@ -15,6 +15,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': { target: backend, changeOrigin: false },
+      '/media': { target: backend, changeOrigin: false },
       '/admin': { target: backend, changeOrigin: false },
     },
   },

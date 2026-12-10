@@ -7,6 +7,13 @@ import { categoriesQuery, unitsQuery } from './api'
 import { ProductForm } from './ProductForm'
 import type { Product } from './api'
 
+const photoProduct: Product = {
+  id: 7, name: 'Milk', sku: 'MILK', unit: 1, unit_code: 'pcs', allows_fraction: false,
+  category: null, category_name: '', purchase_unit: null, purchase_unit_code: '', conversion_factor: null,
+  last_cost: '1000.00', retail_price: '1500.00', wholesale_price: null, min_stock: '0.000',
+  tax_category: 'standard', is_active: true, barcodes: [],
+}
+
 afterEach(() => vi.restoreAllMocks())
 
 function renderForm(error?: unknown, product?: Product) {
@@ -137,4 +144,33 @@ it('initializes an edit conversion and explains that changing it keeps old recei
   expect(screen.getByText(/Past receipts keep their original conversion factor/)).toBeDefined()
   fireEvent.submit(screen.getByRole('button', { name: 'Save changes' }).closest('form')!)
   expect(submit).toHaveBeenCalledWith(expect.objectContaining({ conversion_factor: '12', purchase_unit: 2 }))
+})
+
+it.each([
+  { file: new File(['not an image'], 'photo.svg', { type: 'image/svg+xml' }), message: 'Choose a JPEG, PNG or WebP photo.' },
+  { file: new File([new Uint8Array(2 * 1024 * 1024 + 1)], 'large.jpg', { type: 'image/jpeg' }), message: 'Photo must be 2 MB or smaller.' },
+])('rejects invalid photo uploads inline before sending: $message', async ({ file, message }) => {
+  const put = vi.spyOn(api, 'put')
+  renderForm(undefined, photoProduct)
+  fireEvent.change(screen.getByLabelText('Product photo'), { target: { files: [file] } })
+  expect(await screen.findByRole('alert')).toHaveProperty('textContent', message)
+  expect(put).not.toHaveBeenCalled()
+  expect(screen.getByLabelText('Product photo').getAttribute('aria-invalid')).toBe('true')
+})
+
+it('removes a photo with the dedicated endpoint without saving product details', async () => {
+  const remove = vi.spyOn(api, 'delete').mockResolvedValue({ data: { ...photoProduct, image: null } })
+  const submit = renderForm(undefined, { ...photoProduct, image: '/media/products/milk.jpg' })
+  expect(screen.getByAltText('Milk').getAttribute('src')).toBe('/media/products/milk.jpg')
+  expect(screen.getByRole('button', { name: 'Replace' })).toBeDefined()
+  fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+  await waitFor(() => expect(remove).toHaveBeenCalledWith('/products/7/image'))
+  expect(submit).not.toHaveBeenCalled()
+})
+
+it('shows unavailable photo API errors inline', async () => {
+  vi.spyOn(api, 'delete').mockRejectedValue({ isAxiosError: true, response: { status: 404, data: { detail: 'Photo endpoint not available yet.' } } })
+  renderForm(undefined, { ...photoProduct, image: '/media/products/milk.jpg' })
+  fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+  expect(await screen.findByText('Photo endpoint not available yet.')).toBeDefined()
 })

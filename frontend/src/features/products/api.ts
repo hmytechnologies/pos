@@ -2,7 +2,8 @@ import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query
 import { api, type Schemas } from '../../lib/api'
 import { useToast } from '../../components/Toast'
 
-export type Product = Schemas['Product']
+// Optional until the photo contract in mwitax/pos#44 lands.
+export type Product = Schemas['Product'] & { image?: string | null }
 export type ProductFilters = { q: string; status: 'active' | 'inactive' | 'all'; category: string; offset: number }
 export const PAGE_SIZE = 50
 
