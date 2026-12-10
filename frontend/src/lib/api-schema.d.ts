@@ -1615,6 +1615,8 @@ export interface components {
         };
         ImportColumn: {
             name: string;
+            /** @description The template's header for this column. */
+            label: string;
             required: boolean;
             description: string;
             example: string;
@@ -1622,7 +1624,7 @@ export interface components {
         ImportError: {
             /** @description Spreadsheet row number; the header is row 1. */
             row: number;
-            /** @description Column name; blank when it is about the whole row. */
+            /** @description Column name (see the columns' labels); blank when it is about the whole row. */
             column: string;
             message: string;
         };

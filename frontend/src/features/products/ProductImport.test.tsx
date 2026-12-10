@@ -33,7 +33,8 @@ const httpError = (status: number, data: unknown) => new AxiosError('Request fai
 
 function setup() {
   vi.spyOn(api, 'get').mockResolvedValue({ data: [
-    { name: 'sku', required: true, description: 'Unique product code.', example: 'M13-RICE' },
+    { name: 'sku', label: 'SKU', required: true, description: 'Unique product code.', example: 'M13-RICE' },
+    { name: 'unit', label: 'Unit', required: true, description: 'Sale unit.', example: 'piece' },
   ] })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } })
   render(<QueryClientProvider client={client}><ToastProvider><ProductImport /></ToastProvider></QueryClientProvider>)
@@ -64,6 +65,8 @@ it('previews errors and valid rows, confirms the same File, shows the result and
   const file = upload()
   await screen.findByRole('heading', { name: 'Valid products (1)' })
   expect(within(screen.getByRole('region', { name: 'Row errors' })).getByText('Unknown unit: bag.')).toBeDefined()
+  expect(within(screen.getByRole('region', { name: 'Row errors' })).getByText('Unit')).toBeDefined()
+  expect(within(screen.getByRole('region', { name: 'CSV columns' })).getByText('SKU')).toBeDefined()
   expect(within(screen.getByRole('region', { name: 'Valid products' })).getByText('Rice')).toBeDefined()
   expect(screen.getByText('0012345')).toBeDefined()
   expect(post).toHaveBeenCalledOnce()
