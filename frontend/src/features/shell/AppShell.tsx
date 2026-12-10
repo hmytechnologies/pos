@@ -34,7 +34,7 @@ export function AppShell() {
       <a href="#main-content" className="sr-only z-10 rounded-control bg-surface px-4 py-3 font-bold focus:not-sr-only focus:absolute focus:top-3 focus:left-3">
         Skip to content
       </a>
-      <aside className="flex flex-wrap items-center justify-between bg-nav px-4 py-3 text-white sm:flex-col sm:flex-nowrap sm:justify-start sm:px-2.5 sm:pt-[25px] sm:pb-[18px]" aria-label="Main navigation">
+      <aside className="flex flex-wrap items-center justify-between bg-nav px-4 py-3 text-white sm:sticky sm:top-0 sm:h-dvh sm:overflow-y-auto sm:flex-col sm:flex-nowrap sm:justify-start sm:px-2.5 sm:pt-[25px] sm:pb-[18px]" aria-label="Main navigation">
         <Link to="/" className="flex shrink-0 items-center gap-2 sm:mb-[35px] sm:grid sm:justify-items-center sm:gap-2" aria-label="Retail POS home">
           <Icon name="store" className="size-7 sm:size-[30px]" />
           <span className="text-sm font-extrabold tracking-[-0.3px] sm:text-[11px] sm:tracking-normal">Retail POS</span>
@@ -71,7 +71,7 @@ export function AppShell() {
       </aside>
 
       <div className="min-w-0">
-        <header className="flex min-h-20 items-center justify-between gap-4 border-b border-line bg-surface px-5 sm:px-7">
+        <header className="sticky top-0 z-10 flex min-h-20 items-center justify-between gap-4 border-b border-line bg-surface px-5 sm:px-7">
           <span />
           <div className="flex min-w-0 flex-1 items-center justify-between gap-4 sm:flex-none sm:justify-end sm:gap-5">
             <HealthBadge online={health.isPending ? undefined : health.isSuccess} />
