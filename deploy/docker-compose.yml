@@ -1,0 +1,92 @@
+# Production stack (D11): Caddy (HTTPS) -> gunicorn/Django -> Postgres, on one VPS.
+# Settings come from deploy/.env; deploy/deploy.sh writes it on the first run.
+# Only Caddy publishes ports; the app and the database are reachable only inside.
+# Not "pos": that is the dev stack's project name (docker-compose.dev.yml), and the two
+# would share containers and the database volume on a developer's machine.
+name: pos-prod
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-pos}
+      POSTGRES_USER: ${POSTGRES_USER:-pos}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+
+  app:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: app
+    image: pos-app
+    restart: unless-stopped
+    # tini as PID 1: reaps zombies, and gunicorn crashing ends the container so the
+    # restart policy brings it back.
+    init: true
+    env_file: .env
+    environment:
+      DJANGO_DEBUG: "0"
+      DJANGO_ALLOWED_HOSTS: ${POS_DOMAIN:?set POS_DOMAIN in deploy/.env},localhost
+      DJANGO_CSRF_TRUSTED_ORIGINS: https://${POS_DOMAIN}
+      DJANGO_MEDIA_ROOT: /srv/media
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+    volumes:
+      - media:/srv/media
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=5)"
+      interval: 15s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    logging: *logging
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: web
+    image: pos-web
+    restart: unless-stopped
+    environment:
+      POS_DOMAIN: ${POS_DOMAIN}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+      - media:/srv/media:ro
+    depends_on:
+      app:
+        condition: service_healthy
+    logging: *logging
+
+volumes:
+  pgdata:
+  media:
+  caddy_data:
+  caddy_config:

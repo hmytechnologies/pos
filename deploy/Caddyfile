@@ -1,0 +1,45 @@
+# One address for the SPA and the API (D1). Caddy gets and renews the TLS certificate
+# for POS_DOMAIN and redirects HTTP to HTTPS on its own.
+{$POS_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+		# Django sends DENY on its own responses; this covers the SPA and files.
+		?X-Frame-Options "SAMEORIGIN"
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy app:8000
+	}
+
+	handle /admin* {
+		reverse_proxy app:8000
+	}
+
+	handle_path /static/* {
+		root * /srv/static
+		file_server
+	}
+
+	# Product photos, written by the app to the shared `media` volume.
+	handle /media/* {
+		root * /srv
+		header Content-Security-Policy "default-src 'none'; img-src 'self'"
+		file_server
+	}
+
+	# The SPA: unknown paths get index.html so client-side routes survive a reload.
+	handle {
+		root * /srv/spa
+		@hashed path /assets/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		@page not path /assets/*
+		header @page Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

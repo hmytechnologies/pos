@@ -139,3 +139,17 @@ Each entry: decision, why, alternatives rejected, date.
 - **Why:** A CSV cannot carry dropdowns; Excel drops them on save. Asking users to save the template as CSV again before uploading would be a step they get wrong, so the import reads the workbook they filled in. Text formatting stops Excel turning long barcodes into 6.00123E+12.
 - **Rejected:** A CSV template with the allowed values only in the column help (no dropdowns); an .xlsx template with CSV-only upload (an extra save step); refusing new category names in the dropdown (it would undo D18's create-on-import).
 - **Date:** 2026-12-10 (M13 follow-up).
+
+## D24. Production deploy, backups and hardening
+- **Decision:** `deploy/docker-compose.yml` runs three services: Caddy, gunicorn/Django and Postgres 16. Only Caddy publishes ports. Caddy serves the built SPA, Django's static files and product photos, and proxies `/api` and `/admin`. Every service has `restart: unless-stopped`. The app runs under tini, so a gunicorn crash ends the container and Docker restarts it.
+  - **Deploy:** `deploy/deploy.sh <domain>` installs Docker, writes `deploy/.env` with random secrets, migrates and starts the stack. Rerun after `git pull`, it upgrades: it stops the app and takes a local backup before migrating.
+  - **Backups:** cron runs `deploy/backup.sh` nightly at 02:00 EAT. It takes a `pg_dump -Fc` and an archive of the photos, copies both off-site with rclone to the `crypt` remote set in `BACKUP_RCLONE_REMOTE`, so they are encrypted before they leave the server, and keeps 30 days on the server and off-site. A backup with no off-site copy fails.
+  - **Restore:** backs up the current database, restores in one transaction into a side database, and swaps it in only once the restore succeeds. The restore test restores a fresh backup into a throwaway stack and requires `manage.py reconcile_day` to print the same figures there as on the live system.
+  - **Django outside dev:** redirects to HTTPS (except `/api/health`, which the container health check calls over HTTP), sends HSTS for one year without `includeSubDomains` or `preload`, needs `DJANGO_SECRET_KEY` and `POSTGRES_PASSWORD` from the environment, and logs warnings and errors to stderr.
+- **Why:** The VPS provider and the off-site target are still open (OQ-07). rclone covers whichever is chosen without code changes. Stopping the app during migrations means no sale lands on a half-migrated schema, and one store can take a short break outside trading hours. Comparing the restored day with the live one, digest included, proves the same sales came back, not just the same totals. HSTS on subdomains or in browsers' preload lists would bind the owner's whole domain, which is not this system's decision.
+- **Rejected:**
+  - A cloud-specific backup tool, such as the S3 CLI (it ties the backup to a provider not chosen yet).
+  - Running migrations when the app container starts (they would run on every crash restart, with no backup first).
+  - `includeSubDomains` and `preload`.
+  - Restore tests that only check that `pg_restore` exits 0 (a restore can succeed with the wrong data).
+- **Date:** 2026-12-10 (M18).

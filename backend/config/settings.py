@@ -32,8 +32,19 @@ SECRET_KEY = env("DJANGO_SECRET_KEY", "dev-only-insecure-key" if DEBUG else None
 ALLOWED_HOSTS = [h for h in env("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h]
 
 # Caddy terminates TLS and forwards plain HTTP; trust its header so CSRF origin checks work.
+# Gunicorn is reachable only from Caddy (deploy/docker-compose.yml publishes no app port).
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 CSRF_TRUSTED_ORIGINS = [o for o in env("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",") if o]
+
+# Outside dev: HTTPS only (NFR-003). Caddy already redirects HTTP; Django redirects too
+# in case a plain-HTTP request reaches it through the proxy. The container health check
+# calls gunicorn directly over HTTP, so /api/health is exempt.
+SECURE_SSL_REDIRECT = not DEBUG
+SECURE_REDIRECT_EXEMPT = [r"^api/health$"]
+SECURE_HSTS_SECONDS = 0 if DEBUG else 31_536_000
+# HSTS stays on the POS host only: includeSubDomains and preload would force HTTPS on
+# every subdomain of the store's domain, which is the domain owner's call (D24).
+SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -91,7 +102,7 @@ DATABASES = {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": env("POSTGRES_DB", "pos"),
         "USER": env("POSTGRES_USER", "pos"),
-        "PASSWORD": env("POSTGRES_PASSWORD", "pos"),
+        "PASSWORD": env("POSTGRES_PASSWORD", "pos" if DEBUG else None),
         "HOST": env("POSTGRES_HOST", "localhost"),
         "PORT": env("POSTGRES_PORT", "5433"),
     }
@@ -126,6 +137,17 @@ SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
+
+# Django's default logging prints nothing when DEBUG is off and mails errors to ADMINS,
+# which is empty, so a 500 in production would leave no trace. Send it to stderr instead;
+# Docker keeps the logs (rotated, see deploy/docker-compose.yml).
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "root": {"handlers": ["console"], "level": "WARNING"},
+    "loggers": {"django": {"handlers": ["console"], "level": "WARNING", "propagate": False}},
+}
 
 REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",

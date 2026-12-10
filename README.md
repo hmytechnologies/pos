@@ -36,6 +36,14 @@ bun run api:gen                            # regenerate src/lib/api-schema.d.ts 
 bun run api:check                          # fail if the generated API types are stale
 ```
 
+### Production (`deploy/`)
+Docker Compose on one Ubuntu VPS: Caddy (HTTPS), gunicorn/Django and Postgres, with nightly off-site backups. See [`deploy/README.md`](deploy/README.md).
+```
+deploy/deploy.sh pos.example.com           # first deploy, as root; later upgrades: deploy/deploy.sh
+deploy/restore-test.sh 2026-12-10          # restore a fresh backup and reconcile that day's sales
+cd backend && uv run pytest tests/test_nfr_performance.py -s   # NFR-001 with 10,000 products and 20,000 sales
+```
+
 ### End-to-end (`e2e/`, needs the backend running)
 ```
 cd e2e

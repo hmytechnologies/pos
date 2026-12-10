@@ -1,0 +1,26 @@
+name: deploy
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  # The production stack on a fresh Ubuntu machine, as on the VPS (deploy/README.md):
+  # one-command deploy, HTTPS, a sale through Caddy, the restore test and the restart policy.
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy with one command
+        run: sudo deploy/deploy.sh localhost
+      - name: HTTPS, deploy checks, and a sale and a void through Caddy
+        run: sudo .github/scripts/deploy-smoke.sh
+      - name: Restore test
+        run: sudo deploy/restore-test.sh
+      - name: Restart policy
+        run: sudo deploy/check-restart.sh
+      - name: Upgrade (second deploy backs up and migrates)
+        run: sudo deploy/deploy.sh
+      - name: Logs
+        if: failure()
+        run: cd deploy && sudo docker compose logs --no-color --tail 200
