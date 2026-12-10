@@ -5,7 +5,7 @@ import { apiErrors, type Schemas } from '../../lib/api'
 import { productsQuery } from '../products/api'
 
 export function ProductPicker({ value, onChange, label = 'Product', error, optional = false, selectedProduct }: {
-  value: string; onChange: (value: string) => void; label?: string; error?: string; optional?: boolean
+  value: string; onChange: (value: string, product?: Schemas['Product']) => void; label?: string; error?: string; optional?: boolean
   selectedProduct?: Pick<Schemas['Product'], 'id' | 'name' | 'sku' | 'unit_code'>
 }) {
   const [search, setSearch] = useState('')
@@ -16,7 +16,7 @@ export function ProductPicker({ value, onChange, label = 'Product', error, optio
         <input className={inputClass} type="search" placeholder="Name, SKU or barcode" value={search} onChange={(event) => { setSearch(event.target.value); if (!selectedProduct) onChange('') }} />
       </Field>
       <Field label={label} error={error}>
-        <select className={inputClass} value={value} onChange={(event) => onChange(event.target.value)} required={!optional} aria-invalid={!!error} disabled={products.isPending}>
+        <select className={inputClass} value={value} onChange={(event) => onChange(event.target.value, products.data?.results.find((product) => String(product.id) === event.target.value))} required={!optional} aria-invalid={!!error} disabled={products.isPending}>
           <option value="">{optional ? 'All products' : 'Select a product'}</option>
           {selectedProduct && !products.data?.results.some((product) => product.id === selectedProduct.id) && <option value={selectedProduct.id}>{selectedProduct.name} / {selectedProduct.sku} / {selectedProduct.unit_code}</option>}
           {products.data?.results.map((product) => <option key={product.id} value={product.id}>{product.name} / {product.sku} / {product.unit_code}</option>)}

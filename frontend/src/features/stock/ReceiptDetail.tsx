@@ -28,12 +28,17 @@ export function ReceiptDetail({ id }: { id: number }) {
         </dl>
         <div className="overflow-x-auto" role="region" aria-label="Receipt lines" tabIndex={0}>
           <table className="product-table w-full border-collapse text-left text-xs" role="table">
-            <thead role="rowgroup"><tr role="row" className="bg-[#f8fafc] text-muted">{['Product', 'SKU', 'Quantity', 'Unit cost'].map((label) => <th role="columnheader" scope="col" key={label}>{label}</th>)}</tr></thead>
+            <thead role="rowgroup"><tr role="row" className="bg-[#f8fafc] text-muted">{['Product', 'SKU', 'Received', 'Received unit cost', 'Stock quantity', 'Sale-unit cost'].map((label) => <th role="columnheader" scope="col" key={label}>{label}</th>)}</tr></thead>
             <tbody role="rowgroup">{receipt.lines.map((line, index) => <tr role="row" key={index}>
               <td role="cell" className="product-name font-bold">{line.name}</td>
               <td role="cell" data-label="SKU">{line.sku}</td>
-              <td role="cell" data-label="Quantity" className="font-bold tabular-nums">{formatQty(line.qty)}</td>
-              <td role="cell" data-label="Unit cost" className="tabular-nums">{formatTZS(line.unit_cost)}</td>
+              <td role="cell" data-label="Received" className="font-bold tabular-nums">{formatQty(line.qty)} {line.unit_code}</td>
+              <td role="cell" data-label="Received unit cost" className="tabular-nums">{formatTZS(line.unit_cost, 2)} / {line.unit_code}</td>
+              <td role="cell" data-label="Stock quantity" className="tabular-nums">
+                <p className="font-bold">{formatQty(line.sale_qty)} sale units</p>
+                {line.in_purchase_unit && <p className="mt-1 text-muted">1 {line.unit_code} = {formatQty(line.factor)} sale units</p>}
+              </td>
+              <td role="cell" data-label="Sale-unit cost" className="tabular-nums">{formatTZS(line.sale_unit_cost, 2)}</td>
             </tr>)}</tbody>
           </table>
         </div>

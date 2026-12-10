@@ -18,6 +18,9 @@ export function ProductForm({ product, pending, error, onSubmit }: Props) {
   const [barcodes, setBarcodes] = useState(product?.barcodes.join('\n') ?? '')
   const [category, setCategory] = useState(product?.category?.toString() ?? '')
   const [unit, setUnit] = useState(product?.unit.toString() ?? '')
+  const [purchaseUnit, setPurchaseUnit] = useState(product?.purchase_unit?.toString() ?? '')
+  const [factor, setFactor] = useState(product?.conversion_factor ?? '')
+  const [conversionErrors, setConversionErrors] = useState<Record<string, string>>({})
   const [cost, setCost] = useState(product?.last_cost ?? '')
   const [price, setPrice] = useState(product?.retail_price ?? '')
   const [tax, setTax] = useState<Schemas['TaxCategoryEnum']>(product?.tax_category ?? 'standard')
@@ -32,6 +35,10 @@ export function ProductForm({ product, pending, error, onSubmit }: Props) {
   const errors = error ? apiErrors(error) : undefined
   const categoryErrors = createCategory.error ? apiErrors(createCategory.error) : undefined
   const zeroPrice = /^[+-]?(?:0+(?:\.0*)?|\.0+)$/.test(price.trim())
+  const saleUnit = units.data?.find((item) => String(item.id) === unit)
+  const purchaseUnitCode = units.data?.find((item) => String(item.id) === purchaseUnit)?.code
+  const factorError = conversionErrors.conversion_factor ?? errors?.fields.conversion_factor
+  const purchaseUnitError = conversionErrors.purchase_unit ?? errors?.fields.purchase_unit
   const addCategory = () => {
     if (!categoryName.trim() || createCategory.isPending) return
     createCategory.mutate(categoryName.trim(), {
@@ -41,9 +48,22 @@ export function ProductForm({ product, pending, error, onSubmit }: Props) {
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (zeroPrice && !confirmFree) return
+    const fields: Record<string, string> = {}
+    if (!purchaseUnit && factor.trim()) fields.purchase_unit = 'A conversion factor needs a purchase unit.'
+    if (purchaseUnit && !factor.trim()) fields.conversion_factor = 'A purchase unit needs a conversion factor.'
+    else if (factor.trim()) {
+      if (!/^(?:\d{1,9}(?:\.\d{0,3})?|\.\d{1,3})$/.test(factor.trim()) || Number(factor) <= 0) {
+        fields.conversion_factor = 'Enter a factor above 0, with up to 9 digits and 3 decimal places.'
+      } else if (saleUnit && !saleUnit.allows_fraction && !Number.isInteger(Number(factor))) {
+        fields.conversion_factor = `${saleUnit.code} only allows whole quantities, so the factor must be whole.`
+      }
+    }
+    setConversionErrors(fields)
+    if (Object.keys(fields).length) return
     onSubmit({
       name: name.trim(), sku: sku.trim(), barcodes: barcodes.split(/[,\n]/).map((barcode) => barcode.trim()).filter(Boolean),
       category: category ? Number(category) : null, unit: Number(unit),
+      purchase_unit: purchaseUnit ? Number(purchaseUnit) : null, conversion_factor: factor.trim() || null,
       last_cost: cost, retail_price: price, tax_category: tax, min_stock: minStock,
       is_active: active, confirm_zero_price: zeroPrice && confirmFree,
     })
@@ -92,6 +112,29 @@ export function ProductForm({ product, pending, error, onSubmit }: Props) {
           </Field>
           <button type="button" className={`${buttonClass} justify-self-start`} disabled={!categoryName.trim() || createCategory.isPending} onClick={addCategory}>{createCategory.isPending ? 'Adding...' : 'Add category'}</button>
         </div>}
+      </fieldset>
+      <fieldset className="product-conversion grid min-w-0 gap-4 border-t border-line pt-5">
+        <legend className="float-left mb-4 w-full text-[15px] font-extrabold">Purchase conversion</legend>
+        <p className="text-xs leading-relaxed text-muted">Receive in a larger unit. Selling and stock balances stay in {saleUnit?.code ?? 'the sale unit'}.</p>
+        <div className="product-conversion-fields grid gap-4 @min-[420px]/product-form:grid-cols-2">
+          <Field label="Purchase unit (optional)" error={purchaseUnitError} errorId="purchase-unit-error">
+            <select className={inputClass} value={purchaseUnit} onChange={(event) => {
+              setPurchaseUnit(event.target.value)
+              if (!event.target.value) setFactor('')
+              setConversionErrors({})
+            }} disabled={units.isPending} aria-invalid={!!purchaseUnitError} aria-describedby={purchaseUnitError ? 'purchase-unit-error' : undefined}>
+              <option value="">No purchase conversion</option>
+              {units.data?.map((item) => <option key={item.id} value={item.id}>{item.code}</option>)}
+            </select>
+          </Field>
+          <Field label="Sale units per purchase unit" error={factorError} errorId="conversion-factor-error">
+            <input className={inputClass} inputMode="decimal" value={factor} onChange={(event) => { setFactor(event.target.value); setConversionErrors({}) }} disabled={!purchaseUnit} required={!!purchaseUnit} aria-invalid={!!factorError} aria-describedby={`conversion-help${factorError ? ' conversion-factor-error' : ''}`} />
+          </Field>
+        </div>
+        <p id="conversion-help" className="product-conversion-equation text-xs font-semibold tabular-nums">
+          {purchaseUnit && factor.trim() && saleUnit ? <>1 {purchaseUnitCode} = {factor.trim()} {saleUnit.code}</> : 'Choose a purchase unit and enter how many sale units it contains.'}
+        </p>
+        {product && (factor !== (product.conversion_factor ?? '') || purchaseUnit !== (product.purchase_unit?.toString() ?? '')) && <p className="text-xs leading-relaxed text-muted">Past receipts keep their original conversion factor. This change applies to new receipts only.</p>}
       </fieldset>
       <fieldset className="grid min-w-0 gap-4 border-t border-line pt-5">
         <legend className="float-left mb-4 w-full text-[15px] font-extrabold">Pricing and stock</legend>
