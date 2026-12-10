@@ -11,7 +11,7 @@ const photoProduct: Product = {
   id: 7, name: 'Milk', sku: 'MILK', unit: 1, unit_code: 'pcs', allows_fraction: false,
   category: null, category_name: '', purchase_unit: null, purchase_unit_code: '', conversion_factor: null,
   last_cost: '1000.00', retail_price: '1500.00', wholesale_price: null, min_stock: '0.000',
-  tax_category: 'standard', is_active: true, barcodes: [],
+  tax_category: 'standard', is_active: true, barcodes: [], image: null,
 }
 
 afterEach(() => vi.restoreAllMocks())
@@ -136,7 +136,7 @@ it('initializes an edit conversion and explains that changing it keeps old recei
     id: 7, name: 'Milk', sku: 'M16-MILK', unit: 1, unit_code: 'pcs', allows_fraction: false,
     category: null, category_name: '', purchase_unit: 2, purchase_unit_code: 'carton', conversion_factor: '24.000',
     last_cost: '1000.00', retail_price: '1500.00', wholesale_price: null, min_stock: '0.000',
-    tax_category: 'standard', is_active: true, barcodes: [],
+    tax_category: 'standard', is_active: true, barcodes: [], image: null,
   }
   const submit = renderForm(undefined, product)
   expect(screen.getByDisplayValue('24.000')).toBeDefined()

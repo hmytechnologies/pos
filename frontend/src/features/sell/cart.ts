@@ -1,7 +1,6 @@
 import type { Schemas } from '../../lib/api'
 
-// Optional until the photo contract in mwitax/pos#44 lands.
-export type SellProduct = Schemas['ProductSearchResult'] & { image?: string | null }
+export type SellProduct = Schemas['ProductSearchResult']
 export type PriceTier = Schemas['PriceTierEnum']
 type ProductSnapshot = Omit<SellProduct, 'retail_price' | 'wholesale_price'> & { retail_price: string | null; wholesale_price: string | null | undefined }
 export type CartLine = Schemas['CartLineIn'] & { snapshot: ProductSnapshot }
@@ -20,7 +19,7 @@ export function quotedSnapshot(line: Schemas['QuoteLine']): ProductSnapshot {
   return { id: line.product, name: line.name, sku: line.sku, unit_code: line.unit_code, allows_fraction: line.allows_fraction,
     retail_price: line.price_tier === 'retail' ? line.list_price : null,
     wholesale_price: line.price_tier === 'wholesale' ? line.list_price : line.falls_back ? null : undefined,
-    tax_category: line.tax_category, barcodes: [], stock_qty: '' }
+    tax_category: line.tax_category, barcodes: [], stock_qty: '', low_stock: false, image: null }
 }
 
 export function tierPrice(product: ProductSnapshot, tier: PriceTier): string | null {

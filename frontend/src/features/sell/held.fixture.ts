@@ -2,7 +2,7 @@ import type { Schemas } from '../../lib/api'
 
 export const heldProduct: Schemas['ProductSearchResult'] = {
   id: 1, sku: 'MILK', name: 'Fresh milk', unit_code: 'piece', allows_fraction: false,
-  retail_price: '1400.00', wholesale_price: null, tax_category: 'standard', stock_qty: '', barcodes: [],
+  retail_price: '1400.00', wholesale_price: null, tax_category: 'standard', stock_qty: '', barcodes: [], low_stock: false, image: null,
 }
 
 export const heldFixture: Schemas['HeldCart'] = {
