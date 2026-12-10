@@ -1,5 +1,6 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api, type Schemas } from '../../lib/api'
+import { useToast } from '../../components/Toast'
 
 export type Jurisdiction = Schemas['JurisdictionEnum']
 export type TaxRate = Schemas['TaxRate']
@@ -32,51 +33,75 @@ export const fiscalCodesQuery = queryOptions({
 
 export function useUpdateProfile() {
   const queryClient = useQueryClient()
+  const toast = useToast()
   return useMutation({
     mutationFn: async (body: Schemas['PatchedStoreProfile']) => (await api.patch<Schemas['StoreProfile']>('/store/profile', body)).data,
-    onSuccess: () => Promise.all([
-      queryClient.invalidateQueries({ queryKey: profileQuery.queryKey }),
-      queryClient.invalidateQueries({ queryKey: ['tax', 'rates'] }),
-    ]),
+    onSuccess: () => {
+      toast('Store profile saved')
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: profileQuery.queryKey }),
+        queryClient.invalidateQueries({ queryKey: ['tax', 'rates'] }),
+      ])
+    },
   })
 }
 
 export function useUpdateSettings() {
   const queryClient = useQueryClient()
+  const toast = useToast()
   return useMutation({
     mutationFn: async (body: Schemas['PatchedSetting']) => (await api.patch<Schemas['Setting']>('/store/settings', body)).data,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: settingsQuery.queryKey }),
+    onSuccess: () => {
+      toast('Receipt and till settings saved')
+      return queryClient.invalidateQueries({ queryKey: settingsQuery.queryKey })
+    },
   })
 }
 
 export function useUpdatePaymentMethod(id: number) {
   const queryClient = useQueryClient()
+  const toast = useToast()
   return useMutation({
     mutationFn: (is_active: boolean) => api.patch(`/store/payment-methods/${id}`, { is_active }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: paymentMethodsQuery.queryKey }),
+    onSuccess: (_result, active) => {
+      toast(active ? 'Payment method enabled' : 'Payment method disabled')
+      return queryClient.invalidateQueries({ queryKey: paymentMethodsQuery.queryKey })
+    },
   })
 }
 
 export function useCreateTaxRate() {
   const queryClient = useQueryClient()
+  const toast = useToast()
   return useMutation({
     mutationFn: (body: NewTaxRate) => api.post('/tax/rates', body),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['tax', 'rates'] }),
+    onSuccess: () => {
+      toast('Tax rate added')
+      return queryClient.invalidateQueries({ queryKey: ['tax', 'rates'] })
+    },
   })
 }
 
 export function useUpdateTaxRate(id: number) {
   const queryClient = useQueryClient()
+  const toast = useToast()
   return useMutation({
     mutationFn: (rate: string) => api.patch(`/tax/rates/${id}`, { rate }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['tax', 'rates'] }),
+    onSuccess: () => {
+      toast('Tax rate updated')
+      return queryClient.invalidateQueries({ queryKey: ['tax', 'rates'] })
+    },
   })
 }
 
 export function useDeleteTaxRate(id: number) {
   const queryClient = useQueryClient()
+  const toast = useToast()
   return useMutation({
     mutationFn: () => api.delete(`/tax/rates/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['tax', 'rates'] }),
+    onSuccess: () => {
+      toast('Tax rate deleted')
+      return queryClient.invalidateQueries({ queryKey: ['tax', 'rates'] })
+    },
   })
 }

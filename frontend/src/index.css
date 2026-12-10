@@ -58,3 +58,23 @@ select {
   outline: 3px solid var(--color-primary);
   outline-offset: 3px;
 }
+
+.toast-viewport {
+  position: fixed;
+  /* Below the 80px sticky header so it never covers Sign out. */
+  inset: 6rem 1.5rem auto auto;
+  z-index: 50;
+  width: min(360px, calc(100vw - 2rem));
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+}
+
+@media (max-width: 639px) {
+  .toast-viewport {
+    top: 5.5rem;
+    right: 1rem;
+  }
+}

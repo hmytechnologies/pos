@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { ToastProvider } from '../../components/Toast'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { api } from '../../lib/api'
@@ -19,7 +20,7 @@ it('only offers editing for future rates, switches tables and posts plain API da
   client.setQueryData(taxRatesQuery('ZNZ').queryKey, rates)
   client.setQueryData(taxRatesQuery('TZ_MAINLAND').queryKey, [{ ...rates[0], id: 4, jurisdiction: 'TZ_MAINLAND', rate: '18.0000' }])
   client.setQueryData(fiscalCodesQuery.queryKey, [])
-  render(<QueryClientProvider client={client}><TaxSettings /></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><ToastProvider><TaxSettings /></ToastProvider></QueryClientProvider>)
 
   expect(screen.getAllByRole('button', { name: /^Edit / })).toHaveLength(1)
   expect(screen.getAllByRole('button', { name: /^Delete / })).toHaveLength(1)
@@ -39,4 +40,5 @@ it('only offers editing for future rates, switches tables and posts plain API da
   await waitFor(() => expect(post).toHaveBeenCalledWith('/tax/rates', {
     jurisdiction: 'TZ_MAINLAND', category: 'standard', rate: '19.1250', effective_from: '2099-12-31',
   }))
+  expect(await screen.findByText('Tax rate added')).toBeDefined()
 })

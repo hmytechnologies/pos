@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { ToastProvider } from '../../components/Toast'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { afterEach, beforeAll, expect, it, vi } from 'vitest'
@@ -25,7 +26,7 @@ function prompt(variance = '-500.00', needsNote = false, needsApproval = false) 
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } })
   const onClosed = vi.fn()
-  render(<QueryClientProvider client={client}><CloseRegister session={sessionFixture} onClosed={onClosed} /></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><ToastProvider><CloseRegister session={sessionFixture} onClosed={onClosed} /></ToastProvider></QueryClientProvider>)
   return { get, client, onClosed }
 }
 

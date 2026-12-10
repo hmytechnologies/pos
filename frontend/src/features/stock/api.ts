@@ -1,6 +1,7 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api, type Schemas } from '../../lib/api'
 import { PAGE_SIZE } from '../products/api'
+import { useToast } from '../../components/Toast'
 
 export type StockFilters = { q: string; include_inactive: boolean; offset: number }
 export type MovementFilters = { product: string; type: Schemas['MovementTypeEnum'] | ''; date_from: string; date_to: string; offset: number }
@@ -64,39 +65,55 @@ export const lowStockQuery = (offset: number) => queryOptions({
 
 export function useCreateAdjustment() {
   const client = useQueryClient()
+  const toast = useToast()
   return useMutation({
     mutationFn: async (body: Schemas['AdjustmentCreate']) => (await api.post<Schemas['Adjustment']>('/inventory/adjustments', body)).data,
     retry: false,
-    onSuccess: () => Promise.all([
-      client.invalidateQueries({ queryKey: ['inventory'] }),
-      client.invalidateQueries({ queryKey: ['stock'] }),
-    ]),
+    onSuccess: () => {
+      toast('Stock adjustment recorded')
+      return Promise.all([
+        client.invalidateQueries({ queryKey: ['inventory'] }),
+        client.invalidateQueries({ queryKey: ['stock'] }),
+      ])
+    },
   })
 }
 
 export function useOpeningStock() {
   const client = useQueryClient()
+  const toast = useToast()
   return useMutation({
     mutationFn: async (body: Schemas['OpeningStock']) => (await api.post('/inventory/opening-stock', body)).data,
-    onSuccess: () => client.invalidateQueries({ queryKey: ['inventory'] }),
+    onSuccess: () => {
+      toast('Opening stock recorded')
+      return client.invalidateQueries({ queryKey: ['inventory'] })
+    },
   })
 }
 
 export function useCreateReceipt() {
   const client = useQueryClient()
+  const toast = useToast()
   return useMutation({
     mutationFn: async (body: Schemas['ReceiptCreate']) => (await api.post<Schemas['Receipt']>('/inventory/receipts', body)).data,
-    onSuccess: () => client.invalidateQueries({ queryKey: ['inventory'] }),
+    onSuccess: () => {
+      toast('Receipt draft saved')
+      return client.invalidateQueries({ queryKey: ['inventory'] })
+    },
   })
 }
 
 export function useConfirmReceipt(id: number) {
   const client = useQueryClient()
+  const toast = useToast()
   return useMutation({
     mutationFn: async () => (await api.post<Schemas['Receipt']>(`/inventory/receipts/${id}/confirm`)).data,
-    onSuccess: () => Promise.all([
-      client.invalidateQueries({ queryKey: ['inventory'] }),
-      client.invalidateQueries({ queryKey: ['products'] }),
-    ]),
+    onSuccess: () => {
+      toast('Receipt confirmed')
+      return Promise.all([
+        client.invalidateQueries({ queryKey: ['inventory'] }),
+        client.invalidateQueries({ queryKey: ['products'] }),
+      ])
+    },
   })
 }

@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { ToastProvider } from '../../components/Toast'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { api } from '../../lib/api'
@@ -13,7 +14,7 @@ function renderForm(error?: unknown, product?: Product) {
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } })
   client.setQueryData(categoriesQuery.queryKey, [{ id: 1, name: 'Groceries' }])
   client.setQueryData(unitsQuery.queryKey, [{ id: 1, code: 'pcs', allows_fraction: false }, { id: 2, code: 'carton', allows_fraction: false }, { id: 3, code: 'kg', allows_fraction: true }])
-  render(<QueryClientProvider client={client}><ProductForm product={product} pending={false} error={error} onSubmit={submit} /></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><ToastProvider><ProductForm product={product} pending={false} error={error} onSubmit={submit} /></ToastProvider></QueryClientProvider>)
   return submit
 }
 

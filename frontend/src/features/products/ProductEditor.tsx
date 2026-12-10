@@ -31,7 +31,6 @@ function ProductEditor({ product }: { product?: Product }) {
       />
       <div className={`product-editor grid items-start gap-5 ${product ? 'lg:grid-cols-[minmax(0,1fr)_330px]' : 'max-w-[960px]'}`}>
         <Card className="product-form-card min-w-0 p-5 sm:p-6">
-          {save.isSuccess && <div className="mb-4"><Alert tone="success">Saved.</Alert></div>}
           <ProductForm
             key={JSON.stringify(product)}
             product={product}

@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { ToastProvider } from '../../components/Toast'
 import { render, screen } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { receiptQuery } from './api'
@@ -18,7 +19,7 @@ it('uses the receipt snapshot quantities, unit, factor and two-decimal sale cost
       in_purchase_unit: true, unit_code: 'carton', factor: '3.000', sale_qty: '9.000', sale_unit_cost: '333.33',
     }],
   })
-  render(<QueryClientProvider client={client}><ReceiptDetail id={7} /></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><ToastProvider><ReceiptDetail id={7} /></ToastProvider></QueryClientProvider>)
   expect(screen.getByText('3 carton')).toBeDefined()
   expect(screen.getByText('9 sale units')).toBeDefined()
   expect(screen.getByText('1 carton = 3 sale units')).toBeDefined()

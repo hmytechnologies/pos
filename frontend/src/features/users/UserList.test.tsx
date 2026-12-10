@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { ToastProvider } from '../../components/Toast'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, expect, it, vi } from 'vitest'
@@ -21,7 +22,7 @@ function renderUsers(users: User[], owner = false) {
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } })
   client.setQueryData(usersQuery.queryKey, users)
   client.setQueryData(meQuery.queryKey, { id: 1, username: 'owner', role: owner ? 'owner' : 'manager', permissions: [], has_pin: false })
-  render(<QueryClientProvider client={client}><UserList /></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><ToastProvider><UserList /></ToastProvider></QueryClientProvider>)
   return client
 }
 
