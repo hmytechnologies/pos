@@ -11,12 +11,12 @@ export const primaryButtonClass =
 export const inputClass =
   'h-11 w-full rounded-control border border-control-line bg-surface px-3 text-[13px] text-ink placeholder:text-muted focus:border-primary focus:outline-2 focus:outline-offset-2 focus:outline-primary aria-invalid:border-danger'
 
-export function Field({ label, error, children }: { label: string; error?: string; children: ReactNode }) {
+export function Field({ label, error, errorId, children }: { label: string; error?: string; errorId?: string; children: ReactNode }) {
   return (
     <label className="grid min-w-0 content-start gap-1.5">
       <span className="text-xs font-bold">{label}</span>
       {children}
-      {error && <span className="text-xs text-danger">{error}</span>}
+      {error && <span id={errorId} className="text-xs text-danger">{error}</span>}
     </label>
   )
 }

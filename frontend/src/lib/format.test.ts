@@ -15,6 +15,8 @@ it('formats TZS without decimals and rounds half up for display', () => {
   expect(formatTZS('12500.50')).toBe('TZS 12,501')
   expect(formatTZS('12500.49')).toBe('TZS 12,500')
   expect(formatTZS('0.00')).toBe('TZS 0')
+  expect(formatTZS('333.33', 2)).toBe('TZS 333.33')
+  expect(formatTZS('0.01', 2)).toBe('TZS 0.01')
 })
 
 it('reads typed DD/MM/YYYY dates and rejects impossible ones', () => {

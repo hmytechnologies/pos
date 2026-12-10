@@ -4,15 +4,16 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { api } from '../../lib/api'
 import { categoriesQuery, unitsQuery } from './api'
 import { ProductForm } from './ProductForm'
+import type { Product } from './api'
 
 afterEach(() => vi.restoreAllMocks())
 
-function renderForm(error?: unknown) {
+function renderForm(error?: unknown, product?: Product) {
   const submit = vi.fn()
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } })
   client.setQueryData(categoriesQuery.queryKey, [{ id: 1, name: 'Groceries' }])
-  client.setQueryData(unitsQuery.queryKey, [{ id: 1, code: 'pcs', allows_fraction: false }])
-  render(<QueryClientProvider client={client}><ProductForm pending={false} error={error} onSubmit={submit} /></QueryClientProvider>)
+  client.setQueryData(unitsQuery.queryKey, [{ id: 1, code: 'pcs', allows_fraction: false }, { id: 2, code: 'carton', allows_fraction: false }, { id: 3, code: 'kg', allows_fraction: true }])
+  render(<QueryClientProvider client={client}><ProductForm product={product} pending={false} error={error} onSubmit={submit} /></QueryClientProvider>)
   return submit
 }
 
@@ -32,6 +33,7 @@ it('requires explicit free-price confirmation and sends decimal strings and pars
   fireEvent.click(save)
   expect(submit).toHaveBeenCalledWith({
     name: 'Rice', sku: 'RICE-1', barcodes: ['00123', '00456', '00789'], unit: 1, category: null,
+    purchase_unit: null, conversion_factor: null,
     retail_price: '0.00', last_cost: '900.50', min_stock: '0', tax_category: 'standard',
     is_active: true, confirm_zero_price: true,
   })
@@ -67,4 +69,54 @@ it.each(['0', '0.00', '.00', '-0.00', '+0.0'])('requires confirmation for zero w
   fireEvent.change(screen.getByLabelText('Retail price (TZS)'), { target: { value: price } })
   expect(screen.getByRole('checkbox', { name: 'Sell this product for free (TZS 0)' })).toBeDefined()
   expect(screen.getByRole('button', { name: 'Create product' }).hasAttribute('disabled')).toBe(true)
+})
+
+it.each(['0', '-2', '24.5', 'abc', '1.0001'])('refuses invalid whole-unit conversion %s before saving', (factor) => {
+  const submit = renderForm()
+  fireEvent.change(screen.getByLabelText('Unit'), { target: { value: '1' } })
+  fireEvent.change(screen.getByLabelText('Purchase unit (optional)'), { target: { value: '2' } })
+  fireEvent.change(screen.getByLabelText('Sale units per purchase unit'), { target: { value: factor } })
+  fireEvent.submit(screen.getByRole('button', { name: 'Create product' }).closest('form')!)
+  expect(submit).not.toHaveBeenCalled()
+  const input = screen.getByLabelText(/Sale units per purchase unit/)
+  expect(input.getAttribute('aria-invalid')).toBe('true')
+  expect(document.getElementById('conversion-factor-error')?.textContent).toBeTruthy()
+  expect(input.getAttribute('aria-describedby')).toContain('conversion-factor-error')
+})
+
+it('requires paired fields, saves a decimal factor for a fractional sale unit, and clears both together', () => {
+  const submit = renderForm()
+  fireEvent.change(screen.getByLabelText('Unit'), { target: { value: '3' } })
+  fireEvent.change(screen.getByLabelText('Purchase unit (optional)'), { target: { value: '2' } })
+  const form = screen.getByRole('button', { name: 'Create product' }).closest('form')!
+  fireEvent.submit(form)
+  expect(submit).not.toHaveBeenCalled()
+  expect(screen.getByText('A purchase unit needs a conversion factor.')).toBeDefined()
+  fireEvent.change(screen.getByLabelText(/Sale units per purchase unit/), { target: { value: '2.500' } })
+  fireEvent.submit(form)
+  expect(submit).toHaveBeenLastCalledWith(expect.objectContaining({ purchase_unit: 2, conversion_factor: '2.500' }))
+  fireEvent.change(screen.getByLabelText('Purchase unit (optional)'), { target: { value: '' } })
+  fireEvent.submit(form)
+  expect(submit).toHaveBeenLastCalledWith(expect.objectContaining({ purchase_unit: null, conversion_factor: null }))
+})
+
+it('shows server conversion errors on their associated fields', () => {
+  renderForm({ isAxiosError: true, response: { data: { purchase_unit: ['Choose a valid purchase unit.'], conversion_factor: ['The conversion factor must be above 0.'] } } })
+  expect(screen.getByLabelText(/Purchase unit \(optional\)/).getAttribute('aria-describedby')).toBe('purchase-unit-error')
+  expect(screen.getByLabelText(/Sale units per purchase unit/).getAttribute('aria-describedby')).toContain('conversion-factor-error')
+})
+
+it('initializes an edit conversion and explains that changing it keeps old receipts unchanged', () => {
+  const product: Product = {
+    id: 7, name: 'Milk', sku: 'M16-MILK', unit: 1, unit_code: 'pcs', allows_fraction: false,
+    category: null, category_name: '', purchase_unit: 2, purchase_unit_code: 'carton', conversion_factor: '24.000',
+    last_cost: '1000.00', retail_price: '1500.00', wholesale_price: null, min_stock: '0.000',
+    tax_category: 'standard', is_active: true, barcodes: [],
+  }
+  const submit = renderForm(undefined, product)
+  expect(screen.getByDisplayValue('24.000')).toBeDefined()
+  fireEvent.change(screen.getByLabelText('Sale units per purchase unit'), { target: { value: '12' } })
+  expect(screen.getByText(/Past receipts keep their original conversion factor/)).toBeDefined()
+  fireEvent.submit(screen.getByRole('button', { name: 'Save changes' }).closest('form')!)
+  expect(submit).toHaveBeenCalledWith(expect.objectContaining({ conversion_factor: '12', purchase_unit: 2 }))
 })

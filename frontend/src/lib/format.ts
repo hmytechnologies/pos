@@ -18,8 +18,8 @@ export function formatDate(iso: string): string {
   return `${day}/${month}/${year}`
 }
 
-export function formatTZS(amount: string): string {
-  return `TZS ${new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(Number(amount))}`
+export function formatTZS(amount: string, fractionDigits = 0): string {
+  return `TZS ${new Intl.NumberFormat('en-US', { minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits }).format(Number(amount))}`
 }
 
 /** DD/MM/YYYY typed by the user → YYYY-MM-DD for the API, or null when it is not a real date. */
