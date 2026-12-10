@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Alert, Card, Field, Pill, buttonClass, inputClass, primaryButtonClass } from '../../components/ui'
 import { apiErrors, type Schemas } from '../../lib/api'
 import { formatDate, parseDate } from '../../lib/format'
@@ -64,6 +65,7 @@ function TaxTables({ storeJurisdiction }: { storeJurisdiction: Jurisdiction }) {
 
 function RateRow({ rate, onEdit }: { rate: TaxRate; onEdit: (rate: TaxRate) => void }) {
   const remove = useDeleteTaxRate(rate.id)
+  const [confirming, setConfirming] = useState(false)
   const status = rateStatus(rate)
   const errors = remove.error ? apiErrors(remove.error) : undefined
   return (
@@ -77,9 +79,11 @@ function RateRow({ rate, onEdit }: { rate: TaxRate; onEdit: (rate: TaxRate) => v
         {status === 'Scheduled' && (
           <div className="flex flex-wrap gap-2">
             <button type="button" className={buttonClass} aria-label={`Edit ${CATEGORIES[rate.category]} rate effective ${formatDate(rate.effective_from)}`} onClick={() => onEdit(rate)}>Edit</button>
-            <button type="button" className={`${buttonClass} text-danger`} aria-label={`Delete ${CATEGORIES[rate.category]} rate effective ${formatDate(rate.effective_from)}`} disabled={remove.isPending} onClick={() => {
-              if (confirm(`Delete the scheduled ${CATEGORIES[rate.category]} rate effective ${formatDate(rate.effective_from)}?`)) remove.mutate()
-            }}>{remove.isPending ? 'Deleting...' : 'Delete'}</button>
+            <button type="button" className={`${buttonClass} text-danger`} aria-label={`Delete ${CATEGORIES[rate.category]} rate effective ${formatDate(rate.effective_from)}`} disabled={remove.isPending} onClick={() => setConfirming(true)}>{remove.isPending ? 'Deleting...' : 'Delete'}</button>
+            {confirming && <ConfirmDialog title={`Delete the scheduled ${CATEGORIES[rate.category]} rate?`} confirmLabel="Delete rate"
+              onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); remove.mutate() }}>
+              The rate effective {formatDate(rate.effective_from)} will be removed.
+            </ConfirmDialog>}
           </div>
         )}
         {errors && <div className="mt-2"><Alert>{errors.message ?? Object.values(errors.fields).join(' ')}</Alert></div>}
@@ -110,7 +114,6 @@ function AddRate({ jurisdiction }: { jurisdiction: Jurisdiction }) {
           },
         })
       }}>
-        {create.isSuccess && <Alert tone="success">Rate added.</Alert>}
         {errors?.message && <Alert>{errors.message}</Alert>}
         <Field label="Jurisdiction" error={errors?.fields.jurisdiction}>
           <select className={inputClass} value={values.jurisdiction} onChange={(event) => setValues({ ...values, jurisdiction: event.target.value as Jurisdiction })} aria-invalid={!!errors?.fields.jurisdiction}>

@@ -150,8 +150,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Open to every signed-in user, for the till's category tabs. */
         get: operations["categories_list"];
         put?: never;
+        /** @description Needs `manage_products`. */
         post: operations["categories_create"];
         delete?: never;
         options?: never;
@@ -425,6 +427,24 @@ export interface paths {
         patch: operations["products_partial_update"];
         trace?: never;
     };
+    "/api/products/{id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Set or replace the product photo. The old file is deleted. */
+        put: operations["products_image_update"];
+        post?: never;
+        /** @description Remove the product photo, if it has one, and delete its file. */
+        delete: operations["products_image_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/products/{id}/price-history": {
         parameters: {
             query?: never;
@@ -617,6 +637,26 @@ export interface paths {
          *     counted_cash it also gives the variance the close screen shows.
          */
         get: operations["register_sessions_x_report_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/register-sessions/cashiers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Who opened the sessions you can see, by username: the session history's cashier
+         *     filter. Cashiers get only themselves.
+         */
+        get: operations["register_sessions_cashiers_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2003,6 +2043,15 @@ export interface components {
             readonly tax_category: components["schemas"]["TaxCategoryEnum"];
             readonly is_active: boolean;
             readonly barcodes: string[];
+            /** @description Site-relative URL of the product photo, e.g. /media/products/12-ab.jpg; null if none. */
+            readonly image: string | null;
+        };
+        ProductImageUpload: {
+            /**
+             * Format: uri
+             * @description A JPEG, PNG or WebP image, at most 2 MB.
+             */
+            image: string;
         };
         /** @description What the till gets. Never carries cost. */
         ProductSearchResult: {
@@ -2022,6 +2071,10 @@ export interface components {
              * @description Stock on hand.
              */
             readonly stock_qty: string;
+            /** @description Stock on hand is at or below the product's minimum stock. */
+            readonly low_stock: boolean;
+            /** @description Site-relative URL of the product photo, e.g. /media/products/12-ab.jpg; null if none. */
+            readonly image: string | null;
         };
         ProductWrite: {
             sku: string;
@@ -2430,6 +2483,13 @@ export interface components {
             /** @description DD/MM/YYYY HH:mm, EAT. */
             issued_at: string;
             cashier: string;
+            /**
+             * @description The tier the sale was priced at; print it on wholesale sales.
+             *
+             *     * `retail` - Retail
+             *     * `wholesale` - Wholesale
+             */
+            price_tier: components["schemas"]["PriceTierEnum"];
             /** @description Empty when not given. */
             buyer_name: string;
             /**
@@ -2576,6 +2636,12 @@ export interface components {
              * @description VAT included in net sales.
              */
             vat: string;
+        };
+        /** @description Someone who opened a session, for the session history's cashier filter. */
+        SessionCashier: {
+            readonly id: number;
+            /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
+            readonly username: string;
         };
         SessionClose: {
             /** Format: decimal */
@@ -3647,6 +3713,52 @@ export interface operations {
             };
         };
     };
+    products_image_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ProductImageUpload"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+        };
+    };
+    products_image_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+        };
+    };
     products_price_history_list: {
         parameters: {
             query?: never;
@@ -3789,9 +3901,12 @@ export interface operations {
     };
     products_search_list: {
         parameters: {
-            query: {
+            query?: {
+                /** @description Only this category. */
+                category?: number;
                 limit?: number;
-                q: string;
+                /** @description Name, SKU or barcode. Empty: every active product by name, for browsing. */
+                q?: string;
             };
             header?: never;
             path?: never;
@@ -3996,6 +4111,25 @@ export interface operations {
             };
         };
     };
+    register_sessions_cashiers_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionCashier"][];
+                };
+            };
+        };
+    };
     register_sessions_current_retrieve: {
         parameters: {
             query?: never;
@@ -4121,6 +4255,10 @@ export interface operations {
                 date_from?: string;
                 /** @description Last EAT day, inclusive. */
                 date_to?: string;
+                /** @description Page size. Default 50, at most 200. */
+                limit?: number;
+                /** @description How many sales to skip. */
+                offset?: number;
             };
             header?: never;
             path?: never;

@@ -6,6 +6,12 @@ from apps.tax.models import TaxCategory
 
 from .models import Category, PriceHistory, Product, Unit
 
+IMAGE_HELP = "Site-relative URL of the product photo, e.g. /media/products/12-ab.jpg; null if none."
+
+
+def image_url(product: Product) -> str | None:
+    return product.image.url if product.image else None
+
 
 class CategorySerializer(serializers.ModelSerializer[Category]):
     class Meta:
@@ -33,6 +39,7 @@ class ProductSerializer(serializers.ModelSerializer[Product]):
         source="purchase_unit.code", read_only=True, default=None
     )
     category_name = serializers.CharField(source="category.name", read_only=True, default=None)
+    image = serializers.SerializerMethodField(help_text=IMAGE_HELP)
 
     class Meta:
         model = Product
@@ -55,11 +62,15 @@ class ProductSerializer(serializers.ModelSerializer[Product]):
             "tax_category",
             "is_active",
             "barcodes",
+            "image",
         ]
         read_only_fields = fields
 
     def get_barcodes(self, obj: Product) -> list[str]:
         return [b.code for b in obj.barcodes.all()]
+
+    def get_image(self, obj: Product) -> str | None:
+        return image_url(obj)
 
 
 class ProductWriteSerializer(serializers.ModelSerializer[Product]):
@@ -120,8 +131,14 @@ class ProductListQuerySerializer(serializers.Serializer[dict[str, str]]):
     category = serializers.IntegerField(required=False)
 
 
-class ProductSearchQuerySerializer(serializers.Serializer[dict[str, str]]):
-    q = serializers.CharField(min_length=1)
+class ProductSearchQuerySerializer(serializers.Serializer[dict[str, Any]]):
+    q = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        help_text="Name, SKU or barcode. Empty: every active product by name, for browsing.",
+    )
+    category = serializers.IntegerField(required=False, help_text="Only this category.")
     limit = serializers.IntegerField(required=False, min_value=1, max_value=100, default=20)
 
 
@@ -134,6 +151,10 @@ class ProductSearchResultSerializer(serializers.ModelSerializer[Product]):
     stock_qty = serializers.DecimalField(
         max_digits=12, decimal_places=3, read_only=True, help_text="Stock on hand."
     )
+    low_stock = serializers.BooleanField(
+        read_only=True, help_text="Stock on hand is at or below the product's minimum stock."
+    )
+    image = serializers.SerializerMethodField(help_text=IMAGE_HELP)
 
     class Meta:
         model = Product
@@ -148,11 +169,16 @@ class ProductSearchResultSerializer(serializers.ModelSerializer[Product]):
             "tax_category",
             "barcodes",
             "stock_qty",
+            "low_stock",
+            "image",
         ]
         read_only_fields = fields
 
     def get_barcodes(self, obj: Product) -> list[str]:
         return [b.code for b in obj.barcodes.all()]
+
+    def get_image(self, obj: Product) -> str | None:
+        return image_url(obj)
 
 
 class BarcodeQuerySerializer(serializers.Serializer[dict[str, str]]):
@@ -166,6 +192,10 @@ class PriceHistorySerializer(serializers.ModelSerializer[PriceHistory]):
         model = PriceHistory
         fields = ["id", "field", "old_value", "new_value", "username", "created_at"]
         read_only_fields = fields
+
+
+class ProductImageUploadSerializer(serializers.Serializer[dict[str, Any]]):
+    image = serializers.FileField(help_text="A JPEG, PNG or WebP image, at most 2 MB.")
 
 
 class ImportUploadSerializer(serializers.Serializer[dict[str, Any]]):

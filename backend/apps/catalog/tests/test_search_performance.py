@@ -24,7 +24,7 @@ def test_search_p95_under_one_second_with_10k_products(owner_client: APIClient):
     )
     ids = list(Product.objects.order_by("id").values_list("id", flat=True))
     Barcode.objects.bulk_create(Barcode(product_id=pid, code=f"600{pid:09d}") for pid in ids)
-    queries = ["sugar", "SKU000042", f"600{ids[5000]:09d}", "Product 99", "zzz", "item", "1"]
+    queries = ["sugar", "SKU000042", f"600{ids[5000]:09d}", "Product 99", "zzz", "item", "1", ""]
     timings = []
     for _ in range(6):
         for q in queries:

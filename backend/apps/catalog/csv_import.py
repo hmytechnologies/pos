@@ -352,7 +352,11 @@ def check_file(data: bytes, actor: User, *, confirm_zero_price: bool = False) ->
             if problem:
                 err(number, "retail_price", problem)
             elif price == 0 and not confirm_zero_price:
-                err(number, "retail_price", "A zero price needs confirm_zero_price.")
+                err(
+                    number,
+                    "retail_price",
+                    'Price is 0. Tick "Allow zero retail prices" to import it.',
+                )
         cost = Decimal(0)
         if get["cost"]:
             value, problem = _number(get["cost"], places=2, maximum=_MONEY_MAX)

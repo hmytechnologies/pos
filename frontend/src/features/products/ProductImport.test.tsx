@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { ToastProvider } from '../../components/Toast'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -35,7 +36,7 @@ function setup() {
     { name: 'sku', required: true, description: 'Unique product code.', example: 'M13-RICE' },
   ] })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } })
-  render(<QueryClientProvider client={client}><ProductImport /></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><ToastProvider><ProductImport /></ToastProvider></QueryClientProvider>)
   return client
 }
 

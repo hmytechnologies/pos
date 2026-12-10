@@ -1,5 +1,6 @@
 import { useRef, useState, type SubmitEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useToast } from '../../components/Toast'
 import { Alert, Card, Field, buttonClass, inputClass, primaryButtonClass } from '../../components/ui'
 import { api, apiErrors, type Schemas } from '../../lib/api'
 import { formatTZS } from '../../lib/format'
@@ -24,10 +25,12 @@ export function CloseRegister({ session, onClosed }: { session: Schemas['Registe
   const inFlight = useRef(false)
   const countInput = useRef<HTMLInputElement>(null)
   const noteInput = useRef<HTMLTextAreaElement>(null)
+  const toast = useToast()
   const close = useMutation({
     mutationFn: async (body: Schemas['SessionClose']) => (await api.post<Schemas['RegisterSessionDetail']>(`/register-sessions/${session.id}/close`, body)).data,
     retry: false,
     onSuccess: (detail) => {
+      toast('Register closed')
       client.setQueryData(sessionQuery(session.id).queryKey, detail)
       onClosed(detail)
       void client.invalidateQueries({ queryKey: ['register-session'] })

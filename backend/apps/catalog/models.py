@@ -53,6 +53,8 @@ class Product(models.Model):
         max_length=20, choices=TaxCategory.choices, default=TaxCategory.STANDARD
     )
     is_active = models.BooleanField(default=True)
+    # Set and removed only through services.set_product_image / remove_product_image.
+    image = models.ImageField(upload_to="products/", blank=True)
 
     class Meta:
         ordering = ["name", "id"]

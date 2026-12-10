@@ -25,6 +25,7 @@ from .serializers import (
     RegisterSerializer,
     RegisterSessionDetailSerializer,
     RegisterSessionSerializer,
+    SessionCashierSerializer,
     SessionCloseSerializer,
     SessionOpenSerializer,
     SessionQuerySerializer,
@@ -62,6 +63,22 @@ class RegisterListView(APIView):
         )
         tills = Register.objects.filter(is_active=True).annotate(in_use=Exists(open_here))
         return Response(RegisterSerializer(tills, many=True).data)
+
+
+class SessionCashierListView(APIView):
+    """Who opened the sessions you can see, by username: the session history's cashier
+    filter. Cashiers get only themselves."""
+
+    permission_classes = [SignedIn]
+
+    @extend_schema(
+        operation_id="register_sessions_cashiers_list",
+        responses=SessionCashierSerializer(many=True),
+    )
+    def get(self, request: Request) -> Response:
+        sessions = services.visible_sessions(_actor(request))
+        cashiers = User.objects.filter(pk__in=sessions.values("cashier")).order_by("username")
+        return Response(SessionCashierSerializer(cashiers, many=True).data)
 
 
 class SessionListView(APIView):

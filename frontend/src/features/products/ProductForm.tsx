@@ -4,6 +4,7 @@ import { Alert, Field, buttonClass, inputClass, primaryButtonClass } from '../..
 import { apiErrors, type Schemas } from '../../lib/api'
 import { CATEGORIES } from '../settings/labels'
 import { categoriesQuery, unitsQuery, useCreateCategory, type Product } from './api'
+import { ProductPhoto } from './ProductPhoto'
 
 type Props = {
   product?: Product
@@ -174,6 +175,7 @@ export function ProductForm({ product, pending, error, onSubmit }: Props) {
           <span className="text-xs text-muted">Inactive products are hidden from the till.</span>
         </Field>}
       </fieldset>
+      {product ? <ProductPhoto product={product} disabled={pending} /> : <p className="text-xs text-muted">Create the product first to add its photo.</p>}
       <div className="flex justify-end border-t border-line pt-5">
         <button className={`${primaryButtonClass} w-full sm:w-auto`} type="submit" disabled={pending || units.isPending || units.isError || categories.isPending || categories.isError || (zeroPrice && !confirmFree)}>
           {pending ? 'Saving...' : product ? 'Save changes' : 'Create product'}

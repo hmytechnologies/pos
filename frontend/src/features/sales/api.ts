@@ -2,6 +2,7 @@ import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query
 import { api, type Schemas } from '../../lib/api'
 import { parseDate } from '../../lib/format'
 import { PAGE_SIZE } from '../products/api'
+import { useToast } from '../../components/Toast'
 
 export type SalesFilters = {
   date_from: string; date_to: string; cashier: string; number: string
@@ -46,9 +47,11 @@ export const saleQuery = (id: number) => queryOptions({
 
 export function useVoidSale(id: number) {
   const client = useQueryClient()
+  const toast = useToast()
   return useMutation({
     mutationFn: async (body: Schemas['VoidRequest']) => (await api.post<Schemas['Sale']>(`/sales/${id}/void`, body)).data,
     onSuccess: async (sale) => {
+      toast('Sale voided')
       client.setQueryData(saleQuery(id).queryKey, sale)
       await Promise.all([
         client.invalidateQueries({ queryKey: ['sales'] }),

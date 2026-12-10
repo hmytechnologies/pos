@@ -53,6 +53,7 @@ class ReceiptDocument:
     status: str
     issued_at: str  # DD/MM/YYYY HH:mm, EAT
     cashier: str
+    price_tier: str  # PriceTier: retail or wholesale
     buyer_name: str  # empty when not given (FR-036)
     buyer_id_type: str  # BuyerIdType, or empty
     buyer_id_number: str
@@ -86,6 +87,7 @@ def build_receipt(sale: Sale, *, copy: bool = False) -> ReceiptDocument:
         status=sale.status,
         issued_at=sale.created_at.astimezone(EAT).strftime("%d/%m/%Y %H:%M"),
         cashier=sale.cashier.username,
+        price_tier=sale.price_tier,
         buyer_name=sale.buyer_name,
         buyer_id_type=sale.buyer_id_type,
         buyer_id_number=sale.buyer_id_number,

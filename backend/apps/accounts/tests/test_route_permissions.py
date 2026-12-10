@@ -14,7 +14,13 @@ from apps.accounts.permissions import PERMISSION_CODES
 PUBLIC = "public"
 SIGNED_IN = "signed_in"
 
-# route name -> "public" | "signed_in" | required permission code.
+
+def writes(code: str) -> str:
+    """Any signed-in user may read; writing needs `code`."""
+    return f"{SIGNED_IN} reads, {code} writes"
+
+
+# route name -> "public" | "signed_in" | required permission code | writes(code).
 # Add every new endpoint here; test_every_route_is_listed fails otherwise.
 EXPECTED: dict[str, str] = {
     "health": PUBLIC,
@@ -41,13 +47,14 @@ EXPECTED: dict[str, str] = {
     "tax-rate-detail": "manage_settings",
     "tax-fiscal-code-list": "manage_settings",
     "unit-list": "manage_products",
-    "category-list": "manage_products",
+    "category-list": writes("manage_products"),
     "category-detail": "manage_products",
     "product-list": "manage_products",
     "product-search": SIGNED_IN,
     "product-by-barcode": SIGNED_IN,
     "product-detail": "manage_products",
     "product-price-history": "manage_products",
+    "product-image": "manage_products",
     "product-import-template": "manage_products",
     "product-import-columns": "manage_products",
     "product-import-preview": "manage_products",
@@ -62,6 +69,7 @@ EXPECTED: dict[str, str] = {
     "receipt-confirm": "receive_stock",
     "register-list": SIGNED_IN,
     "register-session-list": SIGNED_IN,
+    "register-session-cashiers": SIGNED_IN,
     "register-session-current": SIGNED_IN,
     "register-session-detail": SIGNED_IN,
     "register-session-x-report": SIGNED_IN,
@@ -116,6 +124,8 @@ def _declared(pattern: URLPattern) -> str:
         return PUBLIC
     if perm is SignedIn:
         return SIGNED_IN
+    if getattr(perm, "reads_signed_in", False):
+        return writes(str(perm.code))
     return str(perm.code)
 
 
@@ -158,4 +168,5 @@ def test_route_refuses_user_without_the_permission(name: str):
     c = APIClient()
     c.force_login(user)
     for method, url in _calls(name):
-        assert getattr(c, method)(url).status_code == 403, f"{method.upper()} {url}"
+        expected = 200 if method == "get" and EXPECTED[name].endswith(" writes") else 403
+        assert getattr(c, method)(url).status_code == expected, f"{method.upper()} {url}"

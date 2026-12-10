@@ -47,6 +47,8 @@ def test_scan_finds_product_with_price_and_stock(cashier_client, sugar, owner):
         "tax_category": "standard",
         "barcodes": ["6001234567890"],
         "stock_qty": "12.000",
+        "low_stock": False,
+        "image": None,
     }  # no cost
     assert_ledger_balanced()
 

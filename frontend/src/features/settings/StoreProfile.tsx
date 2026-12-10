@@ -12,7 +12,6 @@ export function StoreProfile() {
   if (profile.isError) return <Alert>{apiErrors(profile.error).message}</Alert>
   return (
     <div className="grid gap-4">
-      {update.isSuccess && <Alert tone="success">Saved.</Alert>}
       <ProfileForm key={JSON.stringify(profile.data)} profile={profile.data} update={update} />
     </div>
   )

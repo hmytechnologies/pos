@@ -1,7 +1,18 @@
 import { keepPreviousData, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import { api, type Schemas } from '../../lib/api'
-import type { PriceTier } from './cart'
+import type { PriceTier, SellProduct } from './cart'
+import { useToast } from '../../components/Toast'
+
+export const CATALOG_LIMIT = 100
+
+export const catalogQuery = (q: string, category: string) => queryOptions({
+  queryKey: ['sell', 'catalog', q, category],
+  queryFn: async ({ signal }) => (await api.get<SellProduct[]>('/products/search', {
+    params: { q, category: category || undefined, limit: CATALOG_LIMIT }, signal,
+  })).data,
+  retry: false,
+})
 
 export const currentSessionQuery = queryOptions({
   queryKey: ['register-session', 'current'],
@@ -23,9 +34,13 @@ export const registersQuery = queryOptions({
 
 export function useOpenRegister() {
   const client = useQueryClient()
+  const toast = useToast()
   return useMutation({
     mutationFn: async (body: Schemas['SessionOpen']) => (await api.post<Schemas['RegisterSession']>('/register-sessions', body)).data,
-    onSuccess: (session) => client.setQueryData(currentSessionQuery.queryKey, session),
+    onSuccess: (session) => {
+      toast('Register opened')
+      client.setQueryData(currentSessionQuery.queryKey, session)
+    },
     onSettled: () => Promise.all([
       client.invalidateQueries({ queryKey: currentSessionQuery.queryKey }),
       client.invalidateQueries({ queryKey: registersQuery.queryKey }),
