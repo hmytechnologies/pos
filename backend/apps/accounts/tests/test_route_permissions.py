@@ -62,6 +62,7 @@ EXPECTED: dict[str, str] = {
     "receipt-confirm": "receive_stock",
     "register-list": SIGNED_IN,
     "register-session-list": SIGNED_IN,
+    "register-session-cashiers": SIGNED_IN,
     "register-session-current": SIGNED_IN,
     "register-session-detail": SIGNED_IN,
     "register-session-x-report": SIGNED_IN,
