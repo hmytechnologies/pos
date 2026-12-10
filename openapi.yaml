@@ -184,6 +184,7 @@ paths:
   /api/categories:
     get:
       operationId: categories_list
+      description: Open to every signed-in user, for the till's category tabs.
       tags:
       - categories
       security:
@@ -199,6 +200,7 @@ paths:
           description: ''
     post:
       operationId: categories_create
+      description: Needs `manage_products`.
       tags:
       - categories
       requestBody:
@@ -756,6 +758,53 @@ paths:
               schema:
                 $ref: '#/components/schemas/Product'
           description: ''
+  /api/products/{id}/image:
+    put:
+      operationId: products_image_update
+      description: Set or replace the product photo. The old file is deleted.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - products
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ProductImageUpload'
+        required: true
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+          description: ''
+    delete:
+      operationId: products_image_destroy
+      description: Remove the product photo, if it has one, and delete its file.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - products
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+          description: ''
   /api/products/{id}/price-history:
     get:
       operationId: products_price_history_list
@@ -889,14 +938,24 @@ paths:
         never returns cost.
       parameters:
       - in: query
+        name: category
+        schema:
+          type: integer
+        description: Only this category.
+      - in: query
         name: limit
         schema:
           type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
       - in: query
         name: q
         schema:
           type: string
-        required: true
+          default: ''
+        description: 'Name, SKU or barcode. Empty: every active product by name, for
+          browsing.'
       tags:
       - products
       security:
@@ -3890,6 +3949,12 @@ components:
           items:
             type: string
           readOnly: true
+        image:
+          type: string
+          nullable: true
+          readOnly: true
+          description: Site-relative URL of the product photo, e.g. /media/products/12-ab.jpg;
+            null if none.
       required:
       - allows_fraction
       - barcodes
@@ -3897,6 +3962,7 @@ components:
       - category_name
       - conversion_factor
       - id
+      - image
       - is_active
       - last_cost
       - min_stock
@@ -3909,6 +3975,15 @@ components:
       - unit
       - unit_code
       - wholesale_price
+    ProductImageUpload:
+      type: object
+      properties:
+        image:
+          type: string
+          format: uri
+          description: A JPEG, PNG or WebP image, at most 2 MB.
+      required:
+      - image
     ProductSearchResult:
       type: object
       description: What the till gets. Never carries cost.
@@ -3954,10 +4029,22 @@ components:
           pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
           readOnly: true
           description: Stock on hand.
+        low_stock:
+          type: boolean
+          readOnly: true
+          description: Stock on hand is at or below the product's minimum stock.
+        image:
+          type: string
+          nullable: true
+          readOnly: true
+          description: Site-relative URL of the product photo, e.g. /media/products/12-ab.jpg;
+            null if none.
       required:
       - allows_fraction
       - barcodes
       - id
+      - image
+      - low_stock
       - name
       - retail_price
       - sku

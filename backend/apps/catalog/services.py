@@ -1,13 +1,17 @@
 """Product, category and barcode changes, each committed with its audit and price history."""
 
+import uuid
 from decimal import Decimal
 from typing import Any
 
 from django.apps import apps
+from django.core.files.uploadedfile import UploadedFile
 from django.db import IntegrityError, transaction
 from django.db.models import (
+    BooleanField,
     Case,
     DecimalField,
+    ExpressionWrapper,
     F,
     Func,
     IntegerField,
@@ -19,6 +23,7 @@ from django.db.models import (
     When,
 )
 from django.db.models.functions import Coalesce
+from PIL import Image
 from rest_framework.exceptions import ValidationError
 
 from apps.accounts.models import User
@@ -28,6 +33,12 @@ from apps.store.services import default_branch
 from .models import Barcode, Category, PriceField, PriceHistory, Product, Unit
 
 SEARCH_LIMIT_MAX = 100
+IMAGE_MAX_BYTES = 2 * 1024 * 1024
+# Pillow format -> file extension. The extension comes from the content, never the upload.
+# MPO is how Pillow reports the JPEGs many phone cameras write.
+IMAGE_FORMATS = {"JPEG": "jpg", "MPO": "jpg", "PNG": "png", "WEBP": "webp"}
+# Far above what the SPA uploads (it resizes to 800 px), low enough to decode safely.
+IMAGE_MAX_PIXELS = 25_000_000
 _PRICE_FIELDS = (PriceField.RETAIL_PRICE, PriceField.WHOLESALE_PRICE, PriceField.LAST_COST)
 
 
@@ -280,7 +291,8 @@ def search_filter(query: str) -> Q:
 
 
 def _with_stock(qs: QuerySet[Product]) -> QuerySet[Product]:
-    """Annotate `stock_qty`: stock on hand at the branch, 0 when never stocked."""
+    """Annotate `stock_qty`, stock on hand at the branch (0 when never stocked), and
+    `low_stock`, the low-stock report's rule: at or below the minimum (FR-026)."""
     balance = apps.get_model("inventory", "StockBalance")  # inventory imports catalog
     on_hand = balance.objects.filter(product=OuterRef("pk"), branch=default_branch())
     return qs.annotate(
@@ -289,27 +301,34 @@ def _with_stock(qs: QuerySet[Product]) -> QuerySet[Product]:
             Value(Decimal(0)),
             output_field=DecimalField(max_digits=12, decimal_places=3),
         )
+    ).annotate(
+        low_stock=ExpressionWrapper(Q(stock_qty__lte=F("min_stock")), output_field=BooleanField())
     )
 
 
-def search_products(query: str, limit: int) -> QuerySet[Product]:
-    """Active products matching name, SKU or barcode, with stock on hand. Exact barcode,
-    then exact SKU, then prefix matches, then the rest by name."""
+def search_products(query: str, limit: int, category: int | None = None) -> QuerySet[Product]:
+    """Active products with stock on hand, optionally in one category. With a query, those
+    matching name, SKU or barcode: exact barcode, then exact SKU, then prefix matches,
+    then the rest by name. Without one, all of them by name, for browsing."""
     q = query.strip()
-    rank = Case(
-        When(pk__in=Barcode.objects.filter(code=q).values("product_id"), then=Value(0)),
-        When(sku__iexact=q, then=Value(1)),
-        When(Q(sku__istartswith=q) | Q(name__istartswith=q), then=Value(2)),
-        default=Value(3),
-        output_field=IntegerField(),
-    )
+    qs = _with_stock(Product.objects.filter(is_active=True))
+    if category is not None:
+        qs = qs.filter(category_id=category)
+    order: tuple[str, ...] = ("name", "id")
+    if q:
+        rank = Case(
+            When(pk__in=Barcode.objects.filter(code=q).values("product_id"), then=Value(0)),
+            When(sku__iexact=q, then=Value(1)),
+            When(Q(sku__istartswith=q) | Q(name__istartswith=q), then=Value(2)),
+            default=Value(3),
+            output_field=IntegerField(),
+        )
+        qs = qs.filter(search_filter(q)).annotate(rank=rank)
+        order = ("rank", *order)
     return (
-        _with_stock(Product.objects.filter(is_active=True))
-        .filter(search_filter(q))
-        .annotate(rank=rank)
-        .select_related("unit", "category")
+        qs.select_related("unit", "category")
         .prefetch_related("barcodes")
-        .order_by("rank", "name", "id")[: min(limit, SEARCH_LIMIT_MAX)]
+        .order_by(*order)[: min(limit, SEARCH_LIMIT_MAX)]
     )
 
 
@@ -321,6 +340,98 @@ def find_by_barcode(code: str) -> Product | None:
         .prefetch_related("barcodes")
         .first()
     )
+
+
+def _image_extension(upload: UploadedFile[bytes]) -> str:
+    """Check the upload is a whole JPEG, PNG or WebP image of at most 2 MB and
+    IMAGE_MAX_PIXELS, and return the extension its content calls for."""
+    if upload.size is None or upload.size > IMAGE_MAX_BYTES:
+        raise ValidationError(
+            {"image": [f"The photo is over {IMAGE_MAX_BYTES // 1024 // 1024} MB."]}
+        )
+    # Only these parsers ever see the bytes. The JPEG one also opens MPO files.
+    formats = ["JPEG", "PNG", "WEBP"]
+    try:
+        with Image.open(upload, formats=formats) as img:
+            fmt = img.format
+            # Checked before load(): a small PNG can decode to hundreds of MB.
+            too_big = img.width * img.height > IMAGE_MAX_PIXELS
+            img.verify()  # structure and checksums
+        if not too_big:
+            upload.seek(0)
+            with Image.open(upload, formats=formats) as img:
+                img.load()  # decodes every pixel: catches truncated files
+    except Exception as exc:  # Pillow raises many types for a foreign or broken file
+        raise ValidationError(
+            {"image": ["The photo must be a readable JPEG, PNG or WebP image."]}
+        ) from exc
+    finally:
+        upload.seek(0)
+    if too_big:
+        raise ValidationError(
+            {"image": [f"The photo is over {IMAGE_MAX_PIXELS // 1_000_000} megapixels."]}
+        )
+    assert fmt is not None
+    return IMAGE_FORMATS[fmt]
+
+
+def _delete_file_after_commit(product: Product, name: str) -> None:
+    if name:
+        storage = product.image.storage
+        # robust: a file left behind must not turn the committed change into an error.
+        transaction.on_commit(lambda: storage.delete(name), robust=True)
+
+
+def set_product_image(actor: User, product: Product, upload: UploadedFile[bytes]) -> Product:
+    """Give the product a new photo. The old file is deleted once the change commits;
+    the new one is deleted if it does not."""
+    ext = _image_extension(upload)
+    storage = product.image.storage
+    new = ""
+    try:
+        with transaction.atomic():
+            locked = Product.objects.select_for_update(no_key=True).get(
+                pk=product.pk
+            )  # see update_product
+            old = locked.image.name or ""
+            locked.image.save(f"{locked.pk}-{uuid.uuid4().hex}.{ext}", upload, save=False)
+            new = locked.image.name or ""
+            locked.save(update_fields=["image"])
+            _delete_file_after_commit(locked, old)
+            audit.record(
+                actor=actor,
+                action="product.image",
+                object_type="Product",
+                object_id=locked.pk,
+                before={"image": old or None},
+                after={"image": new},
+            )
+    except BaseException:
+        if new:
+            storage.delete(new)
+        raise
+    return locked
+
+
+@transaction.atomic
+def remove_product_image(actor: User, product: Product) -> Product:
+    """Remove the product's photo, if it has one, and delete the file once that commits."""
+    locked = Product.objects.select_for_update(no_key=True).get(pk=product.pk)  # see update_product
+    old = locked.image.name or ""
+    if not old:
+        return locked
+    locked.image = ""
+    locked.save(update_fields=["image"])
+    _delete_file_after_commit(locked, old)
+    audit.record(
+        actor=actor,
+        action="product.image",
+        object_type="Product",
+        object_id=locked.pk,
+        before={"image": old},
+        after={"image": None},
+    )
+    return locked
 
 
 def set_last_cost(actor: User, product_id: int, new_cost: Decimal) -> Product:

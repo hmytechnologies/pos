@@ -111,6 +111,10 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+# Product photos. runserver serves them in DEBUG; in production Caddy serves MEDIA_ROOT
+# at /media/.
+MEDIA_URL = "/media/"
+MEDIA_ROOT = Path(env("DJANGO_MEDIA_ROOT", "") or BASE_DIR / "media")
 AUTH_USER_MODEL = "accounts.User"
 AUTHENTICATION_BACKENDS = ["apps.accounts.backends.IdentifierBackend"]
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

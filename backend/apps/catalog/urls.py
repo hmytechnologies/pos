@@ -30,6 +30,7 @@ urlpatterns = [
         name="product-import-confirm",
     ),
     path("products/<int:pk>", views.ProductDetailView.as_view(), name="product-detail"),
+    path("products/<int:pk>/image", views.ProductImageView.as_view(), name="product-image"),
     path(
         "products/<int:pk>/price-history",
         views.ProductPriceHistoryView.as_view(),

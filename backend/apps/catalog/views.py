@@ -4,7 +4,6 @@ from django.db.models import QuerySet
 from django.http import HttpResponse
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
-    OpenApiParameter,
     OpenApiResponse,
     extend_schema,
     inline_serializer,
@@ -18,7 +17,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.drf_permissions import SignedIn, require
+from apps.accounts.drf_permissions import SignedIn, require, require_for_writes
 from apps.accounts.models import User
 
 from . import csv_import, services
@@ -31,6 +30,7 @@ from .serializers import (
     ImportResultSerializer,
     ImportUploadSerializer,
     PriceHistorySerializer,
+    ProductImageUploadSerializer,
     ProductListQuerySerializer,
     ProductSearchQuerySerializer,
     ProductSearchResultSerializer,
@@ -65,13 +65,20 @@ class UnitListView(APIView):
 
 
 class CategoryListCreateView(APIView):
-    permission_classes = [require("manage_products")]
+    permission_classes = [require_for_writes("manage_products")]
 
-    @extend_schema(responses=CategorySerializer(many=True))
+    @extend_schema(
+        description="Open to every signed-in user, for the till's category tabs.",
+        responses=CategorySerializer(many=True),
+    )
     def get(self, request: Request) -> Response:
         return Response(CategorySerializer(Category.objects.all(), many=True).data)
 
-    @extend_schema(request=CategorySerializer, responses={201: CategorySerializer})
+    @extend_schema(
+        description="Needs `manage_products`.",
+        request=CategorySerializer,
+        responses={201: CategorySerializer},
+    )
     def post(self, request: Request) -> Response:
         serializer = CategorySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -163,6 +170,32 @@ class ProductDetailView(APIView):
         return Response(ProductSerializer(_product_qs().get(pk=pk)).data)
 
 
+class ProductImageView(APIView):
+    permission_classes = [require("manage_products")]
+    parser_classes = [MultiPartParser]
+
+    @extend_schema(
+        description="Set or replace the product photo. The old file is deleted.",
+        request={"multipart/form-data": ProductImageUploadSerializer},
+        responses=ProductSerializer,
+    )
+    def put(self, request: Request, pk: int) -> Response:
+        product = get_object_or_404(Product, pk=pk)
+        serializer = ProductImageUploadSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        services.set_product_image(_actor(request), product, serializer.validated_data["image"])
+        return Response(ProductSerializer(_product_qs().get(pk=pk)).data)
+
+    @extend_schema(
+        description="Remove the product photo, if it has one, and delete its file.",
+        responses={200: ProductSerializer},
+    )
+    def delete(self, request: Request, pk: int) -> Response:
+        product = get_object_or_404(Product, pk=pk)
+        services.remove_product_image(_actor(request), product)
+        return Response(ProductSerializer(_product_qs().get(pk=pk)).data)
+
+
 class ProductPriceHistoryView(APIView):
     permission_classes = [require("manage_products")]
 
@@ -179,16 +212,14 @@ class ProductSearchView(APIView):
     permission_classes = [SignedIn]
 
     @extend_schema(
-        parameters=[
-            OpenApiParameter("q", str, required=True),
-            OpenApiParameter("limit", int),
-        ],
+        parameters=[ProductSearchQuerySerializer],
         responses=ProductSearchResultSerializer(many=True),
     )
     def get(self, request: Request) -> Response:
         query = ProductSearchQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
-        results = services.search_products(query.validated_data["q"], query.validated_data["limit"])
+        params = query.validated_data
+        results = services.search_products(params["q"], params["limit"], params.get("category"))
         return Response(ProductSearchResultSerializer(results, many=True).data)
 
 
