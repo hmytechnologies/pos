@@ -11,6 +11,12 @@ export type CartAction =
   | { type: 'approve'; product: number; field: 'discount' | 'price_override'; token: string }
   | { type: 'restore'; lines: CartLine[] }
 
+/** A till snapshot rebuilt from a quote line, for carts restored from the server. */
+export function quotedSnapshot(line: Schemas['QuoteLine']): SellProduct {
+  return { id: line.product, name: line.name, sku: line.sku, unit_code: line.unit_code, allows_fraction: line.allows_fraction,
+    retail_price: line.list_price, wholesale_price: null, tax_category: line.tax_category, barcodes: [], stock_qty: '' }
+}
+
 export function withoutApproval<Value extends { approval?: string }>(value: Value): Value {
   return { ...value, approval: '' }
 }
