@@ -37,7 +37,7 @@ def ledger_balanced(db: None) -> Iterator[None]:
 
 def till(code: str = "TILL1") -> Register:
     register, _ = Register.objects.get_or_create(
-        code=code, defaults={"branch": Branch.objects.get(code="MAIN"), "name": code}
+        code=code, defaults={"branch": Branch.objects.get(code="ZNZ1"), "name": code}
     )
     return register
 

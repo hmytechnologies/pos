@@ -40,7 +40,7 @@ def test_cash_sale_saves_sale_lines_payment_and_movements(till_client, cashier, 
 
     assert resp.status_code == 201, resp.content
     out = resp.json()
-    assert out["number"] == "MAIN-000001"
+    assert out["number"] == "ZNZ1-000001"
     assert out["status"] == "completed"
     assert out["cashier"] == cashier.pk
     assert out["register_session"] == RegisterSession.objects.get(cashier=cashier).pk
@@ -66,7 +66,7 @@ def test_cash_sale_saves_sale_lines_payment_and_movements(till_client, cashier, 
     assert all("unit_cost" not in line for line in out["lines"])  # D14
 
     sale = Sale.objects.get()
-    assert sale.register_session.cashier == cashier and sale.branch.code == "MAIN"
+    assert sale.register_session.cashier == cashier and sale.branch.code == "ZNZ1"
     movements = StockMovement.objects.filter(type="sale").order_by("product_id")
     assert [(m.product_id, m.qty_delta) for m in movements] == [
         (std.pk, Decimal("-2")),
@@ -126,7 +126,7 @@ def test_price_change_after_sale_leaves_the_sale_unchanged(till_client, stocked)
 def test_numbers_are_gap_free_and_in_order(till_client, stocked):
     p = stocked("100")
     numbers = [pay(till_client, body((p, "1"))).json()["number"] for _ in range(3)]
-    assert numbers == ["MAIN-000001", "MAIN-000002", "MAIN-000003"]
+    assert numbers == ["ZNZ1-000001", "ZNZ1-000002", "ZNZ1-000003"]
     assert last_number() == 3
 
 
@@ -369,7 +369,7 @@ def test_bad_idempotency_key_is_refused(till_client, stocked):
 
 def test_failure_after_lines_are_saved_leaves_nothing(till_client, stocked, monkeypatch):
     p = stocked()
-    assert pay(till_client, body((p, "1"))).json()["number"] == "MAIN-000001"
+    assert pay(till_client, body((p, "1"))).json()["number"] == "ZNZ1-000001"
 
     def boom(*args: object, **kwargs: object) -> None:
         # Lines, movements and the payment are already written at this point.
@@ -387,7 +387,7 @@ def test_failure_after_lines_are_saved_leaves_nothing(till_client, stocked, monk
     assert StockMovement.objects.filter(type="sale").count() == 1
     assert StockBalance.objects.get(product=p).qty == 9
     assert last_number() == 1
-    assert pay(till_client, body((p, "1"))).json()["number"] == "MAIN-000002"
+    assert pay(till_client, body((p, "1"))).json()["number"] == "ZNZ1-000002"
 
 
 # --- immutability (D7) ---
