@@ -34,7 +34,7 @@ it('requires explicit free-price confirmation and sends decimal strings and pars
   expect(submit).toHaveBeenCalledWith({
     name: 'Rice', sku: 'RICE-1', barcodes: ['00123', '00456', '00789'], unit: 1, category: null,
     purchase_unit: null, conversion_factor: null,
-    retail_price: '0.00', last_cost: '900.50', min_stock: '0', tax_category: 'standard',
+    retail_price: '0.00', wholesale_price: null, last_cost: '900.50', min_stock: '0', tax_category: 'standard',
     is_active: true, confirm_zero_price: true,
   })
   fireEvent.change(screen.getByLabelText('Retail price (TZS)'), { target: { value: '1000.25' } })
@@ -51,6 +51,23 @@ it('shows the server clashing-product messages on SKU and barcode fields', () =>
   expect(screen.getByLabelText(/SKU/).getAttribute('aria-invalid')).toBe('true')
   expect(screen.getByText('Barcode already belongs to Milk.')).toBeDefined()
   expect(screen.getByLabelText(/Barcodes/).getAttribute('aria-invalid')).toBe('true')
+})
+
+it('sends an optional wholesale decimal, clears it to null and exposes server field errors', () => {
+  const submit = renderForm({ isAxiosError: true, response: { data: { wholesale_price: ['Ensure this value is greater than or equal to 0.'] } } })
+  const wholesale = screen.getByLabelText('Wholesale price (TZS)')
+  expect(wholesale.getAttribute('aria-invalid')).toBe('true')
+  expect(wholesale.getAttribute('aria-describedby')).toContain('wholesale-price-error')
+  expect(screen.getByText('Ensure this value is greater than or equal to 0.')).toBeDefined()
+  fireEvent.change(wholesale, { target: { value: ' 900.25 ' } })
+  fireEvent.submit(wholesale.closest('form')!)
+  expect(submit).toHaveBeenLastCalledWith(expect.objectContaining({ wholesale_price: '900.25' }))
+  fireEvent.change(wholesale, { target: { value: '0.00' } })
+  fireEvent.submit(wholesale.closest('form')!)
+  expect(submit).toHaveBeenLastCalledWith(expect.objectContaining({ wholesale_price: '0.00' }))
+  fireEvent.change(wholesale, { target: { value: '' } })
+  fireEvent.submit(wholesale.closest('form')!)
+  expect(submit).toHaveBeenLastCalledWith(expect.objectContaining({ wholesale_price: null }))
 })
 
 it('creates a category inline and selects it without submitting the product', async () => {

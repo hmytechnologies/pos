@@ -1,20 +1,31 @@
 import type { Schemas } from '../../lib/api'
 
 export type SellProduct = Schemas['ProductSearchResult']
-export type CartLine = Schemas['CartLineIn'] & { snapshot: SellProduct }
+export type PriceTier = Schemas['PriceTierEnum']
+type ProductSnapshot = Omit<SellProduct, 'retail_price' | 'wholesale_price'> & { retail_price: string | null; wholesale_price: string | null | undefined }
+export type CartLine = Schemas['CartLineIn'] & { snapshot: ProductSnapshot }
 export type CartAction =
   | { type: 'add'; product: SellProduct }
   | { type: 'qty'; product: number; qty: string }
   | { type: 'remove'; product: number }
   | { type: 'clear' }
+  | { type: 'tier' }
   | { type: 'adjust'; product: number; discount?: Schemas['DiscountIn'] | null; price_override?: Schemas['PriceOverrideIn'] | null }
   | { type: 'approve'; product: number; field: 'discount' | 'price_override'; token: string }
   | { type: 'restore'; lines: CartLine[] }
 
 /** A till snapshot rebuilt from a quote line, for carts restored from the server. */
-export function quotedSnapshot(line: Schemas['QuoteLine']): SellProduct {
+export function quotedSnapshot(line: Schemas['QuoteLine']): ProductSnapshot {
   return { id: line.product, name: line.name, sku: line.sku, unit_code: line.unit_code, allows_fraction: line.allows_fraction,
-    retail_price: line.list_price, wholesale_price: null, tax_category: line.tax_category, barcodes: [], stock_qty: '' }
+    retail_price: line.price_tier === 'retail' ? line.list_price : null,
+    wholesale_price: line.price_tier === 'wholesale' ? line.list_price : line.falls_back ? null : undefined,
+    tax_category: line.tax_category, barcodes: [], stock_qty: '' }
+}
+
+export function tierPrice(product: ProductSnapshot, tier: PriceTier): string | null {
+  if (tier === 'retail') return product.retail_price
+  if (product.wholesale_price === undefined) return null
+  return product.wholesale_price ?? product.retail_price
 }
 
 export function withoutApproval<Value extends { approval?: string }>(value: Value): Value {
@@ -60,6 +71,8 @@ export function cartReducer(cart: CartLine[], action: CartAction): CartLine[] {
       return cart.filter((line) => line.product !== action.product)
     case 'clear':
       return []
+    case 'tier':
+      return cart.map(clearLineApproval)
     case 'restore':
       return action.lines
   }

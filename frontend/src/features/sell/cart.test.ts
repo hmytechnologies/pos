@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { cartLines, cartReducer, validQty, type SellProduct } from './cart'
+import { cartLines, cartReducer, quotedSnapshot, tierPrice, validQty, type SellProduct } from './cart'
+import { resumedFixture } from './held.fixture'
 
 const product: SellProduct = {
   id: 1, name: 'Rice', sku: 'RICE', retail_price: '4500.00', wholesale_price: null, unit_code: 'kg',
@@ -44,6 +45,7 @@ it('drops both line approval tokens when quantity or adjustments change, includi
     { type: 'qty' as const, product: 1, qty: '2' },
     { type: 'add' as const, product },
     { type: 'adjust' as const, product: 1, discount: { ...discount, value: '12' } },
+    { type: 'tier' as const },
   ]) {
     const changed = cartReducer(cart, action)
     expect(changed[0].discount?.approval).toBe('')
@@ -53,4 +55,16 @@ it('drops both line approval tokens when quantity or adjustments change, includi
   expect(approved[0].price_override?.approval).toBe('price-token')
   expect(cartLines(approved)).toEqual([{ product: 1, qty: '1', discount: { ...discount, approval: 'new-token' }, price_override }])
   expect(cart[0].discount.approval).toBe('discount-token')
+})
+
+it('keeps restored tier prices honest and never treats a wholesale quote as retail', () => {
+  const quoted = resumedFixture.quote.lines[0]
+  const wholesale = quotedSnapshot({ ...quoted, price_tier: 'wholesale', list_price: '1000.00' })
+  expect(wholesale.retail_price).toBeNull()
+  expect(tierPrice(wholesale, 'wholesale')).toBe('1000.00')
+  expect(tierPrice(wholesale, 'retail')).toBeNull()
+  expect(tierPrice(quotedSnapshot(quoted), 'wholesale')).toBeNull()
+  const fallback = quotedSnapshot({ ...quoted, falls_back: true })
+  expect(tierPrice(fallback, 'wholesale')).toBe(quoted.list_price)
+  expect(tierPrice({ ...product, wholesale_price: '0.00' }, 'wholesale')).toBe('0.00')
 })

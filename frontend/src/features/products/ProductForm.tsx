@@ -23,6 +23,7 @@ export function ProductForm({ product, pending, error, onSubmit }: Props) {
   const [conversionErrors, setConversionErrors] = useState<Record<string, string>>({})
   const [cost, setCost] = useState(product?.last_cost ?? '')
   const [price, setPrice] = useState(product?.retail_price ?? '')
+  const [wholesalePrice, setWholesalePrice] = useState(product?.wholesale_price ?? '')
   const [tax, setTax] = useState<Schemas['TaxCategoryEnum']>(product?.tax_category ?? 'standard')
   const [minStock, setMinStock] = useState(product?.min_stock ?? '0')
   const [active, setActive] = useState(product?.is_active ?? true)
@@ -64,7 +65,7 @@ export function ProductForm({ product, pending, error, onSubmit }: Props) {
       name: name.trim(), sku: sku.trim(), barcodes: barcodes.split(/[,\n]/).map((barcode) => barcode.trim()).filter(Boolean),
       category: category ? Number(category) : null, unit: Number(unit),
       purchase_unit: purchaseUnit ? Number(purchaseUnit) : null, conversion_factor: factor.trim() || null,
-      last_cost: cost, retail_price: price, tax_category: tax, min_stock: minStock,
+      last_cost: cost, retail_price: price, wholesale_price: wholesalePrice.trim() || null, tax_category: tax, min_stock: minStock,
       is_active: active, confirm_zero_price: zeroPrice && confirmFree,
     })
   }
@@ -141,6 +142,10 @@ export function ProductForm({ product, pending, error, onSubmit }: Props) {
         <div className="grid gap-4 @min-[420px]/product-form:grid-cols-2">
           <Field label="Retail price (TZS)" error={errors?.fields.retail_price}>
             <input className={inputClass} inputMode="decimal" value={price} onChange={(event) => { setPrice(event.target.value); setConfirmFree(false) }} required aria-invalid={!!errors?.fields.retail_price} />
+          </Field>
+          <Field label="Wholesale price (TZS)" error={errors?.fields.wholesale_price} errorId="wholesale-price-error">
+            <input className={inputClass} inputMode="decimal" aria-label="Wholesale price (TZS)" value={wholesalePrice} onChange={(event) => setWholesalePrice(event.target.value)} aria-invalid={!!errors?.fields.wholesale_price} aria-describedby={`wholesale-price-help${errors?.fields.wholesale_price ? ' wholesale-price-error' : ''}`} />
+            <span id="wholesale-price-help" className="text-xs text-muted">Optional. Leave empty to charge retail on wholesale sales.</span>
           </Field>
           <Field label="Cost (TZS)" error={errors?.fields.last_cost}>
             <input className={inputClass} inputMode="decimal" value={cost} onChange={(event) => setCost(event.target.value)} required aria-invalid={!!errors?.fields.last_cost} />

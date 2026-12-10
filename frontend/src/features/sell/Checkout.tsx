@@ -9,7 +9,7 @@ import { Receipt } from '../receipts/Receipt'
 import { saleReceiptQuery } from '../receipts/api'
 import { paymentMethodsQuery } from '../settings/api'
 import { useCheckout } from './api'
-import { cartLines, type CartLine } from './cart'
+import { cartLines, type CartLine, type PriceTier } from './cart'
 import { approvalProblem } from './approvals'
 import { checkoutRequest, clearPendingCheckout, prepareCheckout, type PendingCheckout } from './pendingCheckout'
 import { PAYMENT_LABELS, remainingBalance } from './payments'
@@ -27,10 +27,11 @@ function checkoutError(error: unknown, cart: CartLine[]) {
   return errors.message ?? (Object.values(errors.fields).join(' ') || 'Could not complete the sale. Try again.')
 }
 
-export function Checkout({ session, cart, saleDiscount, total, refreshing, quoteReady, recovery, initialBuyer = EMPTY_BUYER, onCancel, onComplete, onNewSale, onRequote, onApproval }: {
+export function Checkout({ session, cart, saleDiscount, priceTier, total, refreshing, quoteReady, recovery, initialBuyer = EMPTY_BUYER, onCancel, onComplete, onNewSale, onRequote, onApproval }: {
   session: number
   cart: CartLine[]
   saleDiscount?: Schemas['DiscountIn'] | null
+  priceTier: PriceTier
   total: string
   refreshing: boolean
   quoteReady: boolean
@@ -135,7 +136,7 @@ export function Checkout({ session, cart, saleDiscount, total, refreshing, quote
     try {
       attempt = pending ?? prepareCheckout(session, recovery?.lines ?? cartLines(cart),
         payments.map((payment) => ({ ...payment, tendered: payment.tendered.trim(), reference: payment.reference.trim() })), total, saleDiscount,
-        { ...buyer, buyer_name: buyer.buyer_name.trim(), buyer_id_number: buyer.buyer_id_number.trim() })
+        { ...buyer, buyer_name: buyer.buyer_name.trim(), buyer_id_number: buyer.buyer_id_number.trim() }, priceTier)
     } catch {
       setError('Payment could not be saved safely on this till. Enable session storage and try again.')
       return

@@ -2,12 +2,15 @@ import { useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { Alert, buttonClass, Field, inputClass, primaryButtonClass } from '../../components/ui'
 import type { Schemas } from '../../lib/api'
 import { formatTZS } from '../../lib/format'
+import { tierPrice, type CartLine, type PriceTier } from './cart'
 
 export type AdjustmentTarget = { product: number | null; tab: 'discount' | 'price_override' }
 
-export function AdjustmentDialog({ name, line, saleDiscount, tab: initialTab, errors, onApply, onCancel }: {
+export function AdjustmentDialog({ name, line, priceTier, listPrice, saleDiscount, tab: initialTab, errors, onApply, onCancel }: {
   name: string
-  line?: Schemas['CartLineIn'] & { snapshot: Schemas['ProductSearchResult'] }
+  line?: CartLine
+  priceTier: PriceTier
+  listPrice?: string
   saleDiscount?: Schemas['DiscountIn'] | null
   tab: AdjustmentTarget['tab']
   errors: Record<string, string>
@@ -27,6 +30,7 @@ export function AdjustmentDialog({ name, line, saleDiscount, tab: initialTab, er
   const fieldErrors = { ...Object.fromEntries(Object.entries(errors).filter(([key]) => key.startsWith(prefix)).map(([key, value]) => [key.slice(prefix.length), value])), ...local }
   const reason = tab === 'discount' ? discountReason : priceReason
   const value = tab === 'discount' ? discountValue : price
+  const currentPrice = listPrice ?? (line ? tierPrice(line.snapshot, priceTier) : null)
 
   useEffect(() => {
     const element = dialog.current
@@ -48,7 +52,7 @@ export function AdjustmentDialog({ name, line, saleDiscount, tab: initialTab, er
   return <dialog ref={dialog} className="checkout-dialog adjustment-dialog" aria-labelledby="adjustment-title" onCancel={(event) => { event.preventDefault(); onCancel() }}>
     <form className="adjustment-form" onSubmit={submit} noValidate>
       <div className="checkout-heading"><h2 id="adjustment-title">{line ? 'Adjust item' : 'Sale discount'}</h2><button type="button" className={buttonClass} onClick={onCancel}>Cancel</button></div>
-      <div className="adjustment-context"><strong>{name}</strong>{line && <span>List price {formatTZS(line.snapshot.retail_price)}</span>}</div>
+      <div className="adjustment-context"><strong>{name}</strong>{line && <span>{priceTier === 'wholesale' ? 'Wholesale' : 'Retail'} list price {currentPrice === null ? '—' : formatTZS(currentPrice)}</span>}</div>
       {line && <div className="adjustment-tabs" aria-label="Adjustment type">
         <button type="button" aria-pressed={tab === 'discount'} onClick={() => { setTab('discount'); setLocal({}) }}>Item discount</button>
         <button type="button" aria-pressed={tab === 'price_override'} onClick={() => { setTab('price_override'); setLocal({}) }}>Price override</button>
