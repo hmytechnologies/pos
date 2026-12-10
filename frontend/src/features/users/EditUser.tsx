@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from 'react'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Icon } from '../../components/Icon'
 import { Alert, Card, Field, PageHeading, Pill, buttonClass, inputClass } from '../../components/ui'
 import { apiErrors } from '../../lib/api'
@@ -12,6 +13,7 @@ export function EditUser({ id }: { id: number }) {
   const { data: user } = useSuspenseQuery(userQuery(id))
   const update = useUpdateUser(id)
   const setActive = useSetActive(id)
+  const [confirming, setConfirming] = useState(false)
 
   return (
     <>
@@ -27,7 +29,6 @@ export function EditUser({ id }: { id: number }) {
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
         <Card className="p-5 sm:p-6">
           <h2 className="mb-5 text-[15px] font-extrabold">Role and permissions</h2>
-          {update.isSuccess && <div className="mb-4"><Alert tone="success">Saved.</Alert></div>}
           {/* key: reset the form to the saved values after each save */}
           <UserForm
             key={user.id + JSON.stringify(user)}
@@ -65,12 +66,14 @@ export function EditUser({ id }: { id: number }) {
               type="button"
               className={`${buttonClass} ${user.is_active ? 'text-danger' : ''}`}
               disabled={setActive.isPending}
-              onClick={() => {
-                if (!user.is_active || confirm(`Deactivate ${user.username}?`)) setActive.mutate(!user.is_active)
-              }}
+              onClick={() => user.is_active ? setConfirming(true) : setActive.mutate(true)}
             >
               {user.is_active ? 'Deactivate user' : 'Reactivate user'}
             </button>
+            {confirming && <ConfirmDialog title={`Deactivate ${user.username}?`} confirmLabel="Deactivate user"
+              onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); setActive.mutate(false) }}>
+              They are signed out at once and cannot sign in again until reactivated.
+            </ConfirmDialog>}
           </Card>
         </div>
       </div>
@@ -91,7 +94,6 @@ function ResetPassword({ id }: { id: number }) {
       <h2 className="mb-1 text-[15px] font-extrabold">Reset password</h2>
       <p className="mb-4 text-xs leading-relaxed text-muted">The old password stops working immediately.</p>
       <form onSubmit={submit} className="grid gap-3" noValidate>
-        {reset.isSuccess && <Alert tone="success">Password changed.</Alert>}
         {errors?.message && <Alert>{errors.message}</Alert>}
         <Field label="New password" error={errors?.fields.password}>
           <input className={inputClass} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" aria-invalid={!!errors?.fields.password} />
