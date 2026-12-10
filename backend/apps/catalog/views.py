@@ -248,12 +248,17 @@ class ProductImportTemplateView(APIView):
     permission_classes = [require("manage_products")]
 
     @extend_schema(
-        description="The CSV template: the header row and two example rows to replace.",
-        responses={(200, "text/csv"): OpenApiTypes.STR},
+        description=(
+            "The Excel template: the header row, two example rows to replace, and dropdowns "
+            "for Unit, Tax category and Category listing the current values."
+        ),
+        responses={(200, csv_import.XLSX_CONTENT_TYPE): OpenApiTypes.BINARY},
     )
     def get(self, request: Request) -> HttpResponse:
-        response = HttpResponse(csv_import.template_csv(), content_type="text/csv; charset=utf-8")
-        response["Content-Disposition"] = 'attachment; filename="product-import-template.csv"'
+        response = HttpResponse(
+            csv_import.template_xlsx(), content_type=csv_import.XLSX_CONTENT_TYPE
+        )
+        response["Content-Disposition"] = 'attachment; filename="product-import-template.xlsx"'
         return response
 
 

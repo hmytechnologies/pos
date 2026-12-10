@@ -3,10 +3,12 @@ name = "pos-backend"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
+    "defusedxml>=0.7.1",
     "django>=6.1.4",
     "djangorestframework>=3.18.3",
     "drf-spectacular>=0.30.0",
     "gunicorn>=27.0.1",
+    "openpyxl>=3.1.5",
     "pillow>=13.0.0",
     "psycopg[binary]>=3.3.9",
 ]
@@ -21,6 +23,7 @@ dev = [
     "pytest>=9.2.0",
     "pytest-django>=4.14.0",
     "ruff>=0.17.6",
+    "types-openpyxl>=3.1.5.20261204",
 ]
 
 [tool.pytest.ini_options]

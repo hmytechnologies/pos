@@ -539,7 +539,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description The CSV template: the header row and two example rows to replace. */
+        /** @description The Excel template: the header row, two example rows to replace, and dropdowns for Unit, Tax category and Category listing the current values. */
         get: operations["products_import_template_retrieve"];
         put?: never;
         post?: never;
@@ -1670,7 +1670,7 @@ export interface components {
         ImportUpload: {
             /**
              * Format: uri
-             * @description The CSV file, UTF-8, comma-separated.
+             * @description An Excel .xlsx file, or a CSV file (UTF-8, comma-separated).
              */
             file: string;
             /**
@@ -3896,7 +3896,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/csv": string;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
         };

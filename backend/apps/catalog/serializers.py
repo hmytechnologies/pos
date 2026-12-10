@@ -199,7 +199,9 @@ class ProductImageUploadSerializer(serializers.Serializer[dict[str, Any]]):
 
 
 class ImportUploadSerializer(serializers.Serializer[dict[str, Any]]):
-    file = serializers.FileField(help_text="The CSV file, UTF-8, comma-separated.")
+    file = serializers.FileField(
+        help_text="An Excel .xlsx file, or a CSV file (UTF-8, comma-separated)."
+    )
     confirm_zero_price = serializers.BooleanField(
         required=False, default=False, help_text="Import rows whose retail_price is 0."
     )

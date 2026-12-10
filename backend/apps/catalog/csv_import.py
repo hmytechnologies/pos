@@ -1,4 +1,4 @@
-"""Product CSV import (M13): parse and check a file, then create its valid rows.
+"""Product import (M13): parse and check a CSV or .xlsx file, then create its valid rows.
 
 Preview and confirm both run `check_file` on the uploaded bytes; confirm runs it again
 inside the transaction that creates the products, so a SKU taken since the preview is
@@ -6,17 +6,29 @@ reported, not imported (D18). Only new products are created; existing ones are n
 changed.
 
 Row numbers count the header as row 1, as a spreadsheet shows them.
+
+The template is an .xlsx file, so Unit, Tax category and Category can offer dropdowns;
+a CSV cannot hold them (D23).
 """
 
 import csv
 import io
 import re
+import zipfile
+from collections.abc import Iterator
 from dataclasses import dataclass, field
+from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Any
 
 from django.db import IntegrityError, connection, transaction
 from django.db.models.functions import Lower
+from openpyxl import Workbook, load_workbook
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
+from openpyxl.styles import Font
+from openpyxl.utils import get_column_letter
+from openpyxl.worksheet._read_only import ReadOnlyWorksheet
+from openpyxl.worksheet.datavalidation import DataValidation
 from rest_framework.exceptions import ValidationError
 
 from apps.accounts.models import User
@@ -33,6 +45,15 @@ MAX_ROWS = 10_000
 BARCODE_SEPARATOR = "|"
 _BATCH = 1000
 _IMPORT_LOCK = 0x50524F44  # pg_advisory_xact_lock key for product imports
+_XLSX_MAGIC = b"PK\x03\x04"  # an .xlsx file is a zip archive
+_XLS_MAGIC = b"\xd0\xcf\x11\xe0"  # the old binary .xls format
+_XLSX_MAX_UNZIPPED = 15 * 1024 * 1024  # a 10,000-row sheet unpacks to about 5 MB
+_XLSX_MAX_SHEET_ROWS = 1_048_576  # Excel's own limit, blank rows included
+_XLSX_EXTRA_COLUMNS = 20  # read this far past the template's columns, no further
+SHEET = "Products"
+LISTS_SHEET = "Lists"
+_NUL = "The file contains NUL characters; it is not a product list."
+XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 @dataclass(frozen=True)
@@ -131,12 +152,79 @@ class ImportFileError(ValidationError):
     """The file as a whole cannot be read (400). Row problems are reported per row."""
 
 
-def template_csv() -> str:
-    """The downloadable template: the header and two example rows."""
-    out = io.StringIO()
-    writer = csv.writer(out, lineterminator="\r\n")
-    writer.writerow(c.label for c in COLUMNS)
-    writer.writerows([r[c.name] for c in COLUMNS] for r in EXAMPLE_ROWS)
+_TEXT_COLUMNS = {"sku", "name", "barcodes", "category", "unit", "tax_category"}
+_DROPDOWN_ERRORS = {
+    "unit": "Choose a unit from the list.",
+    "tax_category": "Choose a tax category from the list.",
+    "category": "This category does not exist yet. Keep it and the import creates it.",
+}
+
+
+def _text_cell(cell: Any, value: str) -> None:
+    cell.value = value
+    cell.data_type = "s"  # never a formula, even when a name starts with "="
+
+
+def template_xlsx() -> bytes:
+    """The downloadable template: the header, two example rows, and dropdowns for Unit,
+    Tax category and Category, listing what exists now. Category also takes a new name
+    (Excel warns, but allows it), as the import creates missing categories."""
+    wb = Workbook()
+    ws = wb.active
+    assert ws is not None
+    ws.title = SHEET
+    ws.freeze_panes = "A2"
+    for col, column in enumerate(COLUMNS, start=1):
+        letter = get_column_letter(col)
+        _text_cell(ws.cell(1, col), column.label)
+        ws.cell(1, col).font = Font(bold=True)
+        dims = ws.column_dimensions[letter]
+        dims.width = max(14, len(column.label) + 4)
+        if column.name in _TEXT_COLUMNS:
+            dims.number_format = "@"  # stops Excel turning long barcodes into 6.00E+12
+        for row, example in enumerate(EXAMPLE_ROWS, start=2):
+            value = example[column.name]
+            cell = ws.cell(row, col)
+            if column.name in _TEXT_COLUMNS:
+                _text_cell(cell, value)
+                cell.number_format = "@"
+            elif value:
+                cell.value = Decimal(value)
+
+    options = {
+        "unit": list(Unit.objects.order_by("code").values_list("code", flat=True)),
+        "tax_category": [c.value for c in TaxCategory],
+        "category": list(Category.objects.order_by("name").values_list("name", flat=True)),
+    }
+    lists = wb.create_sheet(LISTS_SHEET)
+    lists.sheet_state = "hidden"
+    list_col = 0
+    for name, values in options.items():
+        if not values:  # no categories yet: leave the column free text
+            continue
+        list_col += 1
+        source = get_column_letter(list_col)
+        _text_cell(lists.cell(1, list_col), _BY_NAME[name].label)
+        # Excel cannot hold control characters; such a name is simply not offered.
+        values = [v for v in values if not ILLEGAL_CHARACTERS_RE.search(v)]
+        for row, value in enumerate(values, start=2):
+            _text_cell(lists.cell(row, list_col), value)
+        warn = name == "category"
+        dv = DataValidation(
+            type="list",
+            formula1=f"{LISTS_SHEET}!${source}$2:${source}${len(values) + 1}",
+            allow_blank=True,
+            showErrorMessage=True,
+            errorStyle="warning" if warn else "stop",
+            errorTitle=_BY_NAME[name].label,
+            error=_DROPDOWN_ERRORS[name],
+        )
+        target = get_column_letter(1 + [c.name for c in COLUMNS].index(name))
+        dv.add(f"{target}2:{target}{MAX_ROWS + 1}")
+        ws.add_data_validation(dv)
+
+    out = io.BytesIO()
+    wb.save(out)
     return out.getvalue()
 
 
@@ -207,48 +295,129 @@ def _labels(names: list[str]) -> str:
     return ", ".join(_BY_NAME[n].label for n in names)
 
 
-def _read(data: bytes) -> list[tuple[int, dict[str, str]]]:
-    """(row number, values by column) for each non-blank data row."""
-    if len(data) > MAX_BYTES:
-        raise ImportFileError({"file": [f"The file is over {MAX_BYTES // (1024 * 1024)} MB."]})
+def _csv_rows(data: bytes) -> Iterator[list[str]]:
     try:
         text = data.decode("utf-8-sig")  # strips a UTF-8 BOM
     except UnicodeDecodeError as exc:
         raise ImportFileError(
             {"file": ["The file is not UTF-8 text. In Excel, save it as 'CSV UTF-8'."]}
         ) from exc
-    if "\x00" in text:  # Postgres text cannot hold NUL; the product form refuses it too
-        raise ImportFileError({"file": ["The file contains NUL characters; it is not a CSV."]})
     reader = csv.reader(io.StringIO(text, newline=""))  # accepts LF and CRLF
     try:
-        header = next(reader, None)
-        if header is None or not any(h.strip() for h in header):
-            raise ImportFileError({"file": ["The file is empty."]})
-        keys = [_BY_HEADER.get(_header_key(h), _header_key(h)) for h in header]
-        unknown = [h for h, k in zip(header, keys, strict=True) if k and k not in _BY_NAME]
-        if unknown:
-            raise ImportFileError(
-                {"file": [f"Unknown column(s): {', '.join(unknown)}. Use the template's columns."]}
-            )
-        dupes = sorted({k for k in keys if k and keys.count(k) > 1})
-        if dupes:
-            raise ImportFileError({"file": [f"Column(s) listed twice: {_labels(dupes)}."]})
-        missing = [c for c in REQUIRED if c not in keys]
-        if missing:
-            raise ImportFileError({"file": [f"Missing required column(s): {_labels(missing)}."]})
-        rows: list[tuple[int, dict[str, str]]] = []
-        for number, values in enumerate(reader, start=2):
-            if not any(v.strip() for v in values):
-                continue  # blank lines, and Excel's trailing ",,,," rows
-            if len(rows) == MAX_ROWS:
-                raise ImportFileError({"file": [f"The file has more than {MAX_ROWS} rows."]})
-            extra = values[len(keys) :]
-            record = {k: v for k, v in zip(keys, values, strict=False) if k}
-            if any(v.strip() for v in extra):
-                record["__extra__"] = str(len(values))
-            rows.append((number, record))
+        yield from reader
     except csv.Error as exc:
         raise ImportFileError({"file": [f"Row {reader.line_num}: {exc}."]}) from exc
+
+
+def _cell_text(value: object) -> str:
+    """An Excel cell as the text a CSV would hold."""
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "TRUE" if value else "FALSE"
+    if isinstance(value, int | float) and abs(value) >= 1e15:
+        # Past 15 significant digits Excel has already lost digits (a 16-digit barcode
+        # typed as a number). Give it the scientific form Excel shows, which the checks
+        # flag, rather than a wrong code.
+        return f"{float(value):E}"
+    if isinstance(value, float):
+        # Excel stores every number as a double. Whole numbers print without ".0" (and
+        # long barcodes typed as numbers come back intact); others use the shortest form
+        # that reads back as the same double, so 2500.55 stays "2500.55".
+        if value.is_integer():
+            return str(int(value))
+        return repr(value)
+    if isinstance(value, datetime | date | time):
+        return value.isoformat()
+    return str(value)
+
+
+def _xlsx_unreadable() -> ImportFileError:
+    return ImportFileError(
+        {"file": ["The Excel file cannot be read. Save it again as an Excel Workbook (.xlsx)."]}
+    )
+
+
+def _xlsx_rows(data: bytes) -> Iterator[list[str]]:
+    """The rows of the Products sheet (or the first sheet), blank rows included, so row
+    numbers match what Excel shows."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            unzipped = sum(info.file_size for info in archive.infolist())
+    except zipfile.BadZipFile as exc:
+        raise _xlsx_unreadable() from exc
+    if unzipped > _XLSX_MAX_UNZIPPED:
+        raise ImportFileError({"file": ["The Excel file is too large once unpacked."]})
+    try:
+        wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    except Exception as exc:  # openpyxl raises many kinds on a malformed workbook
+        raise _xlsx_unreadable() from exc
+    try:
+        ws = wb[SHEET] if SHEET in wb.sheetnames else wb.worksheets[0]
+        if not isinstance(ws, ReadOnlyWorksheet):
+            raise _xlsx_unreadable()
+        ws.reset_dimensions()  # the stored size can be wrong; read every row there is
+        width = len(COLUMNS) + _XLSX_EXTRA_COLUMNS
+        for number, values in enumerate(ws.iter_rows(max_col=width, values_only=True), 1):
+            if number > _XLSX_MAX_SHEET_ROWS:  # a row number past Excel's last row
+                raise ImportFileError({"file": ["The sheet has more rows than Excel allows."]})
+            cells = list(values)
+            while cells and cells[-1] is None:  # rows come padded to the width read
+                cells.pop()
+            yield [_cell_text(v) for v in cells]
+    except ImportFileError:
+        raise
+    except Exception as exc:
+        raise _xlsx_unreadable() from exc
+    finally:
+        wb.close()
+
+
+def _rows(data: bytes) -> Iterator[list[str]]:
+    if data.startswith(_XLSX_MAGIC):
+        return _xlsx_rows(data)
+    if data.startswith(_XLS_MAGIC):
+        raise ImportFileError(
+            {"file": ["Old .xls files are not supported. Save it as .xlsx or 'CSV UTF-8'."]}
+        )
+    return _csv_rows(data)
+
+
+def _read(data: bytes) -> list[tuple[int, dict[str, str]]]:
+    """(row number, values by column) for each non-blank data row."""
+    if len(data) > MAX_BYTES:
+        raise ImportFileError({"file": [f"The file is over {MAX_BYTES // (1024 * 1024)} MB."]})
+    table = _rows(data)
+    header = next(table, None)
+    if header is None or not any(h.strip() for h in header):
+        raise ImportFileError({"file": ["The file is empty."]})
+    if any("\x00" in h for h in header):
+        raise ImportFileError({"file": [_NUL]})
+    keys = [_BY_HEADER.get(_header_key(h), _header_key(h)) for h in header]
+    unknown = [h for h, k in zip(header, keys, strict=True) if k and k not in _BY_NAME]
+    if unknown:
+        raise ImportFileError(
+            {"file": [f"Unknown column(s): {', '.join(unknown)}. Use the template's columns."]}
+        )
+    dupes = sorted({k for k in keys if k and keys.count(k) > 1})
+    if dupes:
+        raise ImportFileError({"file": [f"Column(s) listed twice: {_labels(dupes)}."]})
+    missing = [c for c in REQUIRED if c not in keys]
+    if missing:
+        raise ImportFileError({"file": [f"Missing required column(s): {_labels(missing)}."]})
+    rows: list[tuple[int, dict[str, str]]] = []
+    for number, values in enumerate(table, start=2):
+        if not any(v.strip() for v in values):
+            continue  # blank lines, and Excel's trailing ",,,," rows
+        if len(rows) == MAX_ROWS:
+            raise ImportFileError({"file": [f"The file has more than {MAX_ROWS} rows."]})
+        if any("\x00" in v for v in values):  # Postgres text cannot hold NUL
+            raise ImportFileError({"file": [_NUL]})
+        extra = values[len(keys) :]
+        record = {k: v for k, v in zip(keys, values, strict=False) if k}
+        if any(v.strip() for v in extra):
+            record["__extra__"] = str(len(values))
+        rows.append((number, record))
     if not rows:
         raise ImportFileError({"file": ["The file has no product rows."]})
     return rows

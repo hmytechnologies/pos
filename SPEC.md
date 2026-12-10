@@ -464,7 +464,7 @@ Postgres; money `numeric(14,2)`, qty `numeric(12,3)`, rate `numeric(6,4)`; times
 - Bad tax categories or units, non-numeric prices, and fractional qty for a whole-number unit are flagged.
 - A UTF-8 BOM and CRLF line endings are accepted.
 
-**Out of scope:** XLSX import.
+**Out of scope:** XLSX import. (Since added, with an .xlsx template that has dropdowns: D23.)
 
 **Check:** importer tests with fixture CSVs; Playwright test of upload, preview and confirm.
 

@@ -919,7 +919,8 @@ paths:
   /api/products/import/template:
     get:
       operationId: products_import_template_retrieve
-      description: 'The CSV template: the header row and two example rows to replace.'
+      description: 'The Excel template: the header row, two example rows to replace,
+        and dropdowns for Unit, Tax category and Category listing the current values.'
       tags:
       - products
       security:
@@ -927,9 +928,10 @@ paths:
       responses:
         '200':
           content:
-            text/csv:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
               schema:
                 type: string
+                format: binary
           description: ''
   /api/products/search:
     get:
@@ -3117,7 +3119,7 @@ components:
         file:
           type: string
           format: uri
-          description: The CSV file, UTF-8, comma-separated.
+          description: An Excel .xlsx file, or a CSV file (UTF-8, comma-separated).
         confirm_zero_price:
           type: boolean
           default: false

@@ -2,10 +2,13 @@ import codecs
 import csv
 import io
 import time
+import zipfile
+from collections.abc import Sequence
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+import openpyxl
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
@@ -38,6 +41,17 @@ LABELS = [
 def upload(data: bytes | str, name: str = "products.csv") -> SimpleUploadedFile:
     raw = data.encode() if isinstance(data, str) else data
     return SimpleUploadedFile(name, raw, content_type="text/csv")
+
+
+def xlsx(rows: Sequence[Sequence[object]], sheet: str = "Products") -> bytes:
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = sheet
+    for row in rows:
+        ws.append(list(row))
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
 
 
 def fixture(name: str) -> bytes:
@@ -80,15 +94,65 @@ def existing() -> None:
 # -- template ---------------------------------------------------------------------------
 
 
+def open_template(c: APIClient) -> openpyxl.Workbook:
+    resp = c.get("/api/products/import/template")
+    assert resp.status_code == 200
+    assert resp["Content-Type"] == csv_import.XLSX_CONTENT_TYPE
+    assert 'filename="product-import-template.xlsx"' in resp["Content-Disposition"]
+    return openpyxl.load_workbook(io.BytesIO(resp.content))
+
+
+def dropdowns(wb: openpyxl.Workbook) -> dict[str, Any]:
+    """Each validated column's header, with its validation and the values it lists."""
+    ws, lists = wb["Products"], wb["Lists"]
+    out = {}
+    for dv in ws.data_validations.dataValidation:
+        (target,) = str(dv.sqref).split()
+        header = ws[f"{target[0]}1"].value
+        source = dv.formula1.split("!")[1].replace("$", "")
+        out[header] = (dv, [c.value for (c,) in lists[source]], target)
+    return out
+
+
 @pytest.mark.django_db
 def test_template_downloads_header_and_examples(owner_client: APIClient):
-    resp = owner_client.get("/api/products/import/template")
-    assert resp.status_code == 200
-    assert resp["Content-Type"].startswith("text/csv")
-    assert "attachment" in resp["Content-Disposition"]
-    rows = list(csv.DictReader(io.StringIO(resp.content.decode())))
-    assert list(rows[0]) == LABELS
-    assert len(rows) == 2 and all(r["SKU"].startswith("EXAMPLE-") for r in rows)
+    ws = open_template(owner_client)["Products"]
+    rows = [list(r) for r in ws.iter_rows(values_only=True)]
+    assert rows[0] == LABELS
+    assert len(rows) == 3 and all(r[0].startswith("EXAMPLE-") for r in rows[1:])
+    assert rows[2][5] == 3200 and rows[2][8] == 10.5  # numbers, not text, in Excel
+    for letter in "ABCDEH":  # SKU, name, barcodes, category, unit, tax: typed as text
+        assert ws.column_dimensions[letter].number_format == "@"
+
+
+@pytest.mark.django_db
+def test_template_has_dropdowns_of_existing_values(owner_client: APIClient):
+    Category.objects.create(name="Groceries")
+    Category.objects.create(name="=HYPERLINK(1)")  # a name is never written as a formula
+    wb = open_template(owner_client)
+    assert wb["Lists"].sheet_state == "hidden"
+    lists = dropdowns(wb)
+    assert set(lists) == {"Unit", "Tax category", "Category"}
+
+    dv, values, target = lists["Unit"]
+    assert values == sorted(Unit.objects.values_list("code", flat=True))
+    assert dv.type == "list" and dv.errorStyle == "stop" and dv.allow_blank
+    assert target == f"E2:E{csv_import.MAX_ROWS + 1}"
+
+    dv, values, target = lists["Tax category"]
+    assert values == ["standard", "special", "zero_rated", "exempt", "non_vat"]
+    assert dv.errorStyle == "stop" and target.startswith("H2:")
+
+    dv, values, target = lists["Category"]
+    assert values == list(Category.objects.order_by("name").values_list("name", flat=True))
+    assert {c.data_type for (c,) in wb["Lists"]["C2:C3"]} == {"s"}
+    assert dv.errorStyle == "warning" and target.startswith("D2:")  # new names allowed
+
+
+@pytest.mark.django_db
+def test_template_without_categories_leaves_category_free_text(owner_client: APIClient):
+    Category.objects.all().delete()
+    assert set(dropdowns(open_template(owner_client))) == {"Unit", "Tax category"}
 
 
 @pytest.mark.django_db
@@ -103,7 +167,7 @@ def test_columns_document_every_template_column(owner_client: APIClient):
 
 @pytest.mark.django_db
 def test_the_template_itself_imports_nothing(owner_client: APIClient):
-    body = post(owner_client, PREVIEW, csv_import.template_csv()).json()
+    body = post(owner_client, PREVIEW, csv_import.template_xlsx()).json()
     assert body["valid_count"] == 0 and body["skipped_count"] == 2
     assert {e["column"] for e in body["errors"]} == {"sku"}
 
@@ -242,6 +306,13 @@ def test_unreadable_files_are_refused(owner_client: APIClient, data: bytes, frag
 
 
 @pytest.mark.django_db
+def test_csv_parse_error_names_the_row(owner_client: APIClient):
+    data = HEADER + "\nA," + "x" * (csv.field_size_limit() + 1) + ",,,piece,1,,standard,,"
+    resp = post(owner_client, PREVIEW, data)
+    assert resp.status_code == 400 and resp.json()["file"][0].startswith("Row 2:")
+
+
+@pytest.mark.django_db
 def test_too_many_rows_is_refused(owner_client: APIClient, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(csv_import, "MAX_ROWS", 2)
     data = HEADER + "".join(f"\nS{i},N,,,piece,1,,standard,," for i in range(3))
@@ -252,6 +323,153 @@ def test_too_many_rows_is_refused(owner_client: APIClient, monkeypatch: pytest.M
 @pytest.mark.django_db
 def test_upload_without_a_file_is_refused(owner_client: APIClient):
     assert owner_client.post(PREVIEW, {}, format="multipart").status_code == 400
+
+
+# -- xlsx -------------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_xlsx_file_imports_with_numbers_typed_as_numbers(owner_client: APIClient):
+    data = xlsx(
+        [
+            LABELS,
+            ["XL-1", "Sugar", 6001234567890, "Groceries", "piece", 2500, 2000.5, "standard"],
+            [],  # a blank row still counts, as Excel numbers it
+            ["XL-2", "Rice", "7001|7002", None, "kg", 3200.55, None, "zero_rated", 10.5, 2.25],
+            ["XL-3", "Bad", None, None, "crate", "abc", None, "standard"],
+        ]
+    )
+    body = post(owner_client, PREVIEW, data).json()
+    assert body["total_rows"] == 3 and body["valid_count"] == 2
+    first, second = body["rows"]
+    assert (first["row"], first["barcodes"], first["cost"]) == (2, ["6001234567890"], "2000.50")
+    assert (second["row"], second["retail_price"], second["min_stock"]) == (4, "3200.55", "10.500")
+    assert second["opening_qty"] == "2.250"
+    assert columns_by_row(body) == {5: {"unit", "retail_price"}}
+
+    resp = post(owner_client, CONFIRM, data)
+    assert resp.status_code == 201 and resp.json()["created_count"] == 2
+    assert Product.objects.get(sku="XL-2").retail_price == Decimal("3200.55")
+
+
+@pytest.mark.django_db
+def test_xlsx_reads_the_products_sheet_else_the_first(owner_client: APIClient):
+    row = ["XL-1", "Sugar", None, None, "piece", 1, None, "standard"]
+    wb = openpyxl.Workbook()
+    wb.active.title = "Notes"
+    wb.active.append(["not", "products"])
+    products = wb.create_sheet("Products")
+    products.append(LABELS)
+    products.append(row)
+    out = io.BytesIO()
+    wb.save(out)
+    assert post(owner_client, PREVIEW, out.getvalue()).json()["valid_count"] == 1
+    other = xlsx([LABELS, row], sheet="Sheet1")
+    assert post(owner_client, PREVIEW, other).json()["valid_count"] == 1
+
+
+@pytest.mark.django_db
+def test_filled_in_template_imports(owner_client: APIClient):
+    wb = openpyxl.load_workbook(io.BytesIO(csv_import.template_xlsx()))
+    ws = wb["Products"]
+    ws.delete_rows(2, 2)
+    ws.append(["XL-1", "Sugar", "600123", "Groceries", "piece", 2500, None, "standard"])
+    out = io.BytesIO()
+    wb.save(out)
+    body = post(owner_client, PREVIEW, out.getvalue()).json()
+    assert body["valid_count"] == 1 and body["errors"] == []
+
+
+@pytest.mark.django_db
+def test_xlsx_numbers_too_long_for_excel_are_flagged(owner_client: APIClient):
+    # Excel keeps 15 significant digits, so a 16-digit barcode typed as a number is wrong.
+    data = xlsx(
+        [
+            LABELS,
+            ["XL-1", "Sugar", 1234567890123456, None, "piece", 1, None, "standard"],
+            [1234567890123456, "Rice", None, None, "piece", 1e15, None, "standard"],
+        ]
+    )
+    body = post(owner_client, PREVIEW, data).json()
+    assert body["valid_count"] == 0
+    assert columns_by_row(body) == {2: {"barcodes"}, 3: {"sku", "retail_price"}}
+
+
+def rewrite_sheet(data: bytes, replace: tuple[bytes, bytes]) -> bytes:
+    """The workbook with its first sheet's XML edited, as a hostile file could be."""
+    src = zipfile.ZipFile(io.BytesIO(data))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as dst:
+        for info in src.infolist():
+            content = src.read(info)
+            if info.filename == "xl/worksheets/sheet1.xml":
+                assert replace[0] in content
+                content = content.replace(*replace)
+            dst.writestr(info, content)
+    return out.getvalue()
+
+
+@pytest.mark.django_db
+def test_xlsx_with_a_row_number_past_excels_last_row_is_refused(
+    owner_client: APIClient, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(csv_import, "_XLSX_MAX_SHEET_ROWS", 50)
+    data = rewrite_sheet(xlsx([LABELS, ["A"]]), (b'<row r="2">', b'<row r="1000000000000">'))
+    resp = post(owner_client, PREVIEW, data)
+    assert resp.status_code == 400 and "more rows than Excel" in resp.json()["file"][0]
+
+
+@pytest.mark.django_db
+def test_xlsx_reads_no_further_than_a_few_columns_past_the_template(owner_client: APIClient):
+    row = ["XL-1", "Sugar", None, None, "piece", 1, None, "standard"]
+    far = xlsx([LABELS, row])
+    far = rewrite_sheet(far, (b"</row></sheetData>", b'<c r="XFD2"><v>1</v></c></row></sheetData>'))
+    near = xlsx([LABELS, [*row, None, None, "stray"]])
+    assert post(owner_client, PREVIEW, far).json()["valid_count"] == 1
+    assert columns_by_row(post(owner_client, PREVIEW, near).json()) == {2: {""}}
+
+
+@pytest.mark.django_db
+def test_template_leaves_out_category_names_excel_cannot_hold(owner_client: APIClient):
+    Category.objects.create(name="Food\x0bDrinks")
+    Category.objects.create(name="Groceries")
+    _, values, _ = dropdowns(open_template(owner_client))["Category"]
+    assert "Groceries" in values and "Food\x0bDrinks" not in values
+
+
+def zip_bytes(files: dict[str, bytes]) -> bytes:
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, content in files.items():
+            z.writestr(name, content)
+    return out.getvalue()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("data", "fragment"),
+    [
+        (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 100, "Old .xls"),
+        (b"PK\x03\x04 not really a zip", "cannot be read"),
+        (zip_bytes({"hello.txt": b"hi"}), "cannot be read"),
+        (xlsx([]), "empty"),
+        (xlsx([LABELS]), "no product rows"),
+        (xlsx([["SKU", "Colour"]]), "Unknown column(s): Colour"),
+    ],
+)
+def test_unreadable_xlsx_files_are_refused(owner_client: APIClient, data: bytes, fragment: str):
+    resp = post(owner_client, PREVIEW, data)
+    assert resp.status_code == 400
+    assert fragment in resp.json()["file"][0]
+
+
+@pytest.mark.django_db
+def test_xlsx_that_unpacks_too_large_is_refused(
+    owner_client: APIClient, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(csv_import, "_XLSX_MAX_UNZIPPED", 1000)
+    resp = post(owner_client, PREVIEW, xlsx([LABELS]))
+    assert resp.status_code == 400 and "too large" in resp.json()["file"][0]
 
 
 # -- confirm ----------------------------------------------------------------------------
