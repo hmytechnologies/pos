@@ -342,7 +342,7 @@ def find_by_barcode(code: str) -> Product | None:
     )
 
 
-def _image_extension(upload: UploadedFile[bytes]) -> str:
+def _image_extension(upload: "UploadedFile[bytes]") -> str:
     """Check the upload is a whole JPEG, PNG or WebP image of at most 2 MB and
     IMAGE_MAX_PIXELS, and return the extension its content calls for."""
     if upload.size is None or upload.size > IMAGE_MAX_BYTES:
@@ -382,7 +382,7 @@ def _delete_file_after_commit(product: Product, name: str) -> None:
         transaction.on_commit(lambda: storage.delete(name), robust=True)
 
 
-def set_product_image(actor: User, product: Product, upload: UploadedFile[bytes]) -> Product:
+def set_product_image(actor: User, product: Product, upload: "UploadedFile[bytes]") -> Product:
     """Give the product a new photo. The old file is deleted once the change commits;
     the new one is deleted if it does not."""
     ext = _image_extension(upload)
