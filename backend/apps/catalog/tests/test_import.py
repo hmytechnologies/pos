@@ -21,6 +21,18 @@ FIXTURES = Path(__file__).parent / "fixtures"
 PREVIEW = "/api/products/import/preview"
 CONFIRM = "/api/products/import/confirm"
 HEADER = "sku,name,barcodes,category,unit,retail_price,cost,tax_category,min_stock,opening_qty"
+LABELS = [
+    "SKU",
+    "Product name",
+    "Barcodes",
+    "Category",
+    "Unit",
+    "Retail price (TZS)",
+    "Cost (TZS)",
+    "Tax category",
+    "Low-stock level",
+    "Opening stock",
+]
 
 
 def upload(data: bytes | str, name: str = "products.csv") -> SimpleUploadedFile:
@@ -75,14 +87,15 @@ def test_template_downloads_header_and_examples(owner_client: APIClient):
     assert resp["Content-Type"].startswith("text/csv")
     assert "attachment" in resp["Content-Disposition"]
     rows = list(csv.DictReader(io.StringIO(resp.content.decode())))
-    assert list(rows[0]) == HEADER.split(",")
-    assert len(rows) == 2 and all(r["sku"].startswith("EXAMPLE-") for r in rows)
+    assert list(rows[0]) == LABELS
+    assert len(rows) == 2 and all(r["SKU"].startswith("EXAMPLE-") for r in rows)
 
 
 @pytest.mark.django_db
 def test_columns_document_every_template_column(owner_client: APIClient):
     cols = owner_client.get("/api/products/import/columns").json()
     assert [c["name"] for c in cols] == HEADER.split(",")
+    assert [c["label"] for c in cols] == LABELS
     required = {c["name"] for c in cols if c["required"]}
     assert required == {"sku", "name", "unit", "retail_price", "tax_category"}
     assert all(c["description"] and c["example"] for c in cols)
@@ -176,6 +189,15 @@ def test_bom_crlf_and_loose_header_spelling_are_accepted(owner_client: APIClient
 
 
 @pytest.mark.django_db
+def test_template_headers_and_column_names_both_import(owner_client: APIClient):
+    row = "A-1,Sugar,,,piece,100,,standard,,"
+    for header in (",".join(LABELS), HEADER):
+        body = post(owner_client, PREVIEW, f"{header}\n{row}\n").json()
+        assert body["valid_count"] == 1, body
+        assert body["rows"][0]["retail_price"] == "100.00"
+
+
+@pytest.mark.django_db
 def test_zero_price_is_imported_when_confirmed(owner_client: APIClient):
     data = f"{HEADER}\nZ-1,Free bag,,,piece,0,,non_vat,,\n"
     body = post(owner_client, PREVIEW, data, confirm_zero_price="true").json()
@@ -206,9 +228,9 @@ def test_opening_qty_needs_receive_stock(make_user: UserFactory):
     [
         (b"", "empty"),
         (HEADER.encode() + b"\n,,,,,,,,,\n", "no product rows"),
-        (b"sku,name,unit,retail_price\nA,B,piece,1\n", "tax_category"),
+        (b"sku,name,unit,retail_price\nA,B,piece,1\n", "Tax category"),
         (f"{HEADER},colour\n".encode(), "Unknown column(s): colour"),
-        (b"sku,sku,name,unit,retail_price,tax_category\n", "listed twice: sku"),
+        (b"sku,SKU,name,unit,retail_price,tax_category\n", "listed twice: SKU"),
         (HEADER.encode() + "\nA,Caf\xe9,,,piece,1,,standard,,\n".encode("latin-1"), "UTF-8"),
         (HEADER.encode() + b"\nA,Sugar\x00,,,piece,1,,standard,,\n", "NUL"),
     ],

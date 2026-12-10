@@ -204,7 +204,7 @@ export function ProductImport() {
                 <table className="product-table import-guide w-full border-collapse text-left text-xs" role="table">
                   <thead role="rowgroup"><tr role="row" className="bg-[#f8fafc] text-muted">{['Column', 'Required', 'Description', 'Example'].map((label) => <th role="columnheader" scope="col" key={label}>{label}</th>)}</tr></thead>
                   <tbody role="rowgroup">{columns.data?.map((column) => <tr role="row" key={column.name}>
-                    <td role="cell" className="font-bold">{column.name}</td>
+                    <td role="cell" className="font-bold">{column.label}</td>
                     <td role="cell" data-label="Required">{column.required ? 'Required' : 'Optional'}</td>
                     <td role="cell" data-label="Description">{column.description}</td>
                     <td role="cell" data-label="Example">{column.example}</td>
@@ -232,6 +232,7 @@ function ImportRequestError({ error }: { error: unknown }) {
 function ImportErrors({ errors, skipped }: { errors: Schemas['ImportError'][]; skipped: number }) {
   const [offset, setOffset] = useState(0)
   const sorted = sortImportErrors(errors)
+  const labels = new Map(useQuery(importColumnsQuery).data?.map((column) => [column.name, column.label]))
   if (errors.length === 0) return null
   return (
     <Card className="min-w-0 overflow-hidden">
@@ -244,7 +245,7 @@ function ImportErrors({ errors, skipped }: { errors: Schemas['ImportError'][]; s
           <thead role="rowgroup"><tr role="row" className="bg-[#f8fafc] text-muted">{['Row', 'Column', 'Reason'].map((label) => <th role="columnheader" scope="col" key={label}>{label}</th>)}</tr></thead>
           <tbody role="rowgroup">{importPage(sorted, offset).map((error, index) => <tr role="row" key={`${error.row}-${error.column}-${index}`}>
             <td role="cell" data-label="Row" className="font-bold tabular-nums">{error.row}</td>
-            <td role="cell" data-label="Column">{error.column || 'Whole row'}</td>
+            <td role="cell" data-label="Column">{error.column ? labels.get(error.column) ?? error.column : 'Whole row'}</td>
             <td role="cell" data-label="Reason" className="text-danger">{error.message}</td>
           </tr>)}</tbody>
         </table>

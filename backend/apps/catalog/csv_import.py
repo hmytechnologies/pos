@@ -38,16 +38,18 @@ _IMPORT_LOCK = 0x50524F44  # pg_advisory_xact_lock key for product imports
 @dataclass(frozen=True)
 class Column:
     name: str
+    label: str  # the template's header; the name is accepted too, as older files use it
     required: bool
     description: str
     example: str
 
 
 COLUMNS: tuple[Column, ...] = (
-    Column("sku", True, "Unique product code, up to 64 characters.", "SUG-1KG"),
-    Column("name", True, "Product name, up to 200 characters.", "Sugar 1kg"),
+    Column("sku", "SKU", True, "Unique product code, up to 64 characters.", "SUG-1KG"),
+    Column("name", "Product name", True, "Product name, up to 200 characters.", "Sugar 1kg"),
     Column(
         "barcodes",
+        "Barcodes",
         False,
         f"Barcodes separated by {BARCODE_SEPARATOR}. Each is unique across all products. "
         "Format the column as Text in Excel, or long barcodes turn into 6.00123E+12.",
@@ -55,33 +57,44 @@ COLUMNS: tuple[Column, ...] = (
     ),
     Column(
         "category",
+        "Category",
         False,
         "Category name. A name that does not exist yet is created.",
         "Groceries",
     ),
-    Column("unit", True, "Sale unit code: piece, kg, litre, box or carton.", "piece"),
+    Column("unit", "Unit", True, "Sale unit code: piece, kg, litre, box or carton.", "piece"),
     Column(
         "retail_price",
+        "Retail price (TZS)",
         True,
         "Selling price in TZS, VAT included. Digits with an optional . and up to 2 decimals; "
         "no commas. 0 is allowed only when zero prices are confirmed.",
         "2500",
     ),
-    Column("cost", False, "Cost in TZS, same format as retail_price. Blank means 0.", "2000"),
+    Column(
+        "cost",
+        "Cost (TZS)",
+        False,
+        "Cost in TZS, same format as Retail price. Blank means 0.",
+        "2000",
+    ),
     Column(
         "tax_category",
+        "Tax category",
         True,
         "standard, special, zero_rated, exempt or non_vat.",
         "standard",
     ),
     Column(
         "min_stock",
+        "Low-stock level",
         False,
         "Low-stock level, up to 3 decimals. Blank means 0.",
         "5",
     ),
     Column(
         "opening_qty",
+        "Opening stock",
         False,
         "Opening stock. Whole numbers unless the unit allows fractions (kg, litre). "
         "Blank or 0 records none. Needs the receive_stock permission.",
@@ -121,9 +134,9 @@ class ImportFileError(ValidationError):
 def template_csv() -> str:
     """The downloadable template: the header and two example rows."""
     out = io.StringIO()
-    writer = csv.DictWriter(out, fieldnames=[c.name for c in COLUMNS], lineterminator="\r\n")
-    writer.writeheader()
-    writer.writerows(EXAMPLE_ROWS)
+    writer = csv.writer(out, lineterminator="\r\n")
+    writer.writerow(c.label for c in COLUMNS)
+    writer.writerows([r[c.name] for c in COLUMNS] for r in EXAMPLE_ROWS)
     return out.getvalue()
 
 
@@ -187,6 +200,13 @@ def _header_key(raw: str) -> str:
     return raw.strip().lower().replace(" ", "_").replace("-", "_")
 
 
+_BY_HEADER = {_header_key(h): c.name for c in COLUMNS for h in (c.name, c.label)}
+
+
+def _labels(names: list[str]) -> str:
+    return ", ".join(_BY_NAME[n].label for n in names)
+
+
 def _read(data: bytes) -> list[tuple[int, dict[str, str]]]:
     """(row number, values by column) for each non-blank data row."""
     if len(data) > MAX_BYTES:
@@ -204,7 +224,7 @@ def _read(data: bytes) -> list[tuple[int, dict[str, str]]]:
         header = next(reader, None)
         if header is None or not any(h.strip() for h in header):
             raise ImportFileError({"file": ["The file is empty."]})
-        keys = [_header_key(h) for h in header]
+        keys = [_BY_HEADER.get(_header_key(h), _header_key(h)) for h in header]
         unknown = [h for h, k in zip(header, keys, strict=True) if k and k not in _BY_NAME]
         if unknown:
             raise ImportFileError(
@@ -212,10 +232,10 @@ def _read(data: bytes) -> list[tuple[int, dict[str, str]]]:
             )
         dupes = sorted({k for k in keys if k and keys.count(k) > 1})
         if dupes:
-            raise ImportFileError({"file": [f"Column(s) listed twice: {', '.join(dupes)}."]})
+            raise ImportFileError({"file": [f"Column(s) listed twice: {_labels(dupes)}."]})
         missing = [c for c in REQUIRED if c not in keys]
         if missing:
-            raise ImportFileError({"file": [f"Missing required column(s): {', '.join(missing)}."]})
+            raise ImportFileError({"file": [f"Missing required column(s): {_labels(missing)}."]})
         rows: list[tuple[int, dict[str, str]]] = []
         for number, values in enumerate(reader, start=2):
             if not any(v.strip() for v in values):
