@@ -24,7 +24,7 @@ Run every command below as root on the server, from the checkout. Commands of th
 1. **Server:** Ubuntu 24.04 LTS with at least 2 GB RAM and 20 GB disk.
 2. **Firewall:** open only 22, 80 and 443, for example `ufw allow OpenSSH && ufw allow 80,443/tcp && ufw allow 443/udp && ufw enable`.
 3. **DNS:** an A record for the POS domain, e.g. `pos.example.com`, pointing at the server. Caddy needs it to get the certificate.
-4. **Code:** check out the repository on the server: `git clone git@github.com:mwitax/pos.git /opt/pos`. A read-only deploy key is enough.
+4. **Code:** check out the repository on the server: `git clone git@github.com:hmytechnologies/pos.git /opt/pos`. A read-only deploy key is enough.
 
 ## 2. Deploy (one command)
 ```
