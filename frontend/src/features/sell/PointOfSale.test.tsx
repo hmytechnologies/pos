@@ -44,7 +44,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   vi.spyOn(window, 'print').mockImplementation(() => {})
-  vi.spyOn(api, 'get').mockImplementation(async (url) => ({ data: url.endsWith('/receipt') ? receiptFixture
+  vi.spyOn(api, 'get').mockImplementation(async (url) => ({ data: url === '/categories' || url === '/products/search' ? [] : url.endsWith('/receipt') ? receiptFixture
     : url === '/store/payment-methods' ? [
       { id: 1, type: 'cash', name: 'Cash', is_active: true },
       { id: 2, type: 'mobile_money', name: 'Mobile money', is_active: true },
@@ -59,6 +59,89 @@ function renderPOS() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   return render(<QueryClientProvider client={client}><ToastProvider><PointOfSale session={session} user={{ id: 2, username: 'cashier', role: 'cashier', permissions: [], has_pin: false }} /></ToastProvider></QueryClientProvider>)
 }
+
+it('browses photos, filters by category and debounced text, and adds a card to the sale', async () => {
+  const get = vi.mocked(api.get).mockImplementation(async (url, config) => ({ data: url === '/categories'
+    ? [{ id: 3, name: 'Dairy' }, { id: 4, name: 'Groceries' }]
+    : url === '/products/search' ? (config?.params as { category?: string } | undefined)?.category === '4' ? [] : [{ ...product, image: '/media/products/milk.jpg' }] : [] }))
+  vi.spyOn(api, 'post').mockResolvedValue({ data: quote })
+  renderPOS()
+  const image = await screen.findByAltText('Fresh milk')
+  expect(image.getAttribute('src')).toBe('/media/products/milk.jpg')
+  expect(image.getAttribute('loading')).toBe('lazy')
+  fireEvent.click(screen.getByRole('radio', { name: 'Groceries' }))
+  await screen.findByText('No matching products')
+  expect(get).toHaveBeenCalledWith('/products/search', expect.objectContaining({ params: { q: '', category: '4', limit: 100 } }))
+  fireEvent.click(screen.getByRole('radio', { name: 'Dairy' }))
+  const search = screen.getByLabelText('Scan or search products')
+  fireEvent.change(search, { target: { value: 'milk' } })
+  await waitFor(() => expect(get).toHaveBeenCalledWith('/products/search', expect.objectContaining({ params: { q: 'milk', category: '3', limit: 100 } })))
+  expect(get.mock.calls.some(([url]) => url === '/products/by-barcode')).toBe(false)
+  fireEvent.click(await screen.findByRole('button', { name: /^Add Fresh milk/ }))
+  await screen.findByLabelText('Quantity for Fresh milk')
+  expect((await screen.findByRole('button', { name: /Add Fresh milk.*1 in sale/ })).classList.contains('in-cart')).toBe(true)
+  expect(document.activeElement).toBe(search)
+})
+
+it('uses a neutral placeholder for missing or broken photos and honestly reports zero stock', async () => {
+  vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/products/search'
+    ? [product, { ...product, id: 2, name: 'Empty bottle', stock_qty: '0.000', image: '/media/broken.jpg' }] : [] }))
+  renderPOS()
+  expect(await screen.findByRole('img', { name: 'No photo for Fresh milk' })).toBeDefined()
+  fireEvent.error(screen.getByAltText('Empty bottle'))
+  expect(screen.getByRole('img', { name: 'No photo for Empty bottle' })).toBeDefined()
+  expect(screen.getByText('Out of stock')).toBeDefined()
+  expect(screen.getByRole('button', { name: /Add Empty bottle/ }).hasAttribute('disabled')).toBe(false)
+})
+
+it('hides unavailable category tabs without losing browsing', async () => {
+  vi.mocked(api.get).mockImplementation(async (url) => {
+    if (url === '/categories') throw new AxiosError('Forbidden', undefined, undefined, undefined, { status: 403 } as AxiosResponse)
+    return { data: url === '/products/search' ? [product] : [] }
+  })
+  renderPOS()
+  await screen.findByRole('button', { name: /^Add Fresh milk/ })
+  expect(screen.queryByRole('group', { name: 'Filter products by category' })).toBeNull()
+})
+
+it('falls back to scanning and live text search on the current backend', async () => {
+  vi.mocked(api.get).mockImplementation(async (url, config) => {
+    if (url === '/categories' || (url === '/products/search' && !(config?.params as { q?: string } | undefined)?.q)) {
+      throw new AxiosError('Unavailable', undefined, undefined, undefined, { status: 400 } as AxiosResponse)
+    }
+    return { data: url === '/products/search' ? [product] : product }
+  })
+  vi.spyOn(api, 'post').mockResolvedValue({ data: quote })
+  renderPOS()
+  await screen.findByText('Start with a scan')
+  const search = screen.getByLabelText('Scan or search products')
+  fireEvent.change(search, { target: { value: 'milk' } })
+  await screen.findByRole('button', { name: /^Add Fresh milk/ })
+  fireEvent.change(search, { target: { value: '12345678' } })
+  fireEvent.submit(search.closest('form')!)
+  await screen.findByLabelText('Quantity for Fresh milk')
+})
+
+it('keeps Enter barcode-first even in an active category', async () => {
+  const get = vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/categories'
+    ? [{ id: 3, name: 'Dairy' }] : url === '/products/by-barcode' ? product : [] }))
+  vi.spyOn(api, 'post').mockResolvedValue({ data: quote })
+  renderPOS()
+  fireEvent.click(await screen.findByRole('radio', { name: 'Dairy' }))
+  const search = screen.getByLabelText('Scan or search products')
+  fireEvent.change(search, { target: { value: '12345678' } })
+  fireEvent.submit(search.closest('form')!)
+  await screen.findByLabelText('Quantity for Fresh milk')
+  expect(get).toHaveBeenCalledWith('/products/by-barcode', { params: { code: '12345678' } })
+  expect(get.mock.calls.some(([url, config]) => url === '/products/search' && (config?.params as { q?: string } | undefined)?.q === '12345678')).toBe(false)
+})
+
+it('warns at the browse limit rather than claiming the full catalog is shown', async () => {
+  vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/products/search'
+    ? Array.from({ length: 100 }, (_, index) => ({ ...product, id: index + 1 })) : [] }))
+  renderPOS()
+  expect(await screen.findByText('Showing first 100 — search to narrow')).toBeDefined()
+})
 
 it('renders subtotal, VAT and total directly from a mocked server quote', () => {
   render(<QuoteTotals quote={{ ...quote, total: '4321.00' }} />)
@@ -92,7 +175,8 @@ it('announces an unknown numeric barcode without falling back to name search', a
   fireEvent.change(search, { target: { value: '99999999' } })
   fireEvent.submit(search.closest('form')!)
   expect(await screen.findByText('Not found: 99999999')).toBeDefined()
-  expect(get).toHaveBeenCalledTimes(1)
+  expect(get.mock.calls.filter(([url]) => url === '/products/by-barcode')).toHaveLength(1)
+  expect(get.mock.calls.filter(([url, config]) => url === '/products/search' && (config?.params as { q?: string } | undefined)?.q)).toHaveLength(0)
   expect(document.activeElement).toBe(search)
 })
 
@@ -102,7 +186,7 @@ it('disables Pay for an empty cart', () => {
 })
 
 it('holds with F8, ignores repeats, clears after success and returns scanner focus', async () => {
-  vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/held-carts' ? [heldFixture] : product }))
+  vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/categories' || url === '/products/search' ? [] : url === '/held-carts' ? [heldFixture] : product }))
   const post = vi.spyOn(api, 'post').mockImplementation(async (url) => ({ data: url === '/held-carts' ? heldFixture : quote }))
   renderPOS()
   const search = screen.getByLabelText('Scan or search products')
@@ -121,7 +205,7 @@ it('holds with F8, ignores repeats, clears after success and returns scanner foc
 })
 
 it('resumes valid whole-unit quantities, requotes, announces and restores scanner focus', async () => {
-  vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/held-carts' ? [heldFixture] : [product] }))
+  vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/categories' || url === '/products/search' ? [] : url === '/held-carts' ? [heldFixture] : [product] }))
   const post = vi.spyOn(api, 'post').mockImplementation(async (url) => ({ data: url.endsWith('/resume') ? resumedFixture : resumedFixture.quote }))
   renderPOS()
   fireEvent.click(screen.getByRole('button', { name: /^Held sales/ }))
@@ -138,7 +222,7 @@ it('resumes valid whole-unit quantities, requotes, announces and restores scanne
 it('opens the server-required PIN prompt, requotes with the token and drops it when quantity changes', async () => {
   const needed: Schemas['NeededApproval'] = { action: 'discount_above_limit', line: 0, product: 1, qty: '1', sale_total: null, price_tier: null }
   const problem: Schemas['ApprovalProblem'] = { detail: 'Manager approval needed: discount above limit', code: 'approval_required', approvals: [needed] }
-  const get = vi.spyOn(api, 'get').mockImplementation(async (url) => ({ data: url === '/approvers'
+  const get = vi.spyOn(api, 'get').mockImplementation(async (url) => ({ data: url === '/categories' || url === '/products/search' ? [] : url === '/approvers'
     ? [{ id: 8, username: 'Grace', actions: ['discount_above_limit'] }] : product }))
   const post = vi.spyOn(api, 'post').mockImplementation(async (url, body) => {
     if (url === '/approvals') return { data: { token: 'manager-token' } }
@@ -199,7 +283,7 @@ it('recovers a refused checkout, clears an invalid token and handles multiple ap
   const required = [needed('price_override', 0), needed('discount_above_limit', 0), needed('discount_above_limit', null)]
   const problem: Schemas['ApprovalProblem'] = { detail: 'Approval token no longer matches.', code: 'approval_invalid', approvals: [required[1]] }
   prepareCheckout(1, [{ product: 1, qty: '2', discount, price_override }], [{ method: 'cash', tendered: '5000', reference: '' }], '1750.00', sale_discount)
-  vi.spyOn(api, 'get').mockImplementation(async (url) => ({ data: url === '/approvers'
+  vi.spyOn(api, 'get').mockImplementation(async (url) => ({ data: url === '/categories' || url === '/products/search' ? [] : url === '/approvers'
     ? [{ id: 8, username: 'Grace', actions: ['discount_above_limit', 'price_override'] }]
     : url === '/store/payment-methods' ? [{ id: 1, type: 'cash', name: 'Cash', is_active: true }] : product }))
   let tokens = 0
@@ -262,6 +346,7 @@ it('switches tiers with F6, announces the change and shows a per-line retail fal
 
 it('shows active-tier search prices and preserves a zero wholesale price', async () => {
   vi.mocked(api.get).mockImplementation(async (url) => {
+    if (url === '/categories' || url === '/held-carts') return { data: [] }
     if (url === '/products/by-barcode') throw new AxiosError('Not found', undefined, undefined, undefined, { status: 404 } as AxiosResponse)
     return { data: [{ ...product, wholesale_price: '0.00' }, { ...product, id: 2, name: 'Retail-only milk' }] }
   })
@@ -281,7 +366,7 @@ it('shows active-tier search prices and preserves a zero wholesale price', async
 it('rechecks an existing discount when switching tiers and removes the prompt when retail needs no approval', async () => {
   const needed: Schemas['NeededApproval'] = { action: 'discount_above_limit', line: 0, product: 1, qty: '1', sale_total: null, price_tier: 'wholesale' }
   const problem: Schemas['ApprovalProblem'] = { code: 'approval_required', detail: 'Wholesale discount needs manager approval.', approvals: [needed] }
-  vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/approvers' ? [] : product }))
+  vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/categories' || url === '/products/search' ? [] : url === '/approvers' ? [] : product }))
   vi.spyOn(api, 'post').mockImplementation(async (_url, body) => {
     const request = body as Schemas['QuoteRequest']
     if (request.price_tier === 'wholesale' && request.lines[0].discount) {
@@ -314,7 +399,7 @@ it('restores a held wholesale tier, uses its list price for adjustments and rese
   const wholesaleQuote: Schemas['Quote'] = { ...resumedFixture.quote, price_tier: 'wholesale',
     lines: resumedFixture.quote.lines.map((line) => ({ ...line, price_tier: 'wholesale', list_price: '1000.00', unit_price: '1000.00' })) }
   const resumed = { ...resumedFixture, quote: wholesaleQuote }
-  vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/held-carts' ? [{ ...heldFixture, price_tier: 'wholesale' }]
+  vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/categories' || url === '/products/search' ? [] : url === '/held-carts' ? [{ ...heldFixture, price_tier: 'wholesale' }]
     : url.endsWith('/receipt') ? receiptFixture : [{ id: 1, type: 'cash', name: 'Cash', is_active: true }] }))
   const post = vi.spyOn(api, 'post').mockImplementation(async (url, body) => ({ data: url.endsWith('/resume') ? resumed
     : url === '/cart/quote' ? { ...wholesaleQuote, price_tier: (body as Schemas['QuoteRequest']).price_tier } : { ...sale, price_tier: 'wholesale' } }))
@@ -440,7 +525,7 @@ it('shows server payment errors on their fields without blocking non-cash overpa
 })
 
 it('offers only active methods when listing succeeds', async () => {
-  vi.spyOn(api, 'get').mockImplementation(async (url) => ({ data: url === '/store/payment-methods'
+  vi.spyOn(api, 'get').mockImplementation(async (url) => ({ data: url === '/categories' || url === '/products/search' ? [] : url === '/store/payment-methods'
     ? [{ id: 1, type: 'cash', name: 'Cash', is_active: true }, { id: 2, type: 'card', name: 'Card', is_active: false }] : product }))
   vi.spyOn(api, 'post').mockResolvedValue({ data: quote })
   renderPOS()
@@ -499,6 +584,7 @@ it('shows server buyer field errors inline and reopens the optional section', as
 
 it('offers a method-query retry when listing methods fails', async () => {
   vi.spyOn(api, 'get').mockImplementation(async (url) => {
+    if (url === '/categories' || url === '/products/search') return { data: [] }
     if (url === '/store/payment-methods') throw new AxiosError('Server failure', undefined, undefined, undefined, { status: 500 } as AxiosResponse)
     return { data: product }
   })

@@ -1,6 +1,7 @@
 import type { Schemas } from '../../lib/api'
 
-export type SellProduct = Schemas['ProductSearchResult']
+// Optional until the photo contract in mwitax/pos#44 lands.
+export type SellProduct = Schemas['ProductSearchResult'] & { image?: string | null }
 export type PriceTier = Schemas['PriceTierEnum']
 type ProductSnapshot = Omit<SellProduct, 'retail_price' | 'wholesale_price'> & { retail_price: string | null; wholesale_price: string | null | undefined }
 export type CartLine = Schemas['CartLineIn'] & { snapshot: ProductSnapshot }
