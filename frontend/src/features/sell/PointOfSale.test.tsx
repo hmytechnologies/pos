@@ -74,11 +74,11 @@ it('scans, quotes string quantities, and leaves Delete working in quantity input
   fireEvent.change(search, { target: { value: '12345678' } })
   fireEvent.submit(search.closest('form')!)
   const quantity = await screen.findByLabelText('Quantity for Fresh milk')
-  await waitFor(() => expect(post).toHaveBeenCalledWith('/cart/quote', { lines: [{ product: 1, qty: '1' }] }, expect.anything()))
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/cart/quote', { lines: [{ product: 1, qty: '1' }], price_tier: 'retail' }, expect.anything()))
   fireEvent.keyDown(quantity, { key: 'Delete' })
   expect(screen.getByLabelText('Quantity for Fresh milk')).toBeDefined()
   fireEvent.change(quantity, { target: { value: '2' } })
-  await waitFor(() => expect(post).toHaveBeenCalledWith('/cart/quote', { lines: [{ product: 1, qty: '2' }] }, expect.anything()))
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/cart/quote', { lines: [{ product: 1, qty: '2' }], price_tier: 'retail' }, expect.anything()))
   expect(within(screen.getByRole('list', { name: 'Cart' })).getByText('TZS 2,300')).toBeDefined()
   expect(document.activeElement).toBe(search)
 })
@@ -130,7 +130,7 @@ it('resumes valid whole-unit quantities, requotes, announces and restores scanne
   expect(screen.getByText('Sale #7 resumed at current prices and tax rates.')).toBeDefined()
   await waitFor(() => expect(screen.getByRole('button', { name: 'Pay (F9)' }).hasAttribute('disabled')).toBe(false))
   expect(document.activeElement).toBe(screen.getByLabelText('Scan or search products'))
-  expect(post).toHaveBeenCalledWith('/cart/quote', { lines: [{ product: 1, qty: '2' }] }, expect.anything())
+  expect(post).toHaveBeenCalledWith('/cart/quote', { lines: [{ product: 1, qty: '2' }], price_tier: 'retail' }, expect.anything())
   expect(sessionStorage.getItem('pos.checkout')).toBeNull()
 })
 
@@ -163,7 +163,7 @@ it('opens the server-required PIN prompt, requotes with the token and drops it w
   fireEvent.submit(within(dialog).getByRole('button', { name: 'Approve change' }).closest('form')!)
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(await screen.findByText('TZS 2,070')).toBeDefined()
-  expect(post).toHaveBeenCalledWith('/cart/quote', { lines: [{ product: 1, qty: '1', discount: { kind: 'percent', value: '10', reason: 'Damaged packaging', approval: 'manager-token' } }] }, expect.anything())
+  expect(post).toHaveBeenCalledWith('/cart/quote', { lines: [{ product: 1, qty: '1', discount: { kind: 'percent', value: '10', reason: 'Damaged packaging', approval: 'manager-token' } }], price_tier: 'retail' }, expect.anything())
   fireEvent.change(screen.getByLabelText('Quantity for Fresh milk'), { target: { value: '2' } })
   expect(await screen.findByRole('dialog', { name: 'Manager approval' })).toBeDefined()
   expect(get).toHaveBeenCalledWith('/approvers')
@@ -231,7 +231,107 @@ it('recovers a refused checkout, clears an invalid token and handles multiple ap
   const quoted = post.mock.calls.filter(([url]) => url === '/cart/quote').map(([, body]) => body as Schemas['QuoteRequest'])
   expect(quoted.some((request) => request.lines[0].discount?.approval === '')).toBe(true)
   expect(quoted.at(-1)).toEqual({ lines: [{ product: 1, qty: '2', discount: { ...discount, approval: 'token-2' }, price_override: { ...price_override, approval: 'token-1' } }],
-    sale_discount: { ...sale_discount, approval: 'token-3' } })
+    price_tier: 'retail', sale_discount: { ...sale_discount, approval: 'token-3' } })
+  fireEvent.keyDown(window, { key: 'F6' })
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/cart/quote', {
+    price_tier: 'wholesale', lines: [{ product: 1, qty: '2', discount: { ...discount, approval: '' }, price_override: { ...price_override, approval: '' } }],
+    sale_discount: { ...sale_discount, approval: '' },
+  }, expect.anything()))
+})
+
+it('switches tiers with F6, announces the change and shows a per-line retail fallback', async () => {
+  const post = vi.spyOn(api, 'post').mockImplementation(async (_url, body) => {
+    const request = body as Schemas['QuoteRequest']
+    return { data: { ...quote, price_tier: request.price_tier, lines: [{ ...quote.lines[0], falls_back: request.price_tier === 'wholesale' }] } }
+  })
+  renderPOS()
+  const search = screen.getByLabelText('Scan or search products')
+  fireEvent.change(search, { target: { value: '12345678' } })
+  fireEvent.submit(search.closest('form')!)
+  await screen.findByLabelText('Quantity for Fresh milk')
+  fireEvent.keyDown(search, { key: 'F6' })
+  await screen.findByText('Retail price applied')
+  expect((screen.getByRole('radio', { name: 'Wholesale' }) as HTMLInputElement).checked).toBe(true)
+  expect(screen.getByText(/Wholesale pricing selected/).getAttribute('role')).toBe('status')
+  expect(post).toHaveBeenCalledWith('/cart/quote', { lines: [{ product: 1, qty: '1' }], price_tier: 'wholesale' }, expect.anything())
+  fireEvent.click(screen.getByRole('button', { name: 'New sale' }))
+  expect((screen.getByRole('radio', { name: 'Retail' }) as HTMLInputElement).checked).toBe(true)
+  expect(screen.queryByText('Retail price applied')).toBeNull()
+})
+
+it('shows active-tier search prices and preserves a zero wholesale price', async () => {
+  vi.mocked(api.get).mockImplementation(async (url) => {
+    if (url === '/products/by-barcode') throw new AxiosError('Not found', undefined, undefined, undefined, { status: 404 } as AxiosResponse)
+    return { data: [{ ...product, wholesale_price: '0.00' }, { ...product, id: 2, name: 'Retail-only milk' }] }
+  })
+  renderPOS()
+  fireEvent.click(screen.getByRole('radio', { name: 'Wholesale' }))
+  const search = screen.getByLabelText('Scan or search products')
+  fireEvent.change(search, { target: { value: 'Milk' } })
+  fireEvent.submit(search.closest('form')!)
+  const results = await screen.findByRole('list', { name: 'Product results' })
+  expect(within(results).getByText('TZS 0')).toBeDefined()
+  expect(within(results).getByText('Retail price · no wholesale price')).toBeDefined()
+  fireEvent.click(screen.getByRole('radio', { name: 'Retail' }))
+  expect(within(results).getAllByText('TZS 1,150')).toHaveLength(2)
+  expect(within(results).queryByText('Retail price · no wholesale price')).toBeNull()
+})
+
+it('rechecks an existing discount when switching tiers and removes the prompt when retail needs no approval', async () => {
+  const needed: Schemas['NeededApproval'] = { action: 'discount_above_limit', line: 0, product: 1, qty: '1', sale_total: null, price_tier: 'wholesale' }
+  const problem: Schemas['ApprovalProblem'] = { code: 'approval_required', detail: 'Wholesale discount needs manager approval.', approvals: [needed] }
+  vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/approvers' ? [] : product }))
+  vi.spyOn(api, 'post').mockImplementation(async (_url, body) => {
+    const request = body as Schemas['QuoteRequest']
+    if (request.price_tier === 'wholesale' && request.lines[0].discount) {
+      throw new AxiosError('Approval', undefined, undefined, undefined, { status: 403, data: problem } as AxiosResponse)
+    }
+    return { data: { ...quote, price_tier: request.price_tier } }
+  })
+  renderPOS()
+  const search = screen.getByLabelText('Scan or search products')
+  fireEvent.change(search, { target: { value: '12345678' } })
+  fireEvent.submit(search.closest('form')!)
+  await screen.findByLabelText('Quantity for Fresh milk')
+  fireEvent.click(screen.getByRole('button', { name: 'Discount for Fresh milk' }))
+  fireEvent.change(screen.getByLabelText('Discount type'), { target: { value: 'amount' } })
+  fireEvent.change(screen.getByLabelText('Discount value'), { target: { value: '200' } })
+  fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Damaged packaging' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Apply changes' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Pay (F9)' }).hasAttribute('disabled')).toBe(false))
+  fireEvent.click(screen.getByRole('radio', { name: 'Wholesale' }))
+  const approval = await screen.findByRole('dialog', { name: 'Manager approval' })
+  expect(within(approval).getByText(problem.detail)).toBeDefined()
+  expect(screen.getByRole('button', { name: 'Pay (F9)' }).hasAttribute('disabled')).toBe(true)
+  fireEvent.click(within(approval).getByRole('button', { name: 'Cancel' }))
+  fireEvent.click(screen.getByRole('radio', { name: 'Retail' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Pay (F9)' }).hasAttribute('disabled')).toBe(false))
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('restores a held wholesale tier, uses its list price for adjustments and resets after checkout', async () => {
+  const wholesaleQuote: Schemas['Quote'] = { ...resumedFixture.quote, price_tier: 'wholesale',
+    lines: resumedFixture.quote.lines.map((line) => ({ ...line, price_tier: 'wholesale', list_price: '1000.00', unit_price: '1000.00' })) }
+  const resumed = { ...resumedFixture, quote: wholesaleQuote }
+  vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/held-carts' ? [{ ...heldFixture, price_tier: 'wholesale' }]
+    : url.endsWith('/receipt') ? receiptFixture : [{ id: 1, type: 'cash', name: 'Cash', is_active: true }] }))
+  const post = vi.spyOn(api, 'post').mockImplementation(async (url, body) => ({ data: url.endsWith('/resume') ? resumed
+    : url === '/cart/quote' ? { ...wholesaleQuote, price_tier: (body as Schemas['QuoteRequest']).price_tier } : { ...sale, price_tier: 'wholesale' } }))
+  renderPOS()
+  fireEvent.click(screen.getByRole('button', { name: /^Held sales/ }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Resume held sale 7' }))
+  await screen.findByLabelText('Quantity for Fresh milk')
+  expect((screen.getByRole('radio', { name: 'Wholesale' }) as HTMLInputElement).checked).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Price override for Fresh milk' }))
+  expect(screen.getByText('Wholesale list price TZS 1,000')).toBeDefined()
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Pay (F9)' }).hasAttribute('disabled')).toBe(false))
+  fireEvent.click(screen.getByRole('button', { name: 'Pay (F9)' }))
+  fireEvent.change(screen.getByLabelText('Cash received (TZS)'), { target: { value: '5000' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Complete sale (Enter)' }))
+  await screen.findByRole('heading', { name: 'Sale complete' })
+  expect(post).toHaveBeenCalledWith('/sales/checkout', expect.objectContaining({ price_tier: 'wholesale' }))
+  expect((screen.getByRole('radio', { name: 'Retail', hidden: true }) as HTMLInputElement).checked).toBe(true)
 })
 
 it('automatically prints once, offers manual printing, and preserves New sale focus', async () => {
@@ -443,14 +543,14 @@ it('resumes an interrupted payment after reload without reconstructing or changi
     { method: 'mobile_money', tendered: '1000', reference: 'MP123' },
     { method: 'cash', tendered: '5000', reference: '' },
   ]
-  const pending = prepareCheckout(1, [{ product: 1, qty: '2' }], payments, '2300.00')
-  const post = vi.spyOn(api, 'post').mockResolvedValue({ data: sale })
+  const pending = prepareCheckout(1, [{ product: 1, qty: '2' }], payments, '2300.00', null, undefined, 'wholesale')
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { ...sale, price_tier: 'wholesale' } })
   renderPOS()
   expect(screen.getByRole('heading', { name: 'Finish the last payment' })).toBeDefined()
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Retry' }))
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
   expect(await screen.findByText('ZNZ1-000001')).toBeDefined()
-  expect(post).toHaveBeenCalledWith('/sales/checkout', expect.objectContaining({ idempotency_key: pending.key, lines: pending.lines, payments }))
+  expect(post).toHaveBeenCalledWith('/sales/checkout', expect.objectContaining({ idempotency_key: pending.key, lines: pending.lines, payments, price_tier: 'wholesale' }))
 })
 
 it('names products in nested stock errors and lets the cashier correct the cart', async () => {

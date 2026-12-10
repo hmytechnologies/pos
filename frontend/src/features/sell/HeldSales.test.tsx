@@ -8,6 +8,8 @@ import { HeldSales } from './HeldSales'
 import { heldFixture, heldProduct, resumedFixture } from './held.fixture'
 import { prepareCheckout } from './pendingCheckout'
 import type { CartLine } from './cart'
+import { cartLines } from './cart'
+import { quoteQuery } from './api'
 
 const cashier: Schemas['SessionUser'] = { id: 2, username: 'cashier', permissions: [], role: 'cashier', has_pin: false }
 const cart: CartLine[] = [{ product: 1, qty: '2', snapshot: heldProduct }]
@@ -28,7 +30,7 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); sessionSt
 function show(overrides: Partial<Parameters<typeof HeldSales>[0]> = {}) {
   const callbacks = { onBusy: vi.fn(), onHeld: vi.fn(), onResumed: vi.fn(), onNotice: vi.fn(), focusSearch: vi.fn() }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
-  const props = { cart: [], saleDiscount: null, user: cashier, session: 1, blocked: false,
+  const props = { cart: [], saleDiscount: null, priceTier: 'retail' as const, user: cashier, session: 1, blocked: false,
     holdRef: createRef<HTMLButtonElement>(), ...callbacks, ...overrides }
   render(<QueryClientProvider client={client}><HeldSales {...props} /></QueryClientProvider>)
   return { ...callbacks, props, client }
@@ -93,6 +95,22 @@ it('keeps the cart on hold errors and displays server detail', async () => {
   expect(callbacks.onBusy).toHaveBeenLastCalledWith(false)
 })
 
+it('holds the active wholesale tier and caches a resumed quote under that tier', async () => {
+  const resumed = { ...resumedFixture, quote: { ...resumedFixture.quote, price_tier: 'wholesale' as const } }
+  const post = vi.spyOn(api, 'post').mockImplementation(async (url) => ({ data: url === '/held-carts' ? { ...heldFixture, price_tier: 'wholesale' } : resumed }))
+  const callbacks = show({ cart, priceTier: 'wholesale' })
+  fireEvent.click(screen.getByRole('button', { name: 'Hold sale (F8)' }))
+  await waitFor(() => expect(callbacks.onHeld).toHaveBeenCalled())
+  expect(post).toHaveBeenCalledWith('/held-carts', { lines: [{ product: 1, qty: '2' }], price_tier: 'wholesale' })
+  cleanup()
+  const empty = show({ priceTier: 'retail' })
+  empty.client.setQueryDefaults(['cart', 'quote'], { gcTime: Infinity })
+  fireEvent.click(await openList())
+  await waitFor(() => expect(empty.onResumed).toHaveBeenCalled())
+  expect(empty.client.getQueryData(quoteQuery(cartLines(cart), null, 'wholesale').queryKey)).toEqual(resumed.quote)
+  expect(empty.client.getQueryData(quoteQuery(cartLines(cart), null, 'retail').queryKey)).toBeUndefined()
+})
+
 it('shows EAT time, cashier, line count and held total, including earlier days', async () => {
   show()
   await openList()
@@ -117,7 +135,7 @@ it('allows resume_held users to see other cashiers and resumes with current quot
   const post = vi.spyOn(api, 'post').mockResolvedValue({ data: resumedFixture })
   const callbacks = show({ user: { ...cashier, permissions: ['resume_held'] } })
   fireEvent.click(await openList())
-  await waitFor(() => expect(callbacks.onResumed).toHaveBeenCalledWith(cart, resumedFixture))
+  await waitFor(() => expect(callbacks.onResumed).toHaveBeenCalledWith([{ ...cart[0], snapshot: { ...heldProduct, wholesale_price: undefined } }], resumedFixture))
   expect(post).toHaveBeenCalledWith('/held-carts/7/resume')
   expect(screen.getByRole('button', { name: /^Held sales/ }).getAttribute('aria-expanded')).toBe('false')
 })

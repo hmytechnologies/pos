@@ -1,9 +1,10 @@
 import type { Schemas } from '../../lib/api'
 import { BUYER_ID_LABELS, EMPTY_BUYER, type Buyer } from './buyer'
+import type { PriceTier } from './cart'
 
 const storageKey = 'pos.checkout'
 type Lines = Pick<Schemas['CheckoutRequest'], 'lines'>['lines']
-export type PendingCheckout = Buyer & { key: string; session: number; lines: Lines; payments: Schemas['PaymentIn'][]; expected_total: string; sale_discount?: Schemas['DiscountIn'] | null }
+export type PendingCheckout = Buyer & { key: string; session: number; lines: Lines; payments: Schemas['PaymentIn'][]; expected_total: string; price_tier: PriceTier; sale_discount?: Schemas['DiscountIn'] | null }
 const decimal = /^\d{1,12}(?:\.\d{1,2})?$/
 
 function validDiscount(value: unknown): boolean {
@@ -22,12 +23,14 @@ function validOverride(value: unknown): boolean {
 export function readPendingCheckout(session: number): PendingCheckout | null {
   try {
     const value = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null')
+    if (value && !('price_tier' in value)) value.price_tier = 'retail'
     if (value && !('buyer_name' in value) && !('buyer_id_type' in value) && !('buyer_id_number' in value)) Object.assign(value, EMPTY_BUYER)
     if (value && !value.payments && typeof value.tendered === 'string' && decimal.test(value.tendered)) {
       value.payments = [{ method: 'cash', tendered: value.tendered, reference: '' }]
       delete value.tendered
     }
     if (value && value.session === session && typeof value.key === 'string'
+      && (value.price_tier === 'retail' || value.price_tier === 'wholesale')
       && /^[0-9a-f-]{36}$/i.test(value.key)
       && Array.isArray(value.payments) && value.payments.length > 0
       && value.payments.every((payment: Partial<Schemas['PaymentIn']> | null) => payment
@@ -54,13 +57,14 @@ export function readPendingCheckout(session: number): PendingCheckout | null {
   return null
 }
 
-export function prepareCheckout(session: number, lines: Lines, payments: Schemas['PaymentIn'][], expected_total: string, sale_discount?: Schemas['DiscountIn'] | null, buyer: Buyer = EMPTY_BUYER): PendingCheckout {
+export function prepareCheckout(session: number, lines: Lines, payments: Schemas['PaymentIn'][], expected_total: string, sale_discount?: Schemas['DiscountIn'] | null, buyer: Buyer = EMPTY_BUYER, price_tier: PriceTier = 'retail'): PendingCheckout {
   const previous = readPendingCheckout(session)
   if (previous && JSON.stringify(previous.lines) === JSON.stringify(lines)
+    && previous.price_tier === price_tier
     && JSON.stringify(previous.payments) === JSON.stringify(payments) && previous.expected_total === expected_total
     && previous.buyer_name === buyer.buyer_name && previous.buyer_id_type === buyer.buyer_id_type && previous.buyer_id_number === buyer.buyer_id_number
     && JSON.stringify(previous.sale_discount ?? null) === JSON.stringify(sale_discount ?? null)) return previous
-  const pending = { key: crypto.randomUUID(), session, lines, payments, expected_total,
+  const pending = { key: crypto.randomUUID(), session, lines, payments, expected_total, price_tier,
     buyer_name: buyer.buyer_name, buyer_id_type: buyer.buyer_id_type, buyer_id_number: buyer.buyer_id_number,
     ...(sale_discount ? { sale_discount } : {}) }
   sessionStorage.setItem(storageKey, JSON.stringify(pending))
@@ -72,7 +76,7 @@ export function clearPendingCheckout() {
 }
 
 export function checkoutRequest(pending: PendingCheckout): Schemas['CheckoutRequest'] {
-  return { idempotency_key: pending.key, lines: pending.lines, payments: pending.payments, expected_total: pending.expected_total, price_tier: 'retail',
+  return { idempotency_key: pending.key, lines: pending.lines, payments: pending.payments, expected_total: pending.expected_total, price_tier: pending.price_tier,
     buyer_name: pending.buyer_name, buyer_id_type: pending.buyer_id_type, buyer_id_number: pending.buyer_id_number,
     ...(pending.sale_discount ? { sale_discount: pending.sale_discount } : {}) }
 }

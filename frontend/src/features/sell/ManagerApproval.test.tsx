@@ -78,11 +78,21 @@ it('only offers approvers allowed for the needed action and sends the exact disc
   await enterPin()
   expect(screen.queryByRole('option', { name: 'price-manager' })).toBeNull()
   await waitFor(() => expect(approved).toHaveBeenCalledWith('new-token'))
-  expect(post).toHaveBeenCalledWith('/approvals', { pin: '1234', approver: 2, action: 'discount_above_limit', product: 7, qty: '2.500',
+  expect(post).toHaveBeenCalledWith('/approvals', { pin: '1234', approver: 2, action: 'discount_above_limit', product: 7, qty: '2.500', price_tier: null,
     discount: { kind: 'percent', value: '10', reason: 'Damaged packaging' } })
   expect((screen.getByLabelText('Manager PIN') as HTMLInputElement).value).toBe('')
   expect(screen.getByLabelText('Manager PIN').getAttribute('type')).toBe('password')
   expect(screen.getByLabelText('Manager PIN').getAttribute('autocomplete')).toBe('off')
+})
+
+it('forwards the exact server tier for discount and price approvals, including a null sale tier', () => {
+  for (const price_tier of ['retail', 'wholesale', null] as const) {
+    expect(approvalPayload({ ...needed, price_tier }, lines).price_tier).toBe(price_tier)
+    expect(approvalPayload({ ...needed, price_tier, action: 'price_override' }, [{
+      ...lines[0], price_override: { unit_price: '1000', reason: 'Match price', approval: '' },
+    }]).price_tier).toBe(price_tier)
+    expect(approvalPayload({ ...needed, price_tier, line: null }, [], lines[0].discount).price_tier).toBe(price_tier)
+  }
 })
 
 it('shows a wrong PIN verbatim and allows retry, then shows the Retry-After lockout deadline', async () => {
@@ -103,10 +113,10 @@ it('shows a wrong PIN verbatim and allows retry, then shows the Retry-After lock
 
 it('builds sale and override approvals without leaking existing tokens', () => {
   expect(approvalPayload({ ...needed, line: null, product: null, qty: null, sale_total: '50000.00' }, lines, discount)).toEqual({
-    action: 'discount_above_limit', sale_total: '50000.00', discount: { kind: 'percent', value: '10', reason: 'Damaged packaging' },
+    action: 'discount_above_limit', price_tier: null, sale_total: '50000.00', discount: { kind: 'percent', value: '10', reason: 'Damaged packaging' },
   })
   expect(approvalPayload({ ...needed, action: 'price_override' }, [{ ...lines[0], price_override: { unit_price: '9000.00', reason: 'Match price', approval: 'old' } }])).toEqual({
-    action: 'price_override', product: 7, qty: '2.500', price_override: { unit_price: '9000.00', reason: 'Match price' },
+    action: 'price_override', price_tier: null, product: 7, qty: '2.500', price_override: { unit_price: '9000.00', reason: 'Match price' },
   })
   expect(() => approvalPayload(needed, [])).toThrow(/changed/)
   expect(approvalProblem(httpError(403, problem))).toEqual(problem)

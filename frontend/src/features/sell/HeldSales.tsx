@@ -8,14 +8,15 @@ import { formatDateTime, formatTZS } from '../../lib/format'
 import type { SessionUser } from '../auth/api'
 import { can } from '../auth/permissions'
 import { formatQty } from '../stock/format'
-import { cartLines, type CartLine } from './cart'
+import { cartLines, type CartLine, type PriceTier } from './cart'
 import { quoteQuery } from './api'
 import { heldCartLines, heldCartsQuery, isEarlierEATDay } from './held'
 import { readPendingCheckout } from './pendingCheckout'
 
-export function HeldSales({ cart, saleDiscount, user, session, blocked, holdRef, onBusy, onHeld, onResumed, onNotice, focusSearch }: {
+export function HeldSales({ cart, saleDiscount, priceTier, user, session, blocked, holdRef, onBusy, onHeld, onResumed, onNotice, focusSearch }: {
   cart: CartLine[]
   saleDiscount: Schemas['DiscountIn'] | null
+  priceTier: PriceTier
   user: SessionUser
   session: number
   blocked: boolean
@@ -70,7 +71,7 @@ export function HeldSales({ cart, saleDiscount, user, session, blocked, holdRef,
     try {
       if (action === 'hold') {
         const saved = (await api.post<Schemas['HeldCart']>('/held-carts', {
-          lines: cart.map(({ product, qty }) => ({ product, qty })), price_tier: 'retail',
+          lines: cart.map(({ product, qty }) => ({ product, qty })), price_tier: priceTier,
         } satisfies Schemas['HoldRequest'])).data
         setDropped([])
         setOpen(true)
@@ -82,7 +83,7 @@ export function HeldSales({ cart, saleDiscount, user, session, blocked, holdRef,
       } else {
         const resumed = (await api.post<Schemas['ResumedCart']>(`/held-carts/${item!.id}/resume`)).data
         const restored = heldCartLines(resumed.quote)
-        client.setQueryData(quoteQuery(cartLines(restored)).queryKey, resumed.quote)
+        client.setQueryData(quoteQuery(cartLines(restored), null, resumed.quote.price_tier).queryKey, resumed.quote)
         setDropped(resumed.dropped)
         setOpen(false)
         onResumed(restored, resumed)
@@ -138,7 +139,7 @@ export function HeldSales({ cart, saleDiscount, user, session, blocked, holdRef,
           <tbody>{carts.map((item) => <tr key={item.id}>
             <td data-label="Sale / held at (EAT)"><strong>#{item.id}</strong><time dateTime={item.created_at}>{formatDateTime(item.created_at)} EAT</time>{isEarlierEATDay(item.created_at) && <span className="held-earlier">Earlier day</span>}</td>
             <td data-label="Cashier">{item.user_username}</td>
-            <td data-label="Items">{item.item_count} {item.item_count === 1 ? 'item' : 'items'}</td>
+            <td data-label="Items">{item.item_count} {item.item_count === 1 ? 'item' : 'items'}<span className="held-tier">{item.price_tier === 'wholesale' ? 'Wholesale' : 'Retail'}</span></td>
             <td data-label="Held total" className="held-amount">{formatTZS(item.total)}</td>
             <td className="held-actions"><button type="button" className={buttonClass} disabled={unavailable || cart.length > 0} aria-label={`Resume held sale ${item.id}`} onClick={() => void mutate('resume', item)}>Resume</button>
               {can(user, 'approve') && isEarlierEATDay(item.created_at) && <button type="button" className={`${buttonClass} held-delete`} disabled={unavailable} aria-label={`Delete held sale ${item.id}`} onClick={() => setConfirmation(item)}>Delete</button>}

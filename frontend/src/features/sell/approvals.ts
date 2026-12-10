@@ -41,12 +41,12 @@ export function approvalPayload(needed: Schemas['NeededApproval'], lines: Schema
   const line = needed.line === null ? undefined : lines[needed.line]
   if (needed.action === 'price_override') {
     if (!line?.price_override) throw new Error('The item changed. Cancel and retry the quote.')
-    return { action: needed.action, product: line.product, qty: line.qty,
+    return { action: needed.action, product: line.product, qty: line.qty, price_tier: needed.price_tier,
       price_override: { unit_price: line.price_override.unit_price, reason: line.price_override.reason } }
   }
   const discount = needed.line === null ? saleDiscount : line?.discount
   if (!discount) throw new Error('The discount changed. Cancel and retry the quote.')
-  return { action: needed.action, ...(needed.line === null ? { sale_total: needed.sale_total } : { product: line!.product, qty: line!.qty }),
+  return { action: needed.action, price_tier: needed.price_tier, ...(needed.line === null ? { sale_total: needed.sale_total } : { product: line!.product, qty: line!.qty }),
     discount: { kind: discount.kind, value: discount.value, reason: discount.reason ?? '' } }
 }
 

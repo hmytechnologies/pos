@@ -16,7 +16,7 @@ it('compares calendar days in EAT, including the midnight UTC boundary', () => {
 it('rebuilds till lines from the resume quote alone, with exact quantities', () => {
   const get = vi.spyOn(api, 'get')
   const lines = heldCartLines(resumedFixture.quote)
-  expect(lines).toEqual([{ product: 1, qty: '2', snapshot: heldProduct }])
+  expect(lines).toEqual([{ product: 1, qty: '2', snapshot: { ...heldProduct, wholesale_price: undefined } }])
   expect(validQty(lines[0].qty, lines[0].snapshot.allows_fraction)).toBe(true)
   const fractional = { ...resumedFixture.quote, lines: [{ ...resumedFixture.quote.lines[0], allows_fraction: true, qty: '0.125' }] }
   expect(heldCartLines(fractional)[0].qty).toBe('0.125')

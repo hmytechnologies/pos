@@ -8,7 +8,7 @@ import { api, apiErrors, type Schemas } from '../../lib/api'
 import { formatTZS } from '../../lib/format'
 import { formatQty } from '../stock/format'
 import { quoteQuery } from './api'
-import { cartLines, cartReducer, quotedSnapshot, validQty, withoutApproval, type CartAction, type SellProduct } from './cart'
+import { cartLines, cartReducer, quotedSnapshot, tierPrice, validQty, withoutApproval, type CartAction, type PriceTier, type SellProduct } from './cart'
 import { Checkout } from './Checkout'
 import { clearPendingCheckout, readPendingCheckout } from './pendingCheckout'
 import { EMPTY_BUYER, type Buyer } from './buyer'
@@ -42,6 +42,8 @@ export function QuoteTotals({ quote, updating = false, canPay = false, onPay }: 
 export function PointOfSale({ session, user }: { session: Schemas['RegisterSession']; user: SessionUser }) {
   const [cart, dispatch] = useReducer(cartReducer, [])
   const [recovery, setRecovery] = useState(() => readPendingCheckout(session.id))
+  const [priceTier, setPriceTier] = useState<PriceTier>(recovery?.price_tier ?? 'retail')
+  const [tierNotice, setTierNotice] = useState('')
   const [checkoutBuyer, setCheckoutBuyer] = useState<Buyer>(EMPTY_BUYER)
   const [paying, setPaying] = useState(Boolean(recovery))
   const [search, setSearch] = useState('')
@@ -57,13 +59,14 @@ export function PointOfSale({ session, user }: { session: Schemas['RegisterSessi
   const [checkoutProblem, setCheckoutProblem] = useState<Schemas['ApprovalProblem'] | null>(null)
   const [heldBusy, setHeldBusy] = useState(false)
   const holdButton = useRef<HTMLButtonElement>(null)
+  const tierControl = useRef<HTMLFieldSetElement>(null)
   const searchInput = useRef<HTMLInputElement>(null)
   const quantityInputs = useRef(new Map<number, HTMLInputElement>())
   const searchVersion = useRef(0)
   const valid = cart.every((line) => validQty(line.qty, line.snapshot.allows_fraction))
   const lines = recovery?.lines ?? cartLines(cart)
   const activeSaleDiscount = recovery?.sale_discount ?? saleDiscount
-  const quote = useQuery({ ...quoteQuery(lines, activeSaleDiscount), enabled: cart.length > 0 && valid && !recovery })
+  const quote = useQuery({ ...quoteQuery(lines, activeSaleDiscount, priceTier), enabled: cart.length > 0 && valid && !recovery })
   const problem = checkoutProblem ?? (quote.isError ? approvalProblem(quote.error) : null)
   const problemSource = checkoutProblem ?? quote.error
   const needed = problem?.approvals[0]
@@ -77,7 +80,7 @@ export function PointOfSale({ session, user }: { session: Schemas['RegisterSessi
   const errorPrefix = target?.product === null ? 'sale_discount' : `lines.${targetIndex}`
   const adjustmentErrors = Object.fromEntries(Object.entries(quoteErrors?.fields ?? {}).filter(([key]) => key === errorPrefix || key.startsWith(`${errorPrefix}.`))
     .map(([key, value]) => [target?.product === null ? `discount${key.slice(errorPrefix.length)}` : key.slice(errorPrefix.length + 1), value]))
-  const totals = cart.length ? quote.data : undefined
+  const totals = cart.length && quote.data?.price_tier === priceTier ? quote.data : undefined
   const canPay = cart.length > 0 && valid && !searching && !heldBusy && quote.isSuccess && !quote.isFetching && !quote.isPlaceholderData
 
   function changeCart(action: CartAction) {
@@ -87,6 +90,13 @@ export function PointOfSale({ session, user }: { session: Schemas['RegisterSessi
       setCheckoutProblem(null)
       setDismissedError(null)
     }
+  }
+
+  function changeTier(tier: PriceTier) {
+    if (tier === priceTier) return
+    setPriceTier(tier)
+    changeCart({ type: 'tier' })
+    setTierNotice(`${tier === 'wholesale' ? 'Wholesale' : 'Retail'} pricing selected. Item prices and discount limits will be rechecked.`)
   }
 
   function cancelApproval() {
@@ -112,6 +122,8 @@ export function PointOfSale({ session, user }: { session: Schemas['RegisterSessi
     clearPendingCheckout()
     changeCart({ type: 'clear' })
     setSaleDiscount(null)
+    setPriceTier('retail')
+    setTierNotice('Retail pricing selected. New sale started.')
     setSelected(undefined)
     setResults([])
     setResultTerm('')
@@ -213,6 +225,9 @@ export function PointOfSale({ session, user }: { session: Schemas['RegisterSessi
         setSearchError('')
         setMessage('')
         searchInput.current?.focus()
+      } else if (event.key === 'F6') {
+        event.preventDefault()
+        if (!event.repeat) tierControl.current?.querySelector<HTMLInputElement>('input:not(:checked)')?.click()
       } else if (event.key === 'F8') {
         event.preventDefault()
         if (!event.repeat) holdButton.current?.click()
@@ -232,17 +247,20 @@ export function PointOfSale({ session, user }: { session: Schemas['RegisterSessi
         <div className="flex flex-wrap gap-2" inert={heldBusy}>
           <Link className={buttonClass} to="/register/x-report">X-report</Link>
           <Link className={buttonClass} to="/register/close">Close register</Link>
-          <button className={buttonClass} type="button" disabled={!cart.length} onClick={newSale}>New sale</button>
+          <button className={buttonClass} type="button" disabled={!cart.length && priceTier === 'retail'} onClick={newSale}>New sale</button>
         </div>
       </div>
-      <HeldSales cart={cart} saleDiscount={saleDiscount} user={user} session={session.id}
+      <HeldSales cart={cart} saleDiscount={saleDiscount} priceTier={priceTier} user={user} session={session.id}
         blocked={paying || Boolean(recovery) || searching || !valid} holdRef={holdButton} onBusy={setHeldBusy} focusSearch={focusSearch} onNotice={setMessage}
         onHeld={(held) => {
           changeCart({ type: 'clear' }); setSaleDiscount(null); setCheckoutBuyer(EMPTY_BUYER); setSelected(undefined)
+          setPriceTier('retail'); setTierNotice('Retail pricing selected. Sale held.')
           setMessage(`Sale #${held.id} held. Current sale cleared.`)
         }}
         onResumed={(restored, resumed) => {
           changeCart({ type: 'restore', lines: restored }); setSaleDiscount(null); setCheckoutBuyer(EMPTY_BUYER); setSelected(undefined)
+          setPriceTier(resumed.quote.price_tier)
+          setTierNotice(`${resumed.quote.price_tier === 'wholesale' ? 'Wholesale' : 'Retail'} pricing restored from held sale.`)
           setSearch(''); setSearchError(''); setResults([]); setResultTerm('')
           setMessage(`Sale #${resumed.id} resumed at current prices and tax rates.${resumed.dropped.length ? ` ${resumed.dropped.length} ${resumed.dropped.length === 1 ? 'item was' : 'items were'} not restored; review the notice.` : ''}`)
         }} />
@@ -264,23 +282,35 @@ export function PointOfSale({ session, user }: { session: Schemas['RegisterSessi
               <button type="button" onClick={() => { add(product); setSearch('') }} className="sell-product">
                 <strong className="sell-product-name">{product.name}</strong>
                 <span className="sell-product-sku">{product.sku} / {product.unit_code}</span>
-                <span className="sell-product-price">{formatTZS(product.retail_price)}</span>
+                <span className="sell-product-price">{formatTZS(tierPrice(product, priceTier)!)}</span>
+                {priceTier === 'wholesale' && product.wholesale_price === null && <span className="product-tier-fallback">Retail price · no wholesale price</span>}
                 <span className="sell-product-stock">{formatQty(product.stock_qty)} {product.unit_code} in stock</span>
                 <span className="sell-product-add"><Icon name="plus" className="size-4" /><span>Add to sale</span></span>
               </button>
             </li>)}
           </ul> : <div className="catalog-empty"><h2>{resultTerm ? 'No matching products' : 'Start with a scan'}</h2><p>{resultTerm ? 'Try another product name or SKU.' : 'Find a product to see its price and available stock. Added items appear in the current sale.'}</p></div>}
           <dl className="pos-shortcuts" aria-label="Keyboard shortcuts">
-            {[['F2', 'Search'], ['F4', 'Quantity'], ['Delete', 'Remove selected'], ['F8', 'Hold sale'], ['F9', 'Pay'], ['Esc', 'Clear search']].map(([key, label]) => <div key={key}><dt><kbd>{key}</kbd></dt><dd>{label}</dd></div>)}
+            {[['F2', 'Search'], ['F4', 'Quantity'], ['F6', 'Price tier'], ['Delete', 'Remove selected'], ['F8', 'Hold sale'], ['F9', 'Pay'], ['Esc', 'Clear search']].map(([key, label]) => <div key={key}><dt><kbd>{key}</kbd></dt><dd>{label}</dd></div>)}
           </dl>
         </section>
         <section className="pos-receipt" aria-labelledby="current-sale-title">
           <div className="sale-heading"><h2 id="current-sale-title">Current sale</h2><span>{cart.length} {cart.length === 1 ? 'item' : 'items'}</span></div>
+          <fieldset ref={tierControl} className="sale-tier" disabled={paying || Boolean(recovery)}>
+            <legend>Sale pricing <kbd>F6</kbd></legend>
+            <div className="tier-options">
+              {(['retail', 'wholesale'] as const).map((tier) => <label key={tier}>
+                <input type="radio" name="price-tier" value={tier} checked={priceTier === tier} onChange={() => changeTier(tier)} />
+                <span>{tier === 'retail' ? 'Retail' : 'Wholesale'}</span>
+              </label>)}
+            </div>
+          </fieldset>
+          <p className="sr-only" role="status" aria-atomic="true">{tierNotice}</p>
           <div className="cart-labels"><span>Item / quantity</span><span>Amount</span></div>
           <ul className="sale-lines" aria-label="Cart">
             {cart.length === 0 && <li className="cart-empty"><strong>Your cart is empty</strong><p>Scan or search to add the first item.</p></li>}
             {cart.map((line) => {
               const priced = totals?.lines.find((quoted) => quoted.product === line.product)
+              const unitPrice = priced?.unit_price ?? tierPrice(line.snapshot, priceTier)
               const invalid = !validQty(line.qty, line.snapshot.allows_fraction)
               return <li key={line.product} className={`sale-line${selected === line.product ? ' selected' : ''}`}>
                 <button type="button" className="cart-product" title={line.snapshot.sku} aria-pressed={selected === line.product} onClick={() => setSelected(line.product)}>
@@ -289,9 +319,10 @@ export function PointOfSale({ session, user }: { session: Schemas['RegisterSessi
                 <strong className="cart-amount">{priced ? formatTZS(priced.net_total) : '—'}</strong>
                 <div className="cart-quantity">
                   <label><span className="sr-only">Quantity for {line.snapshot.name}</span><input ref={(input) => { if (input) quantityInputs.current.set(line.product, input); else quantityInputs.current.delete(line.product) }} className={inputClass} inputMode={line.snapshot.allows_fraction ? 'decimal' : 'numeric'} type="text" value={line.qty} onFocus={() => setSelected(line.product)} onChange={(event) => changeCart({ type: 'qty', product: line.product, qty: event.target.value })} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); focusSearch() } }} aria-invalid={invalid} aria-describedby={invalid ? `qty-error-${line.product}` : undefined} /></label>
-                  <span>{line.snapshot.unit_code} at {formatTZS(priced?.unit_price ?? line.snapshot.retail_price)}{priced && priced.unit_price !== priced.list_price && <span className="override-label">Override (list {formatTZS(priced.list_price)})</span>}</span>
+                  <span>{line.snapshot.unit_code} at {unitPrice === null ? '—' : formatTZS(unitPrice)}{priced && priced.unit_price !== priced.list_price && <span className="override-label">Override (list {formatTZS(priced.list_price)})</span>}</span>
                 </div>
                 <button type="button" className="cart-remove" aria-label={`Remove ${line.snapshot.name}`} onClick={() => { changeCart({ type: 'remove', product: line.product }); setSelected(undefined); focusSearch() }}><Icon name="close" className="size-4" /></button>
+                {priced?.falls_back && <p className="line-tier-fallback">Retail price applied <span>No wholesale price</span></p>}
                 <div className="line-adjustments">
                   <button type="button" onClick={() => setAdjusting({ product: line.product, tab: 'discount' })} aria-label={`Discount for ${line.snapshot.name}`}>Discount</button>
                   <button type="button" onClick={() => setAdjusting({ product: line.product, tab: 'price_override' })} aria-label={`Price override for ${line.snapshot.name}`}>Price override</button>
@@ -309,7 +340,7 @@ export function PointOfSale({ session, user }: { session: Schemas['RegisterSessi
         </section>
       </div>
       {target && <AdjustmentDialog key={`${target.product}-${target.tab}-${quote.errorUpdatedAt}`} name={target.product === null ? 'Current sale' : cart.find((line) => line.product === target.product)!.snapshot.name}
-        line={cart.find((line) => line.product === target.product)} saleDiscount={saleDiscount} tab={target.tab} errors={adjustmentErrors}
+        line={cart.find((line) => line.product === target.product)} priceTier={totals?.lines.find((line) => line.product === target.product)?.price_tier ?? priceTier} listPrice={totals?.lines.find((line) => line.product === target.product)?.list_price} saleDiscount={saleDiscount} tab={target.tab} errors={adjustmentErrors}
         onCancel={() => { setAdjusting(null); setDismissedError(quote.error); focusSearch() }}
         onApply={(field, value) => {
           if (target.product === null) setSaleDiscount(value as Schemas['DiscountIn'] | null)
@@ -331,21 +362,26 @@ export function PointOfSale({ session, user }: { session: Schemas['RegisterSessi
           else dispatch({ type: 'approve', product: lines[needed.line].product, field: needed.action === 'price_override' ? 'price_override' : 'discount', token })
           setCheckoutProblem(null); setDismissedError(null)
         }} />}
-      {paying && <Checkout session={session.id} cart={cart} saleDiscount={activeSaleDiscount} total={quote.data?.total ?? recovery?.expected_total ?? ''}
+      {paying && <Checkout session={session.id} cart={cart} saleDiscount={activeSaleDiscount} priceTier={priceTier} total={quote.data?.total ?? recovery?.expected_total ?? ''}
         refreshing={quote.isFetching} quoteReady={quote.isSuccess && !quote.isPlaceholderData} recovery={recovery} initialBuyer={checkoutBuyer} onCancel={closePayment} onNewSale={newSale}
         onApproval={async (failure, attempt) => {
           if (!cart.length) {
-            const restored = (await api.post<Schemas['Quote']>('/cart/quote', { lines: attempt.lines.map(({ product, qty }) => ({ product, qty })) })).data
+            const restored = (await api.post<Schemas['Quote']>('/cart/quote', { lines: attempt.lines.map(({ product, qty }) => ({ product, qty })), price_tier: attempt.price_tier })).data
             dispatch({ type: 'restore', lines: attempt.lines.map((line) => {
               const product = restored.lines.find((quoted) => quoted.product === line.product)!
               return { ...line, snapshot: quotedSnapshot(product) }
             }) })
           }
           setSaleDiscount(attempt.sale_discount ?? null)
+          setPriceTier(attempt.price_tier)
           setCheckoutBuyer({ buyer_name: attempt.buyer_name, buyer_id_type: attempt.buyer_id_type, buyer_id_number: attempt.buyer_id_number })
           setCheckoutProblem(failure); setPaying(false); setRecovery(null); setDismissedError(null)
         }}
-        onComplete={() => { setResults([]); setResultTerm('') }} onRequote={() => quote.refetch()} />}
+        onComplete={() => {
+          changeCart({ type: 'clear' }); setSaleDiscount(null); setRecovery(null)
+          setResults([]); setResultTerm(''); setPriceTier('retail')
+          setTierNotice('Sale completed. Retail pricing selected for the next sale.')
+        }} onRequote={() => quote.refetch()} />}
     </div>
   )
 }

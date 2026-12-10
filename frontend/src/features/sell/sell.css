@@ -305,6 +305,23 @@
   letter-spacing: -0.3px;
 }
 
+.sale-tier { flex-shrink: 0; min-width: 0; padding: 0 20px 16px; }
+.sale-tier legend { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12px; font-weight: 700; }
+.sale-tier kbd { color: var(--color-muted); font-family: inherit; font-size: 11px; font-weight: 500; }
+.tier-options { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--color-line); border-radius: var(--radius-control); overflow: hidden; }
+.tier-options label { position: relative; display: grid; place-items: center; min-height: 44px; color: var(--color-muted); cursor: pointer; font-size: 12px; font-weight: 700; }
+.tier-options label + label { border-left: 1px solid var(--color-line); }
+.tier-options input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.tier-options label:hover { background: var(--color-secondary); }
+.tier-options label:has(:checked) { color: var(--color-accent-ink); background: var(--color-accent); box-shadow: inset 0 -2px var(--color-primary); }
+.tier-options label:has(:focus-visible) { outline: 2px solid var(--color-primary); outline-offset: -3px; }
+.sale-tier:disabled { opacity: 0.6; }
+.sale-tier:disabled label { cursor: default; }
+.line-tier-fallback { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px 10px; color: var(--color-warning); font-size: 11px; font-weight: 700; }
+.line-tier-fallback span { font-weight: 500; }
+.product-tier-fallback { color: var(--color-warning); font-size: 11px; line-height: 1.6; }
+.held-tier { display: block; color: var(--color-muted); font-size: 11px; }
+
 .cart-labels {
   display: flex;
   justify-content: space-between;

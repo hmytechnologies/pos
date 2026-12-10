@@ -4,6 +4,25 @@ import { checkoutRequest, clearPendingCheckout, prepareCheckout, readPendingChec
 
 afterEach(() => sessionStorage.clear())
 
+it('persists wholesale through recovery and checkout and changes the key when the tier changes', () => {
+  const wholesale = prepareCheckout(1, lines, cash, '2300.00', null, undefined, 'wholesale')
+  expect(readPendingCheckout(1)?.price_tier).toBe('wholesale')
+  expect(checkoutRequest(wholesale).price_tier).toBe('wholesale')
+  expect(prepareCheckout(1, lines, cash, '2300.00', null, undefined, 'wholesale').key).toBe(wholesale.key)
+  expect(prepareCheckout(1, lines, cash, '2300.00').key).not.toBe(wholesale.key)
+})
+
+it('migrates a legacy checkout to retail and rejects invalid stored tiers', () => {
+  const base = prepareCheckout(1, lines, cash, '2300.00')
+  const legacy: Partial<typeof base> = { ...base }
+  delete legacy.price_tier
+  sessionStorage.setItem('pos.checkout', JSON.stringify(legacy))
+  expect(readPendingCheckout(1)?.price_tier).toBe('retail')
+  for (const price_tier of ['vip', null, 1]) {
+    sessionStorage.setItem('pos.checkout', JSON.stringify({ ...base, price_tier }))
+    expect(readPendingCheckout(1)).toBeNull()
+  }
+})
 it('persists buyer details on the same attempt and uses a new key when the buyer changes', () => {
   const buyer = { buyer_name: 'Zanzibar Supplies', buyer_id_type: 'tin' as const, buyer_id_number: '123456789' }
   const first = prepareCheckout(1, lines, cash, '2300.00', null, buyer)
@@ -62,7 +81,7 @@ it('starts a new attempt if the cart, payments, reference, method or expected to
 it('keeps an interrupted legacy cash payment and its idempotency key after upgrading', () => {
   const key = crypto.randomUUID()
   sessionStorage.setItem('pos.checkout', JSON.stringify({ key, session: 1, lines, tendered: '5000', expected_total: '2300.00' }))
-  expect(readPendingCheckout(1)).toEqual({ key, session: 1, lines, payments: cash, expected_total: '2300.00', buyer_name: '', buyer_id_type: '', buyer_id_number: '' })
+  expect(readPendingCheckout(1)).toEqual({ key, session: 1, lines, payments: cash, expected_total: '2300.00', price_tier: 'retail', buyer_name: '', buyer_id_type: '', buyer_id_number: '' })
 })
 
 it('carries exact line and sale adjustments and approval tokens through recovery and idempotent retries', () => {
