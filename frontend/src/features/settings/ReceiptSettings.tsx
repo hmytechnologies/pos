@@ -12,7 +12,6 @@ export function ReceiptSettings() {
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
       <div className="grid gap-4">
-        {update.isSuccess && <Alert tone="success">Saved.</Alert>}
         <ReceiptForm key={JSON.stringify(settings.data)} settings={settings.data} update={update} />
       </div>
       <PaymentMethods />

@@ -17,6 +17,7 @@ import { approvalProblem } from './approvals'
 import { ManagerApproval } from './ManagerApproval'
 import type { SessionUser } from '../auth/api'
 import { HeldSales } from './HeldSales'
+import { useToast } from '../../components/Toast'
 
 const taxLabels = { standard: 'Standard', special: 'Special', zero_rated: 'Zero-rated', exempt: 'Exempt', non_vat: 'Non-VAT' }
 
@@ -40,6 +41,7 @@ export function QuoteTotals({ quote, updating = false, canPay = false, onPay }: 
 }
 
 export function PointOfSale({ session, user }: { session: Schemas['RegisterSession']; user: SessionUser }) {
+  const toast = useToast()
   const [cart, dispatch] = useReducer(cartReducer, [])
   const [recovery, setRecovery] = useState(() => readPendingCheckout(session.id))
   const [priceTier, setPriceTier] = useState<PriceTier>(recovery?.price_tier ?? 'retail')
@@ -251,18 +253,20 @@ export function PointOfSale({ session, user }: { session: Schemas['RegisterSessi
         </div>
       </div>
       <HeldSales cart={cart} saleDiscount={saleDiscount} priceTier={priceTier} user={user} session={session.id}
-        blocked={paying || Boolean(recovery) || searching || !valid} holdRef={holdButton} onBusy={setHeldBusy} focusSearch={focusSearch} onNotice={setMessage}
+        blocked={paying || Boolean(recovery) || searching || !valid} holdRef={holdButton} onBusy={setHeldBusy} focusSearch={focusSearch} onNotice={toast}
         onHeld={(held) => {
           changeCart({ type: 'clear' }); setSaleDiscount(null); setCheckoutBuyer(EMPTY_BUYER); setSelected(undefined)
           setPriceTier('retail'); setTierNotice('Retail pricing selected. Sale held.')
-          setMessage(`Sale #${held.id} held. Current sale cleared.`)
+          setMessage('')
+          toast(`Sale #${held.id} held. Current sale cleared.`)
         }}
         onResumed={(restored, resumed) => {
           changeCart({ type: 'restore', lines: restored }); setSaleDiscount(null); setCheckoutBuyer(EMPTY_BUYER); setSelected(undefined)
           setPriceTier(resumed.quote.price_tier)
           setTierNotice(`${resumed.quote.price_tier === 'wholesale' ? 'Wholesale' : 'Retail'} pricing restored from held sale.`)
           setSearch(''); setSearchError(''); setResults([]); setResultTerm('')
-          setMessage(`Sale #${resumed.id} resumed at current prices and tax rates.${resumed.dropped.length ? ` ${resumed.dropped.length} ${resumed.dropped.length === 1 ? 'item was' : 'items were'} not restored; review the notice.` : ''}`)
+          setMessage('')
+          toast(`Sale #${resumed.id} resumed at current prices and tax rates.`)
         }} />
       <div className="pos-workspace" inert={heldBusy}>
         <section className="pos-catalog" aria-label="Find products">

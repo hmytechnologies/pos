@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Alert, buttonClass, Field, inputClass, primaryButtonClass } from '../../components/ui'
 import { apiErrors, type Schemas } from '../../lib/api'
 import { formatTZS } from '../../lib/format'
@@ -56,6 +57,7 @@ export function Checkout({ session, cart, saleDiscount, priceTier, total, refres
   const [buyerOpen, setBuyerOpen] = useState(false)
   const [pending, setPending] = useState(recovery)
   const [error, setError] = useState('')
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [uncertain, setUncertain] = useState(Boolean(recovery))
   const [sale, setSale] = useState<Schemas['Sale']>()
   const mutation = useCheckout()
@@ -305,7 +307,11 @@ export function Checkout({ session, cart, saleDiscount, priceTier, total, refres
           {mutation.isPending ? 'Completing sale...' : refreshing ? 'Updating total...' : uncertain ? 'Retry' : 'Complete sale (Enter)'}
         </button>
         {recovery && <button type="button" className={`${buttonClass} checkout-discard`} disabled={busy}
-          onClick={() => { if (window.confirm('Discard the saved payment? It may already have completed. Only discard after checking that no sale was completed.')) cancel() }}>Discard last payment</button>}
+          onClick={() => setConfirmDiscard(true)}>Discard last payment</button>}
+        {confirmDiscard && <ConfirmDialog title="Discard the saved payment?" confirmLabel="Discard payment"
+          onCancel={() => setConfirmDiscard(false)} onConfirm={() => { setConfirmDiscard(false); cancel() }}>
+          It may already have completed. Only discard after checking that no sale was completed.
+        </ConfirmDialog>}
       </form>}
     </dialog>
   )

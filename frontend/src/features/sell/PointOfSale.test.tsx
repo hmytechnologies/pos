@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { ToastProvider } from '../../components/Toast'
 import type { ReactNode } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
@@ -56,7 +57,7 @@ afterEach(() => { cleanup(); sessionStorage.clear(); vi.restoreAllMocks() })
 
 function renderPOS() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
-  return render(<QueryClientProvider client={client}><PointOfSale session={session} user={{ id: 2, username: 'cashier', role: 'cashier', permissions: [], has_pin: false }} /></QueryClientProvider>)
+  return render(<QueryClientProvider client={client}><ToastProvider><PointOfSale session={session} user={{ id: 2, username: 'cashier', role: 'cashier', permissions: [], has_pin: false }} /></ToastProvider></QueryClientProvider>)
 }
 
 it('renders subtotal, VAT and total directly from a mocked server quote', () => {

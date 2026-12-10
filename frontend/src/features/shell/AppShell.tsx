@@ -3,7 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, Outlet, getRouteApi } from '@tanstack/react-router'
 import { Icon } from '../../components/Icon'
 import { buttonClass, primaryButtonClass } from '../../components/ui'
-import { api } from '../../lib/api'
+import { useToast } from '../../components/Toast'
+import { api, apiErrors } from '../../lib/api'
 import { useLogout } from '../auth/api'
 import { PinSetup } from '../auth/PinSetup'
 import { useIdleWarning } from '../auth/useIdleWarning'
@@ -21,6 +22,7 @@ const ROLE_LABEL: Record<string, string> = {
 }
 
 export function AppShell() {
+  const toast = useToast()
   const { user } = route.useRouteContext()
   const health = useQuery(healthQuery)
   const logout = useLogout()
@@ -95,7 +97,7 @@ export function AppShell() {
           <div role="alert" className="flex flex-wrap items-center justify-between gap-3 border-b border-[#f1dcc0] bg-warning-soft px-5 py-4 text-xs font-semibold text-warning sm:px-7">
             <p>Your session has been idle. You'll be signed out in 2 minutes.</p>
             {/* Any API call resets the server's idle clock, so /auth/me is enough to stay in. */}
-            <button type="button" className={primaryButtonClass} onClick={() => void api.get('/auth/me')}>
+            <button type="button" className={primaryButtonClass} onClick={() => void api.get('/auth/me').catch((error: unknown) => toast(apiErrors(error).message ?? 'Could not keep this session active. Try again.', 'error'))}>
               Stay signed in
             </button>
           </div>

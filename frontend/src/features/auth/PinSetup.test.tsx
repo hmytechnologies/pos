@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { ToastProvider } from '../../components/Toast'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, expect, it, vi } from 'vitest'
 import { AxiosError, AxiosHeaders } from 'axios'
@@ -14,7 +15,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks() })
 function setup() {
   const client = new QueryClient()
   const invalidate = vi.spyOn(client, 'invalidateQueries')
-  render(<QueryClientProvider client={client}><PinSetup onClose={vi.fn()} /></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><ToastProvider><PinSetup onClose={vi.fn()} /></ToastProvider></QueryClientProvider>)
   return invalidate
 }
 

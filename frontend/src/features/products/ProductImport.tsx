@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useToast } from '../../components/Toast'
 import { Link } from '@tanstack/react-router'
 import { isAxiosError } from 'axios'
 import { Icon } from '../../components/Icon'
@@ -12,6 +13,7 @@ import './products.css'
 import './import.css'
 
 export function ProductImport() {
+  const toast = useToast()
   const client = useQueryClient()
   const columns = useQuery(importColumnsQuery)
   const [file, setFile] = useState<File | null>(null)
@@ -37,6 +39,7 @@ export function ProductImport() {
     mutationFn: async ({ file, allowZero }: { file: File; allowZero: boolean }) =>
       (await api.post<Schemas['ImportResult']>('/products/import/confirm', importBody(file, allowZero))).data,
     onSuccess: async (result) => {
+      toast('Products imported')
       await Promise.all([
         client.invalidateQueries({ queryKey: ['products'] }),
         client.invalidateQueries({ queryKey: ['categories'] }),

@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { ToastProvider } from '../../components/Toast'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { afterEach, beforeAll, expect, it, vi } from 'vitest'
@@ -24,7 +25,7 @@ function prompt(needsApproval = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } })
   const onComplete = vi.fn()
   const onCancel = vi.fn()
-  render(<QueryClientProvider client={client}><VoidSale sale={sale} needsApproval={needsApproval} onComplete={onComplete} onCancel={onCancel} /></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><ToastProvider><VoidSale sale={sale} needsApproval={needsApproval} onComplete={onComplete} onCancel={onCancel} /></ToastProvider></QueryClientProvider>)
   return { client, onComplete, onCancel }
 }
 

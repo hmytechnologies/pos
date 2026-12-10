@@ -3,9 +3,11 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Alert, buttonClass, Field, inputClass, primaryButtonClass } from '../../components/ui'
 import { api, apiErrors, type Schemas } from '../../lib/api'
 import { meQuery } from './api'
+import { useToast } from '../../components/Toast'
 import '../sell/sell.css'
 
 export function PinSetup({ onClose }: { onClose: () => void }) {
+  const toast = useToast()
   const dialog = useRef<HTMLDialogElement>(null)
   const inFlight = useRef(false)
   const client = useQueryClient()
@@ -41,6 +43,7 @@ export function PinSetup({ onClose }: { onClose: () => void }) {
       await api.post('/auth/pin', body)
       await Promise.all([client.invalidateQueries({ queryKey: meQuery.queryKey }), client.invalidateQueries({ queryKey: ['users'] }), client.invalidateQueries({ queryKey: ['approvers'] })])
       setSaved(true)
+      toast('PIN saved')
     } catch (failure) {
       const errors = apiErrors(failure)
       setError(errors.message ?? 'Check your PIN and password.')

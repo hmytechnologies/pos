@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { ToastProvider } from '../../components/Toast'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { afterEach, beforeAll, expect, it, vi } from 'vitest'
@@ -32,7 +33,7 @@ function show(needsApproval = false, allowsFraction = true, cachedQty?: string) 
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } })
   if (cachedQty) client.setQueryData(adjustmentStockQuery(7).queryKey, { ...stock, qty: cachedQty })
-  render(<QueryClientProvider client={client}><Adjustments initialProduct={7} needsApproval={needsApproval} /></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><ToastProvider><Adjustments initialProduct={7} needsApproval={needsApproval} /></ToastProvider></QueryClientProvider>)
   return { client, get, setStock: (qty: string) => { current = qty } }
 }
 

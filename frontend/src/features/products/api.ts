@@ -1,5 +1,6 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api, type Schemas } from '../../lib/api'
+import { useToast } from '../../components/Toast'
 
 export type Product = Schemas['Product']
 export type ProductFilters = { q: string; status: 'active' | 'inactive' | 'all'; category: string; offset: number }
@@ -34,18 +35,26 @@ export const unitsQuery = queryOptions({
 
 export function useCreateCategory() {
   const client = useQueryClient()
+  const toast = useToast()
   return useMutation({
     mutationFn: async (name: string) => (await api.post<Schemas['Category']>('/categories', { name })).data,
-    onSuccess: () => client.invalidateQueries({ queryKey: categoriesQuery.queryKey }),
+    onSuccess: () => {
+      toast('Category created')
+      return client.invalidateQueries({ queryKey: categoriesQuery.queryKey })
+    },
   })
 }
 
 export function useSaveProduct(id?: number) {
   const client = useQueryClient()
+  const toast = useToast()
   return useMutation({
     mutationFn: async (body: Schemas['ProductWrite']) => (
       id === undefined ? await api.post<Product>('/products', body) : await api.patch<Product>(`/products/${id}`, body)
     ).data,
-    onSuccess: () => client.invalidateQueries({ queryKey: ['products'] }),
+    onSuccess: () => {
+      toast('Product saved')
+      return client.invalidateQueries({ queryKey: ['products'] })
+    },
   })
 }

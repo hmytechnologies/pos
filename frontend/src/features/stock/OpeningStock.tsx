@@ -17,7 +17,6 @@ export function OpeningStock() {
       <Card className="p-5 sm:p-6">
         <form className="grid gap-5" onSubmit={(event) => { event.preventDefault(); save.mutate({ product: Number(product), qty }) }}>
           {errors?.message && <Alert>{errors.message}</Alert>}
-          {save.isSuccess && <Alert tone="success">Opening stock recorded. The stock balance is updated.</Alert>}
           <ProductPicker value={product} onChange={(value) => { setProduct(value); save.reset() }} error={errors?.fields.product} />
           <Field label="Opening quantity" error={errors?.fields.qty}><input className={inputClass} type="number" inputMode="decimal" min="0.001" step="0.001" value={qty} onChange={(event) => setQty(event.target.value)} required aria-invalid={!!errors?.fields.qty} /></Field>
           <div className="flex flex-wrap gap-3 border-t border-line pt-5">
