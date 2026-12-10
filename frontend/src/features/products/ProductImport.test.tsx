@@ -42,17 +42,17 @@ function setup() {
 }
 
 function upload(file = new File(['sku,name\nM13-RICE,Rice'], 'products.csv', { type: 'text/csv' })) {
-  fireEvent.change(screen.getByLabelText('CSV file'), { target: { files: [file] } })
+  fireEvent.change(screen.getByLabelText('Excel or CSV file'), { target: { files: [file] } })
   fireEvent.click(screen.getByRole('button', { name: 'Preview file' }))
   return file
 }
 
 it('keeps the native file picker mounted so it displays the selected filename', () => {
   setup()
-  const picker = screen.getByLabelText('CSV file')
+  const picker = screen.getByLabelText('Excel or CSV file')
   const file = new File(['sku,name'], 'selected.csv', { type: 'text/csv' })
   fireEvent.change(picker, { target: { files: [file] } })
-  expect(screen.getByLabelText('CSV file')).toBe(picker)
+  expect(screen.getByLabelText('Excel or CSV file')).toBe(picker)
   expect(screen.getByText('Selected: selected.csv')).toBeDefined()
 })
 
@@ -60,13 +60,13 @@ it('previews errors and valid rows, confirms the same File, shows the result and
   const post = vi.spyOn(api, 'post').mockResolvedValueOnce({ data: preview }).mockResolvedValueOnce({ data: result })
   const client = setup()
   const invalidate = vi.spyOn(client, 'invalidateQueries')
-  expect(screen.getByRole('button', { name: 'Download CSV template' })).toBeDefined()
+  expect(screen.getByRole('button', { name: 'Download Excel template' })).toBeDefined()
   await screen.findByText('Unique product code.')
   const file = upload()
   await screen.findByRole('heading', { name: 'Valid products (1)' })
   expect(within(screen.getByRole('region', { name: 'Row errors' })).getByText('Unknown unit: bag.')).toBeDefined()
   expect(within(screen.getByRole('region', { name: 'Row errors' })).getByText('Unit')).toBeDefined()
-  expect(within(screen.getByRole('region', { name: 'CSV columns' })).getByText('SKU')).toBeDefined()
+  expect(within(screen.getByRole('region', { name: 'Template columns' })).getByText('SKU')).toBeDefined()
   expect(within(screen.getByRole('region', { name: 'Valid products' })).getByText('Rice')).toBeDefined()
   expect(screen.getByText('0012345')).toBeDefined()
   expect(post).toHaveBeenCalledOnce()
@@ -84,7 +84,7 @@ it('previews errors and valid rows, confirms the same File, shows the result and
     expect(invalidate).toHaveBeenCalledWith({ queryKey: [key] })
   }
   fireEvent.click(screen.getByRole('button', { name: 'Import another file' }))
-  expect(screen.getByLabelText('CSV file')).toBeDefined()
+  expect(screen.getByLabelText('Excel or CSV file')).toBeDefined()
   expect(screen.queryByRole('button', { name: 'Import 1 product' })).toBeNull()
 })
 
@@ -107,10 +107,10 @@ it('downloads an authenticated blob with the required filename regardless of the
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
     downloaded = { filename: this.download, url: this.href }
   })
-  fireEvent.click(screen.getByRole('button', { name: 'Download CSV template' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Download Excel template' }))
   await waitFor(() => expect(create).toHaveBeenCalledWith(blob))
   expect(api.get).toHaveBeenCalledWith('/products/import/template', { responseType: 'blob' })
-  expect(downloaded?.filename).toBe('products-template.csv')
+  expect(downloaded?.filename).toBe('products-template.xlsx')
   expect(downloaded?.url).toBe('blob:template')
   expect(revoke).toHaveBeenCalledWith('blob:template')
 })
@@ -197,13 +197,13 @@ it('caps all large tables at 50 rows and pages valid products, errors and create
   expect(within(created).getByText('M13-50')).toBeDefined()
 })
 
-it('accepts a dropped CSV and reports multiple-file drops without replacing the selection', async () => {
+it('accepts a dropped file and reports multiple-file drops without replacing the selection', async () => {
   const post = vi.spyOn(api, 'post').mockResolvedValue({ data: preview })
   setup()
   const file = new File(['sku,name'], 'dropped.csv', { type: 'text/csv' })
-  const dropzone = screen.getByLabelText('CSV file').closest('.import-file')!
+  const dropzone = screen.getByLabelText('Excel or CSV file').closest('.import-file')!
   fireEvent.drop(dropzone, { dataTransfer: { files: [file, file] } })
-  expect(screen.getByRole('alert').textContent).toBe('Choose one CSV file at a time.')
+  expect(screen.getByRole('alert').textContent).toBe('Choose one file at a time.')
   fireEvent.drop(dropzone, { dataTransfer: { files: [file] } })
   fireEvent.click(screen.getByRole('button', { name: 'Preview file' }))
   await screen.findByRole('button', { name: 'Import 1 product' })

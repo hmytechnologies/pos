@@ -25,8 +25,8 @@ test('owner previews a CSV with row errors, imports the valid rows and their ope
   await page.getByRole('link', { name: 'Import CSV' }).click()
 
   const download = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Download CSV template' }).click()
-  expect((await download).suggestedFilename()).toBe('products-template.csv')
+  await page.getByRole('button', { name: 'Download Excel template' }).click()
+  expect((await download).suggestedFilename()).toBe('products-template.xlsx')
 
   await page.locator('input[type="file"]').setInputFiles({ name: 'products.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
   let confirms = 0

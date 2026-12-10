@@ -26,7 +26,7 @@ export function ProductImport() {
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = 'products-template.csv'
+      link.download = 'products-template.xlsx'
       link.click()
       URL.revokeObjectURL(url)
     },
@@ -81,23 +81,23 @@ export function ProductImport() {
       <Link to="/products" className="mb-4 inline-flex items-center gap-2 rounded-sm text-xs text-muted hover:text-primary">
         <Icon name="arrow" className="size-3.5 rotate-180" />Products
       </Link>
-      <PageHeading title="Import products" subtitle="Add products and optional opening stock from a CSV file." />
+      <PageHeading title="Import products" subtitle="Add products and optional opening stock from an Excel or CSV file." />
       {confirm.data ? (
         <ImportResult result={confirm.data} onReset={reset} />
       ) : (
         <div className="grid min-w-0 gap-5">
           <div className={`import-setup grid min-w-0 items-start gap-5 ${data ? 'import-reviewed' : ''}`}>
             {!data && <Card className="import-prepare p-5 sm:p-6">
-              <h2 className="text-[15px] font-extrabold">Prepare your CSV</h2>
-              <p className="mt-2 text-xs leading-relaxed text-muted">Start with the template, replace the example rows and save as CSV (UTF-8).</p>
-              <button type="button" className={`${buttonClass} mt-4`} disabled={template.isPending} onClick={() => template.mutate()}>{template.isPending ? 'Downloading template...' : 'Download CSV template'}</button>
+              <h2 className="text-[15px] font-extrabold">Prepare your file</h2>
+              <p className="mt-2 text-xs leading-relaxed text-muted">Start with the Excel template, replace the example rows and pick Unit, Tax category and Category from their dropdowns.</p>
+              <button type="button" className={`${buttonClass} mt-4`} disabled={template.isPending} onClick={() => template.mutate()}>{template.isPending ? 'Downloading template...' : 'Download Excel template'}</button>
               {template.isError && <div className="mt-4"><ImportRequestError error={template.error} /></div>}
               <p className="mt-4 text-xs leading-relaxed text-muted">One product per row. Required columns: SKU, name, unit, retail price and tax category.</p>
             </Card>}
             <Card className="min-w-0 p-5 sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <h2 className="text-[15px] font-extrabold">{data ? 'Review your import' : 'Upload a CSV file'}</h2>
+                  <h2 className="text-[15px] font-extrabold">{data ? 'Review your import' : 'Upload your file'}</h2>
                   <p className="mt-2 text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">{data ? file?.name : 'Preview the rows before creating any products.'}</p>
                 </div>
                 {data && <button type="button" className={buttonClass} disabled={busy} onClick={() => chooseFile(null)}>Choose another file</button>}
@@ -109,20 +109,20 @@ export function ProductImport() {
                   event.preventDefault()
                   if (busy) return
                   if (event.dataTransfer.files.length !== 1) {
-                    setDropError('Choose one CSV file at a time.')
+                    setDropError('Choose one file at a time.')
                     return
                   }
                   chooseFile(event.dataTransfer.files[0])
                 }}
               >
                 <label className="grid gap-2 text-xs font-bold">
-                  CSV file
-                  <input type="file" accept=".csv,text/csv" disabled={busy}
+                  Excel or CSV file
+                  <input type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled={busy}
                     className="w-full min-w-0 text-xs font-normal"
                     onChange={(event) => chooseFile(event.target.files?.[0] ?? null)} />
                 </label>
-                <p className="mt-3 text-xs text-muted">{file ? `Selected: ${file.name}` : 'Or drop one CSV file here.'}</p>
-                <p className="mt-1 text-xs text-muted">Up to 5 MB. CSV only, not Excel (.xlsx).</p>
+                <p className="mt-3 text-xs text-muted">{file ? `Selected: ${file.name}` : 'Or drop one file here.'}</p>
+                <p className="mt-1 text-xs text-muted">Up to 5 MB. Excel (.xlsx) or CSV (UTF-8).</p>
               </div>}
               <label className="mt-4 flex items-center gap-3 text-xs font-semibold">
                 <input type="checkbox" className="size-4 shrink-0" checked={allowZero} disabled={busy} onChange={(event) => {
@@ -138,7 +138,7 @@ export function ProductImport() {
               {dropError && <div className="mt-4"><Alert>{dropError}</Alert></div>}
               {preview.isError && <div className="mt-4"><ImportRequestError error={preview.error} /></div>}
               {!data && <div className="mt-5 flex flex-wrap items-center gap-3">
-                <button type="button" className={primaryButtonClass} disabled={!file || busy} onClick={() => runPreview()}>{preview.isPending ? 'Checking CSV...' : 'Preview file'}</button>
+                <button type="button" className={primaryButtonClass} disabled={!file || busy} onClick={() => runPreview()}>{preview.isPending ? 'Checking file...' : 'Preview file'}</button>
                 <p className="text-xs text-muted" role="status">{preview.isPending ? 'Checking rows. Nothing is being saved.' : 'Nothing is saved until you confirm.'}</p>
               </div>}
               {data && <>
@@ -196,11 +196,11 @@ export function ProductImport() {
           </>}
           <Card className="min-w-0 overflow-hidden">
             <details open={!data}>
-              <summary className="cursor-pointer px-5 py-4 text-[15px] font-extrabold">CSV column guide</summary>
+              <summary className="cursor-pointer px-5 py-4 text-[15px] font-extrabold">Column guide</summary>
               <div className="border-t border-line px-5 py-4 text-xs leading-relaxed text-muted">The header is row 1. Leave optional values blank if not needed. Keep barcode cells as text to preserve leading zeros and long numbers.</div>
               {columns.isPending && <p className="px-5 pb-5 text-xs text-muted">Loading column guide...</p>}
               {columns.isError && <div className="px-5 pb-5"><ImportRequestError error={columns.error} /><button type="button" className={`${buttonClass} mt-3`} onClick={() => void columns.refetch()}>Retry column guide</button></div>}
-              <div className="overflow-x-auto" role="region" aria-label="CSV columns" tabIndex={0}>
+              <div className="overflow-x-auto" role="region" aria-label="Template columns" tabIndex={0}>
                 <table className="product-table import-guide w-full border-collapse text-left text-xs" role="table">
                   <thead role="rowgroup"><tr role="row" className="bg-[#f8fafc] text-muted">{['Column', 'Required', 'Description', 'Example'].map((label) => <th role="columnheader" scope="col" key={label}>{label}</th>)}</tr></thead>
                   <tbody role="rowgroup">{columns.data?.map((column) => <tr role="row" key={column.name}>
@@ -238,7 +238,7 @@ function ImportErrors({ errors, skipped }: { errors: Schemas['ImportError'][]; s
     <Card className="min-w-0 overflow-hidden">
       <div className="border-b border-line px-5 py-4">
         <h2 className="text-[15px] font-extrabold">Skipped rows ({skipped})</h2>
-        <p className="mt-1 text-xs text-muted">Correct these in your CSV and upload it again. Row numbers include the header as row 1.</p>
+        <p className="mt-1 text-xs text-muted">Correct these in your file and upload it again. Row numbers include the header as row 1.</p>
       </div>
       <div className="overflow-x-auto" role="region" aria-label="Row errors" tabIndex={0}>
         <table className="product-table import-errors w-full border-collapse text-left text-xs" role="table">
@@ -273,9 +273,9 @@ function ImportResult({ result, onReset }: { result: Schemas['ImportResult']; on
         <h2 className="border-b border-line px-5 py-4 text-[15px] font-extrabold">Created products ({result.created_count})</h2>
         <div className="overflow-x-auto" role="region" aria-label="Created products" tabIndex={0}>
           <table className="product-table w-full border-collapse text-left text-xs" role="table">
-            <thead role="rowgroup"><tr role="row" className="bg-[#f8fafc] text-muted"><th role="columnheader" scope="col">CSV row</th><th role="columnheader" scope="col">SKU</th><th role="columnheader" scope="col">Product</th></tr></thead>
+            <thead role="rowgroup"><tr role="row" className="bg-[#f8fafc] text-muted"><th role="columnheader" scope="col">Row</th><th role="columnheader" scope="col">SKU</th><th role="columnheader" scope="col">Product</th></tr></thead>
             <tbody role="rowgroup">{importPage(result.products, offset).map((product) => <tr role="row" key={product.id}>
-              <td role="cell" data-label="CSV row" className="tabular-nums">{product.row}</td>
+              <td role="cell" data-label="Row" className="tabular-nums">{product.row}</td>
               <td role="cell" data-label="SKU" className="font-bold">{product.sku}</td>
               <td role="cell" data-label="Product"><Link to="/products/$productId" params={{ productId: product.id }} aria-label={`Open product ${product.sku}`} className="rounded-sm font-bold text-primary underline-offset-4 hover:underline">Open product</Link></td>
             </tr>)}</tbody>
