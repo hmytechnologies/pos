@@ -2879,6 +2879,9 @@ components:
       properties:
         name:
           type: string
+        label:
+          type: string
+          description: The template's header for this column.
         required:
           type: boolean
         description:
@@ -2888,6 +2891,7 @@ components:
       required:
       - description
       - example
+      - label
       - name
       - required
     ImportError:
@@ -2898,7 +2902,8 @@ components:
           description: Spreadsheet row number; the header is row 1.
         column:
           type: string
-          description: Column name; blank when it is about the whole row.
+          description: Column name (see the columns' labels); blank when it is about
+            the whole row.
         message:
           type: string
       required:

@@ -178,6 +178,7 @@ class ImportUploadSerializer(serializers.Serializer[dict[str, Any]]):
 class ImportColumnSerializer(serializers.Serializer[Any]):
     name = serializers.CharField()
     # Declared fields are popped off the class by DRF, so these names are safe.
+    label = serializers.CharField(help_text="The template's header for this column.")  # type: ignore[assignment]
     required = serializers.BooleanField()  # type: ignore[assignment]
     description = serializers.CharField()
     example = serializers.CharField()
@@ -185,7 +186,9 @@ class ImportColumnSerializer(serializers.Serializer[Any]):
 
 class ImportErrorSerializer(serializers.Serializer[Any]):
     row = serializers.IntegerField(help_text="Spreadsheet row number; the header is row 1.")
-    column = serializers.CharField(help_text="Column name; blank when it is about the whole row.")
+    column = serializers.CharField(
+        help_text="Column name (see the columns' labels); blank when it is about the whole row.",
+    )
     message = serializers.CharField()
 
 
