@@ -211,6 +211,7 @@
 .catalog-categories span { display: block; padding: 11px 14px; border: 1px solid var(--color-line); border-radius: var(--radius-control); background: var(--color-surface); font-size: 12px; font-weight: 600; cursor: pointer; }
 .catalog-categories input:checked + span { background: var(--color-primary); border-color: var(--color-primary); color: white; }
 .catalog-categories input:focus-visible + span { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+.sell-product-stock.low { padding: 2px 7px; border-radius: 6px; color: var(--color-warning); background: var(--color-warning-soft); font-weight: 700; }
 .catalog-limit { margin-top: 16px; font-size: 12px; color: var(--color-muted); }
 
 .sell-product {

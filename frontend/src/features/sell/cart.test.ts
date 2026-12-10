@@ -4,7 +4,7 @@ import { resumedFixture } from './held.fixture'
 
 const product: SellProduct = {
   id: 1, name: 'Rice', sku: 'RICE', retail_price: '4500.00', wholesale_price: null, unit_code: 'kg',
-  allows_fraction: true, tax_category: 'standard', barcodes: ['123'], stock_qty: '25.000',
+  allows_fraction: true, tax_category: 'standard', barcodes: ['123'], stock_qty: '25.000', low_stock: false, image: null,
 }
 
 it('adds a product and increments an existing product without floating point quantity arithmetic', () => {

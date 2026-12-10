@@ -16,7 +16,7 @@ vi.mock('@tanstack/react-router', () => ({
 
 const product: Schemas['ProductSearchResult'] = {
   id: 1, name: 'Fresh milk', sku: 'MILK', unit_code: 'piece', allows_fraction: false,
-  retail_price: '1150.00', wholesale_price: null, stock_qty: '20.000', barcodes: ['12345678'], tax_category: 'standard',
+  retail_price: '1150.00', wholesale_price: null, stock_qty: '20.000', barcodes: ['12345678'], tax_category: 'standard', low_stock: false, image: null,
 }
 const session: Schemas['RegisterSession'] = {
   id: 1, register: 1, register_code: 'TILL1', register_name: 'Till 1', cashier: 2,
@@ -59,6 +59,15 @@ function renderPOS() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   return render(<QueryClientProvider client={client}><ToastProvider><PointOfSale session={session} user={{ id: 2, username: 'cashier', role: 'cashier', permissions: [], has_pin: false }} /></ToastProvider></QueryClientProvider>)
 }
+
+it('flags low stock on a card with how many are left', async () => {
+  vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/products/search'
+    ? [{ ...product, stock_qty: '8.000', low_stock: true }, { ...product, id: 2, name: 'Eggs', stock_qty: '0.000', low_stock: true }] : [] }))
+  renderPOS()
+  expect(await screen.findByText('8 left')).toBeTruthy()
+  expect(screen.getByRole('button', { name: /^Add Fresh milk.*Low stock, 8 left/ })).toBeTruthy()
+  expect(screen.getByRole('button', { name: /^Add Eggs.*Out of stock/ })).toBeTruthy()
+})
 
 it('browses photos, filters by category and debounced text, and adds a card to the sale', async () => {
   const get = vi.mocked(api.get).mockImplementation(async (url, config) => ({ data: url === '/categories'

@@ -21,7 +21,7 @@ function renderForm(purchase = false) {
       id: 1, name: 'Rice', sku: 'RICE-1', unit_code: 'piece', unit: 1, allows_fraction: false,
       category: null, category_name: '', retail_price: '1500.00', wholesale_price: null, last_cost: '900.00',
       purchase_unit: purchase ? 2 : null, purchase_unit_code: purchase ? 'carton' : '', conversion_factor: purchase ? '3.000' : null,
-      min_stock: '0.000', tax_category: 'standard', is_active: true, barcodes: [],
+      min_stock: '0.000', tax_category: 'standard', is_active: true, barcodes: [], image: null,
     }],
   })
   render(<QueryClientProvider client={client}><ToastProvider><ReceiptForm /></ToastProvider></QueryClientProvider>)

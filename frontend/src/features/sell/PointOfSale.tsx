@@ -299,7 +299,9 @@ export function PointOfSale({ session, user }: { session: Schemas['RegisterSessi
           {results.length > 0 ? <ul className="product-results" aria-label="Product results" aria-busy={catalog.isFetching}>
             {results.map((product) => {
               const quantity = cart.find((line) => line.product === product.id)?.qty
-              const stock = Number(product.stock_qty) <= 0 ? 'Out of stock' : `${formatQty(product.stock_qty)} ${product.unit_code} in stock`
+              const out = Number(product.stock_qty) <= 0
+              const low = !out && product.low_stock
+              const stock = out ? 'Out of stock' : low ? `Low stock, ${formatQty(product.stock_qty)} left` : `${formatQty(product.stock_qty)} ${product.unit_code} in stock`
               return <li key={product.id}>
                 <button type="button" onClick={() => { add(product); setSearch('') }} className={`sell-product${quantity ? ' in-cart' : ''}`}
                   aria-label={`Add ${product.name}, ${product.unit_code}, ${formatTZS(tierPrice(product, priceTier)!)}, ${stock}${quantity ? `, ${formatQty(quantity)} in sale` : ''}`}>
@@ -308,7 +310,7 @@ export function PointOfSale({ session, user }: { session: Schemas['RegisterSessi
                   <span className="sell-product-info">
                     <strong className="sell-product-name">{product.name}</strong>
                     <span className="sell-product-sku">{product.unit_code}</span>
-                    <span className="sell-product-bottom"><span className="sell-product-price">{formatTZS(tierPrice(product, priceTier)!)}</span><span className="sell-product-stock">{stock}</span></span>
+                    <span className="sell-product-bottom"><span className="sell-product-price">{formatTZS(tierPrice(product, priceTier)!)}</span><span className={`sell-product-stock${low ? ' low' : ''}`}>{low ? `${formatQty(product.stock_qty)} left` : stock}</span></span>
                     {priceTier === 'wholesale' && product.wholesale_price === null && <span className="product-tier-fallback">Retail price · no wholesale price</span>}
                   </span>
                 </button>
