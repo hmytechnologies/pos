@@ -24,7 +24,7 @@ concurrent = pytest.mark.django_db(transaction=True)
 def seeded(transactional_db: None) -> None:
     Unit.objects.get_or_create(code="piece")
     store = Store.load()
-    Branch.objects.get_or_create(code="MAIN", defaults={"store": store, "name": "Main branch"})
+    Branch.objects.get_or_create(code="ZNZ1", defaults={"store": store, "name": "Main branch"})
 
 
 def race(user: User, call: Callable[[APIClient], int], n: int = 2) -> list[int]:
@@ -52,7 +52,7 @@ def test_two_simultaneous_opening_stocks_write_exactly_one(seeded: None, owner: 
     p: Product = make_product()
     # With the balance row already there, get_or_create no longer blocks on the unique
     # index, so only the explicit balance lock keeps the second opening out.
-    StockBalance.objects.create(product=p, branch=Branch.objects.get(code="MAIN"))
+    StockBalance.objects.create(product=p, branch=Branch.objects.get(code="ZNZ1"))
     codes = race(
         owner,
         lambda c: (

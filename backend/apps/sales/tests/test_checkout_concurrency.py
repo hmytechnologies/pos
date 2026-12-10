@@ -39,7 +39,7 @@ Call = Callable[[APIClient], int]
 def seeded(transactional_db: None) -> None:
     Unit.objects.get_or_create(code="piece")
     branch, _ = Branch.objects.get_or_create(
-        code="MAIN", defaults={"store": Store.load(), "name": "Main branch"}
+        code="ZNZ1", defaults={"store": Store.load(), "name": "Main branch"}
     )
     PaymentMethod.objects.get_or_create(type="cash", defaults={"name": "Cash"})
     TaxRate.objects.get_or_create(
@@ -121,7 +121,7 @@ def test_fifty_parallel_sales_get_numbers_one_to_fifty(two_tills, owner, make_pr
     seqs = sorted(Sale.objects.values_list("seq", flat=True))
     assert seqs == list(range(1, 51))
     numbers = set(Sale.objects.values_list("number", flat=True))
-    assert numbers == {f"MAIN-{n:06d}" for n in range(1, 51)}
+    assert numbers == {f"ZNZ1-{n:06d}" for n in range(1, 51)}
     assert SaleCounter.objects.get().last_number == 50
     assert StockBalance.objects.get(product=x).qty == 950
     assert StockBalance.objects.get(product=y).qty == 900
@@ -173,7 +173,7 @@ def test_checkout_and_receipt_on_a_new_product_do_not_deadlock(two_tills, owner,
     low: Product = make_product()
     high: Product = make_product()  # no balance row yet
     stock(owner, low, "5")
-    branch = Branch.objects.get(code="MAIN")
+    branch = Branch.objects.get(code="ZNZ1")
     holding = threading.Event()
     errors: list[BaseException] = []
 
@@ -379,7 +379,7 @@ def test_sale_insert_racing_a_close_is_rejected_by_the_database(two_tills, owner
             copy = Sale.objects.get()
             copy.pk = None
             copy._state.adding = True
-            copy.number, copy.seq, copy.idempotency_key = "MAIN-999999", 999999, uuid.uuid4()
+            copy.number, copy.seq, copy.idempotency_key = "ZNZ1-999999", 999999, uuid.uuid4()
             try:
                 with transaction.atomic():
                     copy.save()

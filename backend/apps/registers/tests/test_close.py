@@ -438,7 +438,7 @@ def test_trigger_rejects_a_sale_or_void_in_a_closed_session(closed):
     copy = Sale.objects.get(pk=sale.pk)
     copy.pk = None
     copy._state.adding = True
-    copy.number, copy.seq = "MAIN-999999", 999999
+    copy.number, copy.seq = "ZNZ1-999999", 999999
     copy.idempotency_key = uuid.uuid4()
     with pytest.raises(IntegrityError, match="open register session"), transaction.atomic():
         copy.save()
