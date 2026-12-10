@@ -8,13 +8,15 @@ import { api, apiErrors, type Schemas } from '../../lib/api'
 import { formatTZS } from '../../lib/format'
 import { formatQty } from '../stock/format'
 import { quoteQuery } from './api'
-import { cartLines, cartReducer, validQty, withoutApproval, type CartAction, type SellProduct } from './cart'
+import { cartLines, cartReducer, quotedSnapshot, validQty, withoutApproval, type CartAction, type SellProduct } from './cart'
 import { Checkout } from './Checkout'
 import { clearPendingCheckout, readPendingCheckout } from './pendingCheckout'
 import { EMPTY_BUYER, type Buyer } from './buyer'
 import { AdjustmentDialog, type AdjustmentTarget } from './AdjustmentDialog'
 import { approvalProblem } from './approvals'
 import { ManagerApproval } from './ManagerApproval'
+import type { SessionUser } from '../auth/api'
+import { HeldSales } from './HeldSales'
 
 const taxLabels = { standard: 'Standard', special: 'Special', zero_rated: 'Zero-rated', exempt: 'Exempt', non_vat: 'Non-VAT' }
 
@@ -37,7 +39,7 @@ export function QuoteTotals({ quote, updating = false, canPay = false, onPay }: 
   )
 }
 
-export function PointOfSale({ session }: { session: Schemas['RegisterSession'] }) {
+export function PointOfSale({ session, user }: { session: Schemas['RegisterSession']; user: SessionUser }) {
   const [cart, dispatch] = useReducer(cartReducer, [])
   const [recovery, setRecovery] = useState(() => readPendingCheckout(session.id))
   const [checkoutBuyer, setCheckoutBuyer] = useState<Buyer>(EMPTY_BUYER)
@@ -53,6 +55,8 @@ export function PointOfSale({ session }: { session: Schemas['RegisterSession'] }
   const [adjusting, setAdjusting] = useState<AdjustmentTarget | null>(null)
   const [dismissedError, setDismissedError] = useState<unknown>(null)
   const [checkoutProblem, setCheckoutProblem] = useState<Schemas['ApprovalProblem'] | null>(null)
+  const [heldBusy, setHeldBusy] = useState(false)
+  const holdButton = useRef<HTMLButtonElement>(null)
   const searchInput = useRef<HTMLInputElement>(null)
   const quantityInputs = useRef(new Map<number, HTMLInputElement>())
   const searchVersion = useRef(0)
@@ -74,7 +78,7 @@ export function PointOfSale({ session }: { session: Schemas['RegisterSession'] }
   const adjustmentErrors = Object.fromEntries(Object.entries(quoteErrors?.fields ?? {}).filter(([key]) => key === errorPrefix || key.startsWith(`${errorPrefix}.`))
     .map(([key, value]) => [target?.product === null ? `discount${key.slice(errorPrefix.length)}` : key.slice(errorPrefix.length + 1), value]))
   const totals = cart.length ? quote.data : undefined
-  const canPay = cart.length > 0 && valid && !searching && quote.isSuccess && !quote.isFetching && !quote.isPlaceholderData
+  const canPay = cart.length > 0 && valid && !searching && !heldBusy && quote.isSuccess && !quote.isFetching && !quote.isPlaceholderData
 
   function changeCart(action: CartAction) {
     dispatch(action)
@@ -171,8 +175,8 @@ export function PointOfSale({ session }: { session: Schemas['RegisterSession'] }
   }
 
   useEffect(() => {
-    if (!paying) searchInput.current?.focus()
-  }, [paying])
+    if (!paying && !heldBusy) searchInput.current?.focus()
+  }, [paying, heldBusy])
 
   useEffect(() => {
     if (!recovery) clearPendingCheckout()
@@ -181,7 +185,7 @@ export function PointOfSale({ session }: { session: Schemas['RegisterSession'] }
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if (event.altKey || event.ctrlKey || event.metaKey) return
-      if (paying || document.querySelector('dialog[open]')) return
+      if (paying || heldBusy || document.querySelector('dialog[open]')) return
       const eventTarget = event.target
       const typing = eventTarget instanceof HTMLElement && (eventTarget.matches('input, textarea, select') || eventTarget.isContentEditable)
       if (event.key === 'F2') {
@@ -209,6 +213,9 @@ export function PointOfSale({ session }: { session: Schemas['RegisterSession'] }
         setSearchError('')
         setMessage('')
         searchInput.current?.focus()
+      } else if (event.key === 'F8') {
+        event.preventDefault()
+        if (!event.repeat) holdButton.current?.click()
       } else if (event.key === 'F9') {
         event.preventDefault()
         if (!event.repeat && canPay) setPaying(true)
@@ -216,19 +223,30 @@ export function PointOfSale({ session }: { session: Schemas['RegisterSession'] }
     }
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
-  }, [cart, selected, paying, canPay])
+  }, [cart, selected, paying, heldBusy, canPay])
 
   return (
     <div className="sell-page">
       <div className="sell-heading">
         <div><h1>Point of sale</h1><p>{session.register_name} <span aria-hidden="true">/</span> {session.cashier_username}</p></div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2" inert={heldBusy}>
           <Link className={buttonClass} to="/register/x-report">X-report</Link>
           <Link className={buttonClass} to="/register/close">Close register</Link>
           <button className={buttonClass} type="button" disabled={!cart.length} onClick={newSale}>New sale</button>
         </div>
       </div>
-      <div className="pos-workspace">
+      <HeldSales cart={cart} saleDiscount={saleDiscount} user={user} session={session.id}
+        blocked={paying || Boolean(recovery) || searching || !valid} holdRef={holdButton} onBusy={setHeldBusy} focusSearch={focusSearch} onNotice={setMessage}
+        onHeld={(held) => {
+          changeCart({ type: 'clear' }); setSaleDiscount(null); setCheckoutBuyer(EMPTY_BUYER); setSelected(undefined)
+          setMessage(`Sale #${held.id} held. Current sale cleared.`)
+        }}
+        onResumed={(restored, resumed) => {
+          changeCart({ type: 'restore', lines: restored }); setSaleDiscount(null); setCheckoutBuyer(EMPTY_BUYER); setSelected(undefined)
+          setSearch(''); setSearchError(''); setResults([]); setResultTerm('')
+          setMessage(`Sale #${resumed.id} resumed at current prices and tax rates.${resumed.dropped.length ? ` ${resumed.dropped.length} ${resumed.dropped.length === 1 ? 'item was' : 'items were'} not restored; review the notice.` : ''}`)
+        }} />
+      <div className="pos-workspace" inert={heldBusy}>
         <section className="pos-catalog" aria-label="Find products">
           <form onSubmit={lookup} className="scan-form">
             <label htmlFor="scan-search" className="text-xs font-bold">Scan or search products</label>
@@ -253,7 +271,7 @@ export function PointOfSale({ session }: { session: Schemas['RegisterSession'] }
             </li>)}
           </ul> : <div className="catalog-empty"><h2>{resultTerm ? 'No matching products' : 'Start with a scan'}</h2><p>{resultTerm ? 'Try another product name or SKU.' : 'Find a product to see its price and available stock. Added items appear in the current sale.'}</p></div>}
           <dl className="pos-shortcuts" aria-label="Keyboard shortcuts">
-            {[['F2', 'Search'], ['F4', 'Quantity'], ['Delete', 'Remove selected'], ['F9', 'Pay'], ['Esc', 'Clear search']].map(([key, label]) => <div key={key}><dt><kbd>{key}</kbd></dt><dd>{label}</dd></div>)}
+            {[['F2', 'Search'], ['F4', 'Quantity'], ['Delete', 'Remove selected'], ['F8', 'Hold sale'], ['F9', 'Pay'], ['Esc', 'Clear search']].map(([key, label]) => <div key={key}><dt><kbd>{key}</kbd></dt><dd>{label}</dd></div>)}
           </dl>
         </section>
         <section className="pos-receipt" aria-labelledby="current-sale-title">
@@ -320,8 +338,7 @@ export function PointOfSale({ session }: { session: Schemas['RegisterSession'] }
             const restored = (await api.post<Schemas['Quote']>('/cart/quote', { lines: attempt.lines.map(({ product, qty }) => ({ product, qty })) })).data
             dispatch({ type: 'restore', lines: attempt.lines.map((line) => {
               const product = restored.lines.find((quoted) => quoted.product === line.product)!
-              return { ...line, snapshot: { id: product.product, name: product.name, sku: product.sku, unit_code: product.unit_code,
-                allows_fraction: product.allows_fraction, retail_price: product.list_price, wholesale_price: null, tax_category: product.tax_category, barcodes: [], stock_qty: '' } }
+              return { ...line, snapshot: quotedSnapshot(product) }
             }) })
           }
           setSaleDiscount(attempt.sale_discount ?? null)

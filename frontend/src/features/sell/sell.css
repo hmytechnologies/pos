@@ -29,6 +29,93 @@
   margin-inline: 6px;
 }
 
+.held-sales {
+  padding: 0 20px 16px;
+}
+
+.held-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.held-toolbar > p {
+  margin-left: 8px;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.held-toggle[aria-expanded="true"] {
+  border-color: var(--color-primary);
+  color: var(--color-accent-ink);
+  background: var(--color-accent);
+}
+
+.held-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.held-sales > [role="alert"] { margin-top: 12px; }
+
+.held-list {
+  margin-top: 16px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.held-list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px;
+}
+
+.held-list-heading h2,
+.held-dropped h2 { font-size: 14px; font-weight: 800; }
+.held-list-heading p,
+.held-empty p { margin-top: 5px; color: var(--color-muted); font-size: 12px; }
+.held-empty { padding: 16px; }
+.held-empty strong { font-size: 13px; }
+.held-resume-help { padding: 0 16px 14px; color: var(--color-muted); font-size: 12px; }
+
+.held-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.held-table th { background: var(--color-secondary); color: var(--color-muted); font-weight: 600; text-align: left; }
+.held-table th,
+.held-table td { padding: 12px 16px; border-top: 1px solid var(--color-line); vertical-align: middle; }
+.held-table td { overflow-wrap: anywhere; }
+.held-table time { display: block; margin-top: 3px; color: var(--color-muted); font-variant-numeric: tabular-nums; }
+.held-earlier { display: inline-block; margin-top: 4px; color: var(--color-warning); font-size: 11px; font-weight: 700; }
+.held-amount { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.held-actions { text-align: right; }
+.held-actions button + button { margin-left: 8px; }
+.held-delete { color: var(--color-danger); }
+.held-dropped { margin-top: 16px; padding: 14px 16px; border: 1px solid var(--color-line); border-radius: var(--radius-control); background: var(--color-warning-soft); }
+.held-dropped ul { display: grid; gap: 6px; margin-top: 6px; font-size: 12px; overflow-wrap: anywhere; }
+.held-confirmation { padding: 24px; }
+.held-confirmation h2 { font-size: 20px; font-weight: 800; }
+.held-confirmation > p { margin-top: 12px; line-height: 1.7; }
+.held-confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 24px; }
+
+@media (min-width: 760px) {
+  .held-sales { padding-inline: 28px; }
+}
+
+@media (max-width: 759px) {
+  .held-toolbar > p { flex-basis: 100%; margin: 2px 0 0; }
+  .held-list-heading { align-items: flex-start; }
+  .held-table thead { display: none; }
+  .held-table tbody { display: grid; }
+  .held-table tr { display: block; padding: 12px 16px; border-top: 1px solid var(--color-line); }
+  .held-table td { display: grid; grid-template-columns: 1fr 1.5fr; gap: 4px 12px; padding: 6px 0; border: 0; }
+  .held-table td[data-label]::before { content: attr(data-label); color: var(--color-muted); font-weight: 500; }
+  .held-table time,
+  .held-earlier { grid-column: 2; margin-top: 0; }
+  .held-table td.held-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 12px; }
+  .held-actions button { flex: 1; }
+  .held-actions button + button { margin-left: 0; }
+}
+
 .pos-workspace {
   display: grid;
   border-top: 1px solid var(--color-line);
@@ -598,8 +685,13 @@
 }
 
 @media (min-width: 900px) {
+  .sell-page { display: flex; flex-direction: column; height: calc(100dvh - 80px); }
+  .sell-heading,
+  .held-sales { flex-shrink: 0; }
+  .held-list { max-height: 300px; overflow: auto; }
+  .pos-workspace { flex: 1; }
   .sell-heading { padding-block: 16px; }
-  .pos-workspace { grid-template-columns: minmax(0, 1fr) 388px; height: calc(100dvh - 169px); }
+  .pos-workspace { grid-template-columns: minmax(0, 1fr) 388px; min-height: min-content; }
   .pos-catalog { overflow-y: auto; }
   .pos-receipt { height: 100%; border-top: 0; border-left: 1px solid var(--color-line); }
 }

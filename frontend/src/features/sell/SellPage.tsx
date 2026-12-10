@@ -14,5 +14,5 @@ export function SellPage() {
   const session = useQuery(currentSessionQuery)
   if (session.isPending) return <p role="status" className="text-muted">Checking your register...</p>
   if (session.isError) return <div className="grid justify-items-start gap-4"><Alert>{apiErrors(session.error).message}</Alert><button type="button" className={buttonClass} onClick={() => void session.refetch()}>Try again</button></div>
-  return session.data ? <PointOfSale session={session.data} /> : <OpenRegister cashier={user.username} />
+  return session.data ? <PointOfSale session={session.data} user={user} /> : <OpenRegister cashier={user.username} />
 }

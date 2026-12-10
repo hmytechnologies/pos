@@ -7,6 +7,7 @@ import { api, type Schemas } from '../../lib/api'
 import { PointOfSale, QuoteTotals } from './PointOfSale'
 import { prepareCheckout } from './pendingCheckout'
 import { receiptFixture } from '../receipts/receipt.fixture'
+import { heldFixture, resumedFixture } from './held.fixture'
 
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, to, className }: { children: ReactNode; to: string; className?: string }) => <a href={to} className={className}>{children}</a>,
@@ -48,14 +49,14 @@ beforeEach(() => {
       { id: 2, type: 'mobile_money', name: 'Mobile money', is_active: true },
       { id: 3, type: 'card', name: 'Card', is_active: true },
       { id: 4, type: 'bank_transfer', name: 'Bank transfer', is_active: true },
-    ] : product }))
+    ] : url === '/held-carts' ? [] : product }))
 })
 
 afterEach(() => { cleanup(); sessionStorage.clear(); vi.restoreAllMocks() })
 
 function renderPOS() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
-  return render(<QueryClientProvider client={client}><PointOfSale session={session} /></QueryClientProvider>)
+  return render(<QueryClientProvider client={client}><PointOfSale session={session} user={{ id: 2, username: 'cashier', role: 'cashier', permissions: [], has_pin: false }} /></QueryClientProvider>)
 }
 
 it('renders subtotal, VAT and total directly from a mocked server quote', () => {
@@ -97,6 +98,40 @@ it('announces an unknown numeric barcode without falling back to name search', a
 it('disables Pay for an empty cart', () => {
   renderPOS()
   expect(screen.getByRole('button', { name: 'Pay (F9)' }).hasAttribute('disabled')).toBe(true)
+})
+
+it('holds with F8, ignores repeats, clears after success and returns scanner focus', async () => {
+  vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/held-carts' ? [heldFixture] : product }))
+  const post = vi.spyOn(api, 'post').mockImplementation(async (url) => ({ data: url === '/held-carts' ? heldFixture : quote }))
+  renderPOS()
+  const search = screen.getByLabelText('Scan or search products')
+  fireEvent.keyDown(search, { key: 'F8' })
+  expect(post).not.toHaveBeenCalled()
+  fireEvent.change(search, { target: { value: '12345678' } })
+  fireEvent.submit(search.closest('form')!)
+  await screen.findByLabelText('Quantity for Fresh milk')
+  fireEvent.keyDown(search, { key: 'F8', repeat: true })
+  expect(post.mock.calls.filter(([url]) => url === '/held-carts')).toHaveLength(0)
+  fireEvent.keyDown(search, { key: 'F8' })
+  expect(await screen.findByText('Sale #7 held. Current sale cleared.')).toBeDefined()
+  expect(screen.queryByLabelText('Quantity for Fresh milk')).toBeNull()
+  expect(document.activeElement).toBe(search)
+  expect(post.mock.calls.filter(([url]) => url === '/held-carts')).toHaveLength(1)
+})
+
+it('resumes valid whole-unit quantities, requotes, announces and restores scanner focus', async () => {
+  vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/held-carts' ? [heldFixture] : [product] }))
+  const post = vi.spyOn(api, 'post').mockImplementation(async (url) => ({ data: url.endsWith('/resume') ? resumedFixture : resumedFixture.quote }))
+  renderPOS()
+  fireEvent.click(screen.getByRole('button', { name: /^Held sales/ }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Resume held sale 7' }))
+  const quantity = await screen.findByLabelText('Quantity for Fresh milk')
+  expect(quantity).toHaveProperty('value', '2')
+  expect(screen.getByText('Sale #7 resumed at current prices and tax rates.')).toBeDefined()
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Pay (F9)' }).hasAttribute('disabled')).toBe(false))
+  expect(document.activeElement).toBe(screen.getByLabelText('Scan or search products'))
+  expect(post).toHaveBeenCalledWith('/cart/quote', { lines: [{ product: 1, qty: '2' }] }, expect.anything())
+  expect(sessionStorage.getItem('pos.checkout')).toBeNull()
 })
 
 it('opens the server-required PIN prompt, requotes with the token and drops it when quantity changes', async () => {
