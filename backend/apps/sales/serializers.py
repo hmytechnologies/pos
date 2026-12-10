@@ -453,7 +453,10 @@ class SaleReceiptSerializer(serializers.Serializer[ReceiptDocument]):
     status = serializers.ChoiceField(choices=SaleStatus.choices)
     issued_at = serializers.CharField(help_text="DD/MM/YYYY HH:mm, EAT.")
     cashier = serializers.CharField()
-    price_tier = price_tier_field("The tier the sale was priced at; print it on wholesale sales.")
+    price_tier = serializers.ChoiceField(
+        choices=PriceTier.choices,
+        help_text="The tier the sale was priced at; print it on wholesale sales.",
+    )
     buyer_name = serializers.CharField(help_text="Empty when not given.")
     buyer_id_type = serializers.ChoiceField(
         choices=BuyerIdType.choices, allow_blank=True, help_text="Empty when not given."

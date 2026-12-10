@@ -4860,7 +4860,6 @@ components:
         price_tier:
           allOf:
           - $ref: '#/components/schemas/PriceTierEnum'
-          default: retail
           description: |-
             The tier the sale was priced at; print it on wholesale sales.
 
@@ -4937,6 +4936,7 @@ components:
       - notice
       - payments
       - phone
+      - price_tier
       - sale_discount
       - sale_number
       - status
