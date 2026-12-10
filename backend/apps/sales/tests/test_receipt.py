@@ -53,6 +53,7 @@ def test_receipt_shows_everything_for_the_paper(till_client, cashier, stocked):
     assert r["sale_number"] == "ZNZ1-000001"
     assert len(r["issued_at"]) == 16 and r["issued_at"][2] == "/" and r["issued_at"][13] == ":"
     assert r["cashier"] == cashier.username
+    assert r["price_tier"] == "retail"
     assert r["lines"][0]["qty"] == "2.000"
     assert r["lines"][0]["line_total"] == "2300.00"
     assert r["vat"][0]["vat"] == "300.00"

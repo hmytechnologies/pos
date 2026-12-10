@@ -1,7 +1,7 @@
 from dataclasses import asdict
 from typing import Any
 
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -65,7 +65,11 @@ class SalesDetailView(APIView):
 
     @extend_schema(
         operation_id="reports_sales_detail",
-        parameters=[ReportQuerySerializer],
+        parameters=[
+            ReportQuerySerializer,
+            OpenApiParameter("limit", int, description="Page size. Default 50, at most 200."),
+            OpenApiParameter("offset", int, description="How many sales to skip."),
+        ],
         responses=SalesDetailPageSerializer,
     )
     def get(self, request: Request) -> Response:

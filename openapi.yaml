@@ -1158,6 +1158,25 @@ paths:
           description: No such session, or not one of yours
         '409':
           description: The session is closed; read its closing summary
+  /api/register-sessions/cashiers:
+    get:
+      operationId: register_sessions_cashiers_list
+      description: |-
+        Who opened the sessions you can see, by username: the session history's cashier
+        filter. Cashiers get only themselves.
+      tags:
+      - register-sessions
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SessionCashier'
+          description: ''
   /api/register-sessions/current:
     get:
       operationId: register_sessions_current_retrieve
@@ -1309,6 +1328,16 @@ paths:
           type: string
           format: date
         description: Last EAT day, inclusive.
+      - in: query
+        name: limit
+        schema:
+          type: integer
+        description: Page size. Default 50, at most 200.
+      - in: query
+        name: offset
+        schema:
+          type: integer
+        description: How many sales to skip.
       tags:
       - reports
       security:
@@ -4915,6 +4944,14 @@ components:
           description: DD/MM/YYYY HH:mm, EAT.
         cashier:
           type: string
+        price_tier:
+          allOf:
+          - $ref: '#/components/schemas/PriceTierEnum'
+          description: |-
+            The tier the sale was priced at; print it on wholesale sales.
+
+            * `retail` - Retail
+            * `wholesale` - Wholesale
         buyer_name:
           type: string
           description: Empty when not given.
@@ -4986,6 +5023,7 @@ components:
       - notice
       - payments
       - phone
+      - price_tier
       - sale_discount
       - sale_number
       - status
@@ -5254,6 +5292,22 @@ components:
       - vat
       - void_count
       - voids
+    SessionCashier:
+      type: object
+      description: Someone who opened a session, for the session history's cashier
+        filter.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        username:
+          type: string
+          readOnly: true
+          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
+            only.
+      required:
+      - id
+      - username
     SessionClose:
       type: object
       properties:

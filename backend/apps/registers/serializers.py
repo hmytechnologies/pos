@@ -3,6 +3,7 @@ from typing import Any
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from apps.accounts.models import User
 from apps.store.models import PaymentMethod
 from apps.tax.models import TaxCategory
 
@@ -17,6 +18,15 @@ class RegisterSerializer(serializers.ModelSerializer[Register]):
     class Meta:
         model = Register
         fields = ["id", "code", "name", "in_use"]
+        read_only_fields = fields
+
+
+class SessionCashierSerializer(serializers.ModelSerializer[User]):
+    """Someone who opened a session, for the session history's cashier filter."""
+
+    class Meta:
+        model = User
+        fields = ["id", "username"]
         read_only_fields = fields
 
 

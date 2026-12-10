@@ -85,7 +85,7 @@ def _check_zero_price(data: dict[str, Any], confirm: bool) -> None:
     for field in ("retail_price", "wholesale_price"):
         if field in data and data[field] == 0:
             raise ValidationError(
-                {field: ["A zero price needs confirmation: send confirm_zero_price."]}
+                {field: ["Price is 0. Confirm that this product is free to sell."]}
             )
 
 

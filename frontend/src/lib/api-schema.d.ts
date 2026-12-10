@@ -645,6 +645,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/register-sessions/cashiers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Who opened the sessions you can see, by username: the session history's cashier
+         *     filter. Cashiers get only themselves.
+         */
+        get: operations["register_sessions_cashiers_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/register-sessions/current": {
         parameters: {
             query?: never;
@@ -2463,6 +2483,13 @@ export interface components {
             /** @description DD/MM/YYYY HH:mm, EAT. */
             issued_at: string;
             cashier: string;
+            /**
+             * @description The tier the sale was priced at; print it on wholesale sales.
+             *
+             *     * `retail` - Retail
+             *     * `wholesale` - Wholesale
+             */
+            price_tier: components["schemas"]["PriceTierEnum"];
             /** @description Empty when not given. */
             buyer_name: string;
             /**
@@ -2609,6 +2636,12 @@ export interface components {
              * @description VAT included in net sales.
              */
             vat: string;
+        };
+        /** @description Someone who opened a session, for the session history's cashier filter. */
+        SessionCashier: {
+            readonly id: number;
+            /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
+            readonly username: string;
         };
         SessionClose: {
             /** Format: decimal */
@@ -4078,6 +4111,25 @@ export interface operations {
             };
         };
     };
+    register_sessions_cashiers_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionCashier"][];
+                };
+            };
+        };
+    };
     register_sessions_current_retrieve: {
         parameters: {
             query?: never;
@@ -4203,6 +4255,10 @@ export interface operations {
                 date_from?: string;
                 /** @description Last EAT day, inclusive. */
                 date_to?: string;
+                /** @description Page size. Default 50, at most 200. */
+                limit?: number;
+                /** @description How many sales to skip. */
+                offset?: number;
             };
             header?: never;
             path?: never;

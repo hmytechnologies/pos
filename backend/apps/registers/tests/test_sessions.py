@@ -167,3 +167,20 @@ def test_add_register_command_adds_a_till_once():
     assert Register.objects.get(code="TILL2").branch == Branch.objects.get()
     with pytest.raises(CommandError):
         call_command("add_register", code="TILL2", name="Again")
+
+
+def test_session_cashiers_lists_who_the_caller_may_see(
+    cashier_client, owner_client, cashier, till, till2, make_user
+):
+    other = make_user("zed")
+    mine = cashier_client.post(OPEN, {"register": till.pk, "opening_float": "0"}, format="json")
+    assert mine.status_code == 201
+    theirs = login_client(other).post(
+        OPEN, {"register": till2.pk, "opening_float": "0"}, format="json"
+    )
+    assert theirs.status_code == 201
+
+    url = "/api/register-sessions/cashiers"
+    assert cashier_client.get(url).json() == [{"id": cashier.pk, "username": cashier.username}]
+    everyone = [u["username"] for u in owner_client.get(url).json()]
+    assert everyone == sorted([cashier.username, other.username])

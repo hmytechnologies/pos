@@ -256,3 +256,12 @@ def test_a_cart_held_before_tiers_resumes_at_retail(till_client, both, cashier):
     resumed = till_client.post(f"{HELD}/{old.pk}/resume").json()
     assert resumed["quote"]["price_tier"] == "retail"
     assert resumed["quote"]["total"] == "1000.00"
+
+
+def test_the_receipt_and_its_reprint_show_the_wholesale_tier(till_client, both):
+    soap, _ = both
+    sale_id = checkout(till_client, [line(soap)], "wholesale").json()["id"]
+    receipt = till_client.get(f"/api/sales/{sale_id}/receipt")
+    reprint = till_client.post(f"/api/sales/{sale_id}/receipt/reprint")
+    assert receipt.json()["price_tier"] == "wholesale"
+    assert reprint.json()["price_tier"] == "wholesale"

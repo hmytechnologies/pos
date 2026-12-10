@@ -153,7 +153,9 @@ def test_preview_flags_each_bad_row_with_row_column_and_message(owner_client: AP
     assert msgs[13] == {("retail_price", "Cannot be negative.")}
     assert msgs[14] == {("sku", "Required."), ("tax_category", "Required.")}
     assert cols[15] == {"barcodes"}  # Excel's 6.00123E+12
-    assert msgs[16] == {("retail_price", "A zero price needs confirm_zero_price.")}
+    assert msgs[16] == {
+        ("retail_price", 'Price is 0. Tick "Allow zero retail prices" to import it.')
+    }
     assert cols[17] == {"sku"}  # the template's example row
     assert cols[18] == {""}  # more values than columns
     assert [e["row"] for e in body["errors"]] == sorted(e["row"] for e in body["errors"])

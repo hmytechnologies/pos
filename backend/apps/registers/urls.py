@@ -6,6 +6,11 @@ urlpatterns = [
     path("registers", views.RegisterListView.as_view(), name="register-list"),
     path("register-sessions", views.SessionListView.as_view(), name="register-session-list"),
     path(
+        "register-sessions/cashiers",
+        views.SessionCashierListView.as_view(),
+        name="register-session-cashiers",
+    ),
+    path(
         "register-sessions/current",
         views.CurrentSessionView.as_view(),
         name="register-session-current",
